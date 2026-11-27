@@ -555,6 +555,31 @@ sudo docker compose --env-file .env -f docker-compose.prod.yml up -d --no-deps b
 
 ## ntfy 推送服务
 
+### WebSocket 必须透传 Upgrade（2026-11-27）
+
+安卓 App 与部分桌面客户端走 `/{topic}/ws`（WebSocket），SSE 只用于浏览器。
+nginx 里写 `proxy_set_header Connection '';`（原本为 SSE 关 keep-alive 而写）会把客户端的
+`Connection: Upgrade` 清掉，ntfy 收到不带升级头的 `/ws` 直接返回 **400**，
+表现就是 App 里订阅项一直转圈、一个通知也收不到。
+
+正确写法（`map` 放 http 级，即 `nginx.conf` 顶部、server 之外）：
+
+```nginx
+map $http_upgrade $connection_upgrade { default upgrade; '' ''; }
+
+location / {
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+    proxy_buffering off;
+    proxy_read_timeout 3600s;
+}
+```
+
+验证：`curl -i --http1.1 -H "Connection: Upgrade" -H "Upgrade: websocket" -H "Sec-WebSocket-Version: 13" -H "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" https://ntfy.jsn1024.cn/<topic>/ws`
+应返回 **101 Switching Protocols**。注意必须带 `--http1.1`，HTTP/2 不支持普通升级握手（会 400）。
+
+
 - 容器 `salary-ntfy`（`binwiederhier/ntfy`），仅在 `salary-net` 内监听 80，对外由 nginx 反代。
 - **ntfy 不支持子路径部署**（`base-url` 带路径会直接拒绝启动），必须用独立子域名：
   `NTFY_BASE_URL=https://ntfy.jsn1024.cn`，已加 DNS A 记录（`ntfy` → 212.64.29.21），
