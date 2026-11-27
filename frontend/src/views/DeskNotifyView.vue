@@ -23,14 +23,16 @@
 
     <template v-else>
       <div class="desk-bar">
-        <span class="desk-dot" :class="connected ? 'is-on' : 'is-off'"></span>
-        <span>{{ connected ? '已连接' : '连接中…' }}</span>
+        <span class="desk-dot" :class="state === 'open' ? 'is-on' : (state === 'error' ? 'is-bad' : 'is-off')"></span>
+        <span>{{ stateText }}</span>
         <span class="desk-sep">·</span>
         <span>{{ maskedTopic }}</span>
         <span class="desk-sep">·</span>
         <span>{{ items.length }} 条</span>
+        <button v-if="state === 'error'" class="desk-retry no-print" type="button" @click="retry">重试实时连接</button>
         <span v-if="permission !== 'granted'" class="desk-warn">桌面通知未授权，只能在本页查看</span>
       </div>
+      <p v-if="state === 'error' && errorText" class="desk-diag">{{ errorText }}</p>
 
       <ul v-if="items.length" class="desk-list">
         <li v-for="item in items" :key="item.id" class="desk-item" @click="open(item)">
@@ -57,9 +59,20 @@ import { apiListPushChannels } from '../../packages/api-client/src/index.js'
 const server = ref('')
 const topic = ref('')
 const items = ref([])
-const connected = ref(false)
+const state = ref('idle')
+const errorText = ref('')
 const permission = ref(typeof Notification === 'undefined' ? 'unsupported' : Notification.permission)
 let source = null
+let pollTimer = null
+let openTimer = null
+let lastSeen = 0
+
+const stateText = computed(() => {
+  if (state.value === 'open') return '已连接（实时）'
+  if (state.value === 'error') return '实时连接不可用，已切换为轮询'
+  if (state.value === 'connecting') return '连接中…'
+  return '未连接'
+})
 
 const maskedTopic = computed(() => {
   const value = topic.value
@@ -80,12 +93,27 @@ async function loadChannel() {
 }
 
 function connect() {
-  if (!topic.value || typeof EventSource === 'undefined') return
+  if (!topic.value) return
+  state.value = 'connecting'
+  errorText.value = ''
   // since=1h：打开页面时先补近一小时的缓存，否则空白一片要等下一次提醒
   const url = `${server.value}/${encodeURIComponent(topic.value)}/sse?since=1h`
+  if (typeof EventSource === 'undefined') {
+    degrade('当前浏览器不支持实时连接')
+    return
+  }
   source = new EventSource(url)
-  source.onopen = () => { connected.value = true }
-  source.onerror = () => { connected.value = false }
+  // 有些网络会「握手成功但迟迟收不到 open」，只看 onerror 会一直停在「连接中」
+  openTimer = setTimeout(() => {
+    if (state.value !== 'open') degrade('5 秒内没有建立实时连接')
+  }, 5000)
+  source.onopen = () => {
+    clearTimeout(openTimer)
+    state.value = 'open'
+    errorText.value = ''
+    stopPolling()
+  }
+  source.onerror = () => degrade('实时连接中断')
   source.onmessage = event => {
     if (!event.data) return
     let payload
@@ -100,7 +128,58 @@ function connect() {
   }
 }
 
+/** 实时连不上时的兜底：每 15 秒拉一次增量，延迟高但不会再漏通知。 */
+function degrade(reason) {
+  clearTimeout(openTimer)
+  if (state.value === 'error') return
+  state.value = 'error'
+  errorText.value = `${reason}；已改为每 15 秒轮询（点「重试」可恢复实时）`
+  startPolling()
+}
+
+function startPolling() {
+  if (pollTimer) return
+  pollTimer = setInterval(pollOnce, 15000)
+  pollOnce()
+}
+
+function stopPolling() {
+  if (!pollTimer) return
+  clearInterval(pollTimer)
+  pollTimer = null
+}
+
+async function pollOnce() {
+  if (!topic.value) return
+  const since = lastSeen ? `since=${lastSeen}` : 'since=1h'
+  try {
+    const response = await fetch(`${server.value}/${encodeURIComponent(topic.value)}/json?poll=1&${since}`)
+    if (!response.ok) return
+    const text = await response.text()
+    for (const line of text.split('\n')) {
+      if (!line.trim()) continue
+      try {
+        const payload = JSON.parse(line)
+        if (payload.event === 'message') push(payload)
+      } catch {
+        // 单行解析失败不影响其余行
+      }
+    }
+  } catch {
+    // 网络仍不可用时等下一轮
+  }
+}
+
+function retry() {
+  try { source?.close() } catch {}
+  stopPolling()
+  state.value = 'idle'
+  connect()
+}
+
 function push(payload) {
+  if (payload.time && payload.time > lastSeen) lastSeen = payload.time
+  if (items.value.some(item => item.id === payload.id)) return
   items.value = [payload, ...items.value].slice(0, 100)
   notify(payload)
 }
@@ -148,6 +227,8 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   if (source) source.close()
+  stopPolling()
+  clearTimeout(openTimer)
 })
 </script>
 
@@ -162,6 +243,9 @@ onBeforeUnmount(() => {
 .desk-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
 .desk-dot.is-on { background: #1D9E75; }
 .desk-dot.is-off { background: #BA7517; }
+.desk-dot.is-bad { background: #E24B4A; }
+.desk-retry { padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--accent); font-size: 11px; cursor: pointer; }
+.desk-diag { margin: 0; font-size: 11.5px; color: #BA7517; }
 .desk-sep { opacity: 0.5; }
 .desk-warn { margin-left: 8px; color: #BA7517; }
 .desk-list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
