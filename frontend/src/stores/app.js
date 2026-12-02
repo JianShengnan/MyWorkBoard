@@ -225,6 +225,14 @@ export const useAppStore = defineStore('app', {
       localStorage.setItem(LS_THEME, next)
       this.applyTheme()
     },
+    /** 明确指定明暗（设置页的两段按钮用），点「当前已是的那档」不该反跳 */
+    setTheme(next) {
+      if (next !== 'light' && next !== 'dark') return
+      localStorage.setItem(LS_SUN_AUTO, '0')
+      this.themeAuto = false
+      localStorage.setItem(LS_THEME, next)
+      this.applyTheme()
+    },
     setAccent(name) {
       if (!ACCENTS[name]) return
       this.accent = name

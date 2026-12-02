@@ -25,8 +25,8 @@
         </div>
         <div class="ctl theme-mode-ctl">
           <span v-if="!appStore.themeAuto" class="theme-mode-seg" role="group" aria-label="手动选择深浅色">
-            <button type="button" :class="{ on: appStore.theme === 'light' }" @click="appStore.toggleTheme()">亮色</button>
-            <button type="button" :class="{ on: appStore.theme === 'dark' }" @click="appStore.toggleTheme()">暗色</button>
+            <button type="button" :class="{ on: appStore.theme === 'light' }" @click="appStore.setTheme('light')">亮色</button>
+            <button type="button" :class="{ on: appStore.theme === 'dark' }" @click="appStore.setTheme('dark')">暗色</button>
           </span>
           <label class="theme-switch">
             <input type="checkbox" :checked="appStore.themeAuto" @change="appStore.setThemeAuto($event.target.checked)" />
