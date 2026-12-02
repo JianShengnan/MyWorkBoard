@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { isRangeTask, taskHitsDay, taskOverlapsKeys, taskRange, taskStartMoment } from './taskDates.js'
+import { isRangeTask, taskHitsDay, taskMatchesTimeWindow, taskOverdueBy, taskOverlapsKeys, taskRange, taskStartMoment } from './taskDates.js'
 
 const day = (month, date, hour = 0) => new Date(2026, month - 1, date, hour)
 
@@ -71,4 +71,45 @@ test('时间段任务的起点取开始时间，单日期任务仍取到期时�
   const single = { dueAt: day(11, 4, 20).toISOString() }
   assert.equal(taskStartMoment(single).getTime(), day(11, 4, 20).getTime())
   assert.equal(taskStartMoment({}), null)
+})
+
+test('逾期判定按日期边界：当天到期不算，前一天及更早才算', () => {
+  const today = day(11, 4)
+  assert.equal(taskOverdueBy({ dueAt: day(11, 3, 23).toISOString() }, today), true)
+  assert.equal(taskOverdueBy({ dueAt: day(11, 4, 0).toISOString() }, today), false, '当天 00:00 到期不算逾期')
+  assert.equal(taskOverdueBy({ dueAt: day(11, 4, 23).toISOString() }, today), false)
+  assert.equal(taskOverdueBy({ dueAt: day(11, 5, 9).toISOString() }, today), false)
+  assert.equal(taskOverdueBy({}, today), false)
+  assert.equal(taskOverdueBy({ dueAt: 'not-a-date' }, today), false)
+})
+
+test('时间段任务以区间结束判断逾期，跨到今天的不算', () => {
+  const today = day(11, 4)
+  assert.equal(taskOverdueBy({
+    startAt: day(11, 1, 9).toISOString(),
+    dueAt: day(11, 3, 18).toISOString(),
+  }, today), true)
+  assert.equal(taskOverdueBy({
+    startAt: day(11, 2, 9).toISOString(),
+    dueAt: day(11, 5, 18).toISOString(),
+  }, today), false)
+})
+
+test('时间型智能清单窗口会把逾期任务一并带出，逾期基准独立于窗口起点', () => {
+  const today = day(11, 4)
+  const tomorrow = day(11, 5)
+  const overdue = { dueAt: day(11, 1, 18).toISOString() }
+  const dueToday = { dueAt: day(11, 4, 20).toISOString() }
+  const windowTask = { dueAt: day(11, 6, 9).toISOString() }
+
+  // 今天窗口：前一天已过期 + 今天到期
+  assert.equal(taskMatchesTimeWindow(overdue, today, tomorrow, today), true)
+  assert.equal(taskMatchesTimeWindow(dueToday, today, tomorrow, today), true)
+  // 明天窗口：逾期仍带出，但「今天 20:00 到期」不算逾期，不进明天
+  assert.equal(taskMatchesTimeWindow(overdue, tomorrow, day(11, 6), today), true)
+  assert.equal(taskMatchesTimeWindow(dueToday, tomorrow, day(11, 6), today), false)
+  // 最近 7 天窗口命中未来任务
+  assert.equal(taskMatchesTimeWindow(windowTask, today, day(11, 11), today), true)
+  // 不传逾期基准时退化为纯窗口判断
+  assert.equal(taskMatchesTimeWindow(overdue, today, tomorrow), false)
 })

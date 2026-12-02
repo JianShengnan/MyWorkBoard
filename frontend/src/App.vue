@@ -59,6 +59,7 @@ import LoginView from './views/LoginView.vue'
 import router from './router'
 import { openTaskSearch } from './utils/searchBus.js'
 import { resolveShellMetrics } from './utils/appShellMetrics.js'
+import { startDayClock, stopDayClock, useDayClock } from './utils/dayClock.js'
 
 const store = useAppStore()
 const worktimeStore = useWorktimeStore()
@@ -143,11 +144,31 @@ watch([() => store.ready, () => store.authRequired, isHome, isExternalFlow], asy
 // 外层组件不会重建，只靠上面的 watch 会让 --app-bottombar-h 停在旧值，所以路由变化也重新量一次
 watch(() => route.fullPath, async () => { await nextTick(); observeShellElements() })
 
-onMounted(async () => { window.addEventListener('keydown', onGlobalKeydown); observeShellElements(); await store.init(); if (store.authUser && !store.offlineSession) { await Promise.all([taskInbox.refresh(), focus.refresh()]); taskInbox.connect() } })
+onMounted(async () => { window.addEventListener('keydown', onGlobalKeydown); observeShellElements(); startDayClock(); await store.init(); if (store.authUser && !store.offlineSession) { await Promise.all([taskInbox.refresh(), focus.refresh()]); taskInbox.connect() } })
 watch(() => [store.authUser?.id, store.offlineSession], ([userId, offline]) => {
   if (userId && !offline) { taskInbox.refresh(); focus.refresh(); taskInbox.connect() } else { taskInbox.disconnect(); focus.reset() }
 })
-onBeforeUnmount(() => { window.removeEventListener('keydown', onGlobalKeydown); shellObserver?.disconnect(); shellObserver = null; document.documentElement.style.removeProperty('--app-topbar-h'); document.documentElement.style.removeProperty('--app-bottombar-h'); taskInbox.disconnect(); finishNavigationLoading(); removeBeforeGuard(); removeAfterGuard(); removeErrorGuard() })
+/**
+ * 跨天刷新：定时器只负责把日期翻页，这里补上「数据层」的部分。
+ * 重复任务的下一实例由后端每 30 秒扫描生成，零点刚过那次拉取可能还拿不到，
+ * 所以零点后立刻同步一次，再在 1 分钟后补一次（页面不可见时由 tasks store 的
+ * visibilitychange 兜底）。
+ */
+let dayChangeRefreshTimer
+const { dayKey: clockDayKey } = useDayClock()
+function refreshDayScopedData() {
+  if (!store.authUser || store.offlineSession) return
+  void tasks.refreshServer().catch(() => {})
+  void worktimeStore.fetch().catch(() => {})
+  void taskInbox.refresh().catch(() => {})
+}
+watch(clockDayKey, (nextKey, previousKey) => {
+  window.clearTimeout(dayChangeRefreshTimer)
+  worktimeStore.rollDefaultDay(previousKey, nextKey)
+  refreshDayScopedData()
+  dayChangeRefreshTimer = window.setTimeout(refreshDayScopedData, 60 * 1000)
+})
+onBeforeUnmount(() => { window.clearTimeout(dayChangeRefreshTimer); window.removeEventListener('keydown', onGlobalKeydown); shellObserver?.disconnect(); shellObserver = null; document.documentElement.style.removeProperty('--app-topbar-h'); document.documentElement.style.removeProperty('--app-bottombar-h'); taskInbox.disconnect(); stopDayClock(); finishNavigationLoading(); removeBeforeGuard(); removeAfterGuard(); removeErrorGuard() })
 </script>
 
 <style scoped>

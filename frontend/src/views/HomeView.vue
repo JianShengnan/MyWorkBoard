@@ -26,7 +26,7 @@
       <button v-for="widget in hiddenWidgets" :key="widget.key" type="button" @click="restore(widget.key)">＋ {{ titleOf(widget.key) }}</button>
     </div>
 
-    <div class="home-grid">
+    <div class="home-grid" :key="dayKey">
       <div
         v-for="widget in visibleLayout"
         :key="widget.key"
@@ -73,6 +73,7 @@ import { useTasksStore } from '../stores/tasks.js'
 import { useLedgerStore } from '../stores/ledger.js'
 import { useWorktimeStore } from '../stores/worktime.js'
 import { useQuitSmokingStore } from '../stores/quitSmoking.js'
+import { useDayClock } from '../utils/dayClock.js'
 
 const widgetMap = {
   tasks: HomeTasksWidget,
@@ -95,6 +96,9 @@ const tasksStore = useTasksStore()
 const ledgerStore = useLedgerStore()
 const worktimeStore = useWorktimeStore()
 const quitSmokingStore = useQuitSmokingStore()
+// 首页卡片大多在 setup 里取了一次「今天」，跨天必须整块重挂才能拿到新日期；
+// 用 dayKey 作为网格 key，零点后一次性重建所有卡片（首页很轻，一次重建代价可接受）。
+const { now: clockNow, dayKey } = useDayClock()
 
 const editing = ref(false)
 const layout = ref(readLayout(layoutStorageKey(store.accountScope)))
@@ -106,7 +110,7 @@ const hiddenWidgets = computed(() => normalizeLayout(layout.value).filter(item =
 const displayName = computed(() => store.authUser?.nickname || store.authUser?.username || '你')
 
 const greeting = computed(() => {
-  const hour = new Date().getHours()
+  const hour = clockNow.value.getHours()
   if (hour < 6) return '夜深了'
   if (hour < 11) return '早上好'
   if (hour < 13) return '中午好'
@@ -115,17 +119,18 @@ const greeting = computed(() => {
 })
 
 const dateLabel = computed(() => {
-  const now = new Date()
+  const now = clockNow.value
   const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
   return `${now.getFullYear()} 年 ${now.getMonth() + 1} 月 ${now.getDate()} 日 ${weekdays[now.getDay()]}`
 })
 
 const headline = computed(() => {
-  const todayKey = dateKeyOf(new Date())
-  const buckets = taskBuckets(tasksStore.tasks, new Date())
+  const now = clockNow.value
+  const todayKey = dateKeyOf(now)
+  const buckets = taskBuckets(tasksStore.tasks, now)
   const habits = tasksStore.habits.filter(habit => !habit.deleted && scheduledOn(habit, todayKey))
   const habitLeft = habits.filter(habit => !['done', 'skip', 'none'].includes(dayState(habit, tasksStore.habitCheckins, todayKey, todayKey))).length
-  const monthKey = monthKeyOf(new Date())
+  const monthKey = monthKeyOf(now)
   const spent = periodSummary(ledgerStore.transactions, `${monthKey}-01`, `${monthKey}-31`).expense
   const parts = []
   parts.push(buckets.today.length ? `${buckets.today.length} 个任务到期` : '今天没有到期任务')

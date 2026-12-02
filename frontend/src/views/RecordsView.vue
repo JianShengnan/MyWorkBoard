@@ -107,11 +107,14 @@ import Button from '../components/ui/Button.vue'
 import { useAppStore } from '../stores/app'
 import { useWorktimeStore } from '../stores/worktime.js'
 import { CALC } from '../utils/calc'
+import { useDayClock } from '../utils/dayClock.js'
 
 const TABS = [{ v: 'month', l: '月度' }, { v: '2week', l: '双周' }, { v: 'week', l: '单周' }, { v: 'list', l: '列表' }]
 const appStore = useAppStore()
 const store = useWorktimeStore()
 const router = useRouter()
+// 「今天」的高亮与跨天后的数据刷新都跟着全局日切时钟走
+const { now: clockNow } = useDayClock()
 const viewMode = ref('month')
 const cursor = ref(new Date(store.recMonth + '-01T00:00:00'))
 const expandedDay = ref(null)
@@ -169,9 +172,9 @@ const weekCells = computed(() => {
     return cellData(CALC.dateKey(date), date)
   })
 })
-const todayKey = CALC.dateKey(new Date())
+const todayKey = computed(() => CALC.dateKey(clockNow.value))
 const dayHeat = day => day.min <= 0 ? 0 : day.min < 240 ? 1 : day.min < 420 ? 2 : day.min < 600 ? 3 : 4
-const cellCls = day => ({ off: day.off && day.min <= 0, 'off-worked': day.off && day.min > 0, today: day.k === todayKey, [`heat-${dayHeat(day)}`]: true })
+const cellCls = day => ({ off: day.off && day.min <= 0, 'off-worked': day.off && day.min > 0, today: day.k === todayKey.value, [`heat-${dayHeat(day)}`]: true })
 const recOf = key => store.records[key] || {}
 const restOf = key => Number((store.records[key] || {}).rest) || 0
 const lunchOf = key => CALC.recordLunchMin(store.records[key], ctx.value)

@@ -1603,7 +1603,8 @@ import { daysUntil, effectiveTarget, parseKey } from "../components/countdowns/c
 import { openTaskSearch } from "../utils/searchBus.js";
 import { useSettings } from "../components/settings/useSettings.js";
 import { playCompleteSound, prewarmCompleteSound } from "../utils/completeSound.js";
-import { taskHitsDay, taskOverlapsKeys, taskRange } from "../utils/taskDates.js";
+import { taskHitsDay, taskMatchesTimeWindow, taskOverlapsKeys, taskRange } from "../utils/taskDates.js";
+import { useDayClock } from "../utils/dayClock.js";
 import { uuid } from "../utils/uuid.js";
 import { copyText } from "../utils/clipboard.js";
 import { useTaskFocusStore } from "../stores/taskFocus.js";
@@ -1642,6 +1643,10 @@ import {
 const route = useRoute();
 const router = useRouter();
 const store = useTasksStore();
+// 跨过本地零点后 now 会被推到新的一天，下面所有依赖「今天」的计算都会重算，
+// 页面开着过夜也不会继续显示昨天的今天清单/逾期分组/侧栏数字。
+const { now: dayNow } = useDayClock();
+const todayStamp = computed(() => localDateKey(dayNow.value));
 /** 任务域设置（localStorage）：默认日期 / 默认优先级会作用到快速新增 */
 const { settings: localSettings } = useSettings();
 const isSummary = computed(() => route.name === "tasks-shortcut" && route.params.shortcut === "summary");
@@ -1746,8 +1751,8 @@ async function loadQuickCalendarMeta() {
 watch(quickCalendarMonth, () => { void loadQuickCalendarMeta(); });
 const quickRepeatRuleActive = computed(() => buildQuickRepeatRule(quickRepeat));
 const quickRepeatMatchContext = computed(() => ({ holidays: quickCalendarMeta.value.holidays, lunar: quickCalendarMeta.value.lunar, anchor: quickRepeatAnchorDate.value }));
-const quickTodayKey = localDateKey(new Date());
-const quickDateTimeCalendarDays = computed(() => quickCalendarDays.value.map((day) => ({ ...day, otherMonth: !day.inMonth, selected: isQuickDateSelected(day.key), today: day.key === quickTodayKey, lunar: quickCalendarMeta.value.lunar.get(day.key)?.label || "", repeat: Boolean(quickRepeatRuleActive.value) && day.key >= quickTodayKey && quickRepeatMatchesDate(quickRepeat, day.date, quickRepeatMatchContext.value) })));
+const quickTodayKey = computed(() => todayStamp.value);
+const quickDateTimeCalendarDays = computed(() => quickCalendarDays.value.map((day) => ({ ...day, otherMonth: !day.inMonth, selected: isQuickDateSelected(day.key), today: day.key === quickTodayKey.value, lunar: quickCalendarMeta.value.lunar.get(day.key)?.label || "", repeat: Boolean(quickRepeatRuleActive.value) && day.key >= quickTodayKey.value && quickRepeatMatchesDate(quickRepeat, day.date, quickRepeatMatchContext.value) })));
 const quickRepeatCalendarDays = computed(() => {
   const dueDate = quickEntry.dueAt ? new Date(quickEntry.dueAt) : new Date();
   const year = dueDate.getFullYear();
@@ -1757,7 +1762,7 @@ const quickRepeatCalendarDays = computed(() => {
   return [...Array(offset).fill(null), ...Array.from({ length: new Date(year, monthIndex + 1, 0).getDate() }, (_, index) => index + 1)];
 });
 const quickCalendarTitle = computed(() => new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "long" }).format(quickCalendarMonth.value));
-const rowDateCalendarDays = computed(() => quickCalendarDays.value.map((day) => ({ ...day, otherMonth: !day.inMonth, selected: day.key === rowDatePanel.selectedDate || day.key === rowDatePanel.rangeStart || day.key === rowDatePanel.rangeEnd, today: day.key === quickTodayKey, lunar: quickCalendarMeta.value.lunar.get(day.key)?.label || "" })));
+const rowDateCalendarDays = computed(() => quickCalendarDays.value.map((day) => ({ ...day, otherMonth: !day.inMonth, selected: day.key === rowDatePanel.selectedDate || day.key === rowDatePanel.rangeStart || day.key === rowDatePanel.rangeEnd, today: day.key === quickTodayKey.value, lunar: quickCalendarMeta.value.lunar.get(day.key)?.label || "" })));
 const quickReminderOptions = computed(() => getQuickReminderOptions(quickEntry.allDay));
 const quickReminderTime = computed(() => quickAddReminder.time || QUICK_ALL_DAY_REMINDER_TIME);
 const quickReminderUnitText = { MINUTE: "分钟", HOUR: "小时", DAY: "天", WEEK: "周" };
@@ -2011,7 +2016,7 @@ const searchCriteria = computed(() => searchCriteriaFromQuery(route.query));
 const searchKeyword = computed(() => searchCriteria.value.q);
 const searchListOptions = computed(() => store.lists.filter(list => !list.archived).map(list => ({ value: list.publicId, label: list.name, dot: list.color || undefined })));
 const searchTagOptions = computed(() => (store.tags || []).map(tag => ({ value: tag.publicId, label: tag.name, dot: tag.color || undefined })));
-const searchDateLabel = computed(() => dateRangeLabel(searchCriteria.value.date, todayKey(), searchCriteria.value.start, searchCriteria.value.end));
+const searchDateLabel = computed(() => dateRangeLabel(searchCriteria.value.date, todayStamp.value, searchCriteria.value.start, searchCriteria.value.end));
 const searchTotal = computed(() => (isSearchRoute.value ? visibleTasks.value.length + searchHabits.value.length + searchCountdowns.value.length : 0));
 /** 修改搜索条件：地址栏即状态，replace 避免每敲一次条件都堆历史 */
 function patchSearchQuery(patch) {
@@ -2388,7 +2393,7 @@ const pinnedPrimaryViews = computed(() => primaryViews.filter(item => !isHiddenO
 const sortedListGroups = computed(() => [...store.listGroups].sort((a, b) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0)));
 const filterDateOptions = computed(() => Array.from({ length: 61 }, (_, index) => {
   const offset = index - 30;
-  const value = dateKey(addDays(new Date(), offset));
+  const value = dateKey(addDays(dayNow.value, offset));
   return { value, offset, label: offset === 0 ? "今天" : offset < 0 ? `往前第${Math.abs(offset)}天` : `往后第${offset}天` };
 }));
 const pinnedListGroups = computed(() => sortedListGroups.value.filter(group => group.pinned));
@@ -2402,6 +2407,7 @@ const sidebarTaskCounts = computed(() => buildTaskSidebarCounts(
   archivedLists.value.map(list => list.publicId),
   store.inbox?.publicId,
   new Map(activeLists.value.filter(list => list.groupId).map(list => [list.publicId, list.groupId])),
+  dayNow.value,
 ));
 const archivedTaskCount = computed(() => sidebarTaskCounts.value.counts.archived);
 const abandonedTaskCount = computed(() => sidebarTaskCounts.value.counts.abandoned);
@@ -2478,7 +2484,7 @@ const datePickerDays = computed(() => {
   const start = addDays(first, -mondayOffset);
   const currentValue = editorOpen.value ? draft.dueAt : datePopoverDue.value;
   const selectedKey = currentValue ? dateKey(new Date(currentValue)) : "";
-  const todayKey = dateKey(new Date());
+  const todayKey = todayStamp.value;
   return Array.from({ length: 42 }, (_, index) => {
     const date = addDays(start, index);
     return { date, key: dateKey(date), otherMonth: date.getMonth() !== first.getMonth(), selected: dateKey(date) === selectedKey, today: dateKey(date) === todayKey };
@@ -2537,7 +2543,7 @@ const title = computed(() =>
     : route.name === "tasks-trash"
     ? "垃圾桶"
     : route.name === "tasks-today"
-    ? calendarDate.value && dateKey(calendarDate.value) !== dateKey(new Date())
+    ? calendarDate.value && dateKey(calendarDate.value) !== todayStamp.value
       ? new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric" }).format(calendarDate.value)
       : "今天"
     : route.name === "tasks-tomorrow"
@@ -2610,7 +2616,7 @@ const calendarDate = computed(() => {
   const value = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
   return dateKey(value) === match[0] ? value : null;
 });
-const selectedDate = computed(() => calendarDate.value || startOfDay(new Date()));
+const selectedDate = computed(() => calendarDate.value || startOfDay(dayNow.value));
 const weekDayLabels = ["一", "二", "三", "四", "五", "六", "日"];
 const miniMonthLabel = computed(() => new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "long" }).format(miniCalendarMonth.value));
 const miniCalendarRange = computed(() => {
@@ -2620,7 +2626,7 @@ const miniCalendarRange = computed(() => {
   return { from, to: addDays(from, 42) };
 });
 const miniCalendarDays = computed(() => {
-  const today = dateKey(new Date());
+  const today = todayStamp.value;
   const selected = dateKey(selectedDate.value);
   const currentMonth = miniCalendarMonth.value.getMonth();
   const lunarByDate = new Map((miniCalendarResponse.value.lunar || []).map(item => [item.date, item]));
@@ -2716,7 +2722,7 @@ const sourceTasks = computed(() =>
 const visibleTasks = computed(() => {
   if (isSearchRoute.value) {
     const context = {
-      today: todayKey(),
+      today: todayStamp.value,
       listsById: new Map(store.lists.map((list) => [list.publicId, list])),
       tagsById: new Map((store.tags || []).map((tag) => [tag.publicId, tag])),
     };
@@ -2724,7 +2730,7 @@ const visibleTasks = computed(() => {
     return sortTaskItems(matched, { sortBy: sort.value, direction: sortDirection.value });
   }
   let values = [...sourceTasks.value];
-  const today = startOfDay(new Date());
+  const today = startOfDay(dayNow.value);
   const tomorrow = addDays(today, 1);
   const end = addDays(today, 8);
   if (route.name === "tasks-completed")
@@ -2743,15 +2749,18 @@ const visibleTasks = computed(() => {
     values = values.filter((task) => task.listId === store.inbox?.publicId);
   else if (route.name === "tasks-today") {
     const dayStart = calendarDate.value ? startOfDay(calendarDate.value) : today;
-    // 时间段任务在区间内的每一天都算今天的安排，而不是只在结束那天出现
-    values = values.filter((task) => taskHitsDay(task, dayStart, addDays(dayStart, 1)));
+    // 时间段任务在区间内的每一天都算今天的安排，而不是只在结束那天出现。
+    // 「今天」同时带出逾期未完成的任务；浏览指定日期（?date=）时只看那天，避免把更早的积压混进来。
+    const overdueBefore = calendarDate.value ? null : dayStart;
+    values = values.filter((task) => taskMatchesTimeWindow(task, dayStart, addDays(dayStart, 1), overdueBefore));
   }
   else if (route.name === "tasks-tomorrow")
     values = values.filter((task) =>
-      taskHitsDay(task, tomorrow, addDays(tomorrow, 1)),
+      // 逾期基准始终是今天零点：今晚 20:00 到期的任务明天还能做，不能算逾期
+      taskMatchesTimeWindow(task, tomorrow, addDays(tomorrow, 1), today),
     );
   else if (route.name === "tasks-next7")
-    values = values.filter((task) => taskHitsDay(task, today, end));
+    values = values.filter((task) => taskMatchesTimeWindow(task, today, end, today));
   else if (route.name === "tasks-shortcut") {
     const shortcut = route.params.shortcut;
     const archivedIds = new Set(archivedLists.value.map(list => list.publicId));
@@ -2801,7 +2810,7 @@ const groups = computed(() => {
   if (groupBy.value === "none") return [{ key: "all", label: "所有任务", tasks: openTasks.value }];
   if (route.name === "tasks-shortcut" && route.params.shortcut === "archived")
     return [{ key: "open", label: "归档任务", tasks: openTasks.value }];
-  const result = groupTaskItems(openTasks.value, "time", store.lists);
+  const result = groupTaskItems(openTasks.value, "time", store.lists, dayNow.value);
   if (["tasks-today", "tasks-tomorrow", "tasks-next7"].includes(route.name)) {
     const currentDay = result.find((group) => group.key === "today");
     if (currentDay) currentDay.label = title.value;
@@ -2838,10 +2847,12 @@ provide("taskRowHelpers", {
 });
 // 倒数日按「显示」选项生效：当天 / 提前 3 天 / 提前 7 天 / 一直 / 不显示
 const todayCountdowns = computed(() => (route.name === "tasks-today" && !route.query.date
-  ? store.countdowns.filter((item) => countdownVisible(item, todayKey()))
+  ? store.countdowns.filter((item) => countdownVisible(item, todayStamp.value))
   : []));
 const todayHabits = computed(() => {
   if (route.name !== "tasks-today" || route.query.date) return [];
+  // 依赖今天的日期键：跨天后 habitSettled 要按新的一天重新判断，昨天的打卡不能算今天的
+  void todayStamp.value;
   const list = store.habits.filter((item) => !item.archived && !item.deleted && item.showInToday !== false);
   // 已结算（完成/未完成/跳过）沉到组底，组内保持原有顺序，避免每次渲染都跳动
   return list
@@ -3055,7 +3066,7 @@ function cancelTagFlyoutHide() {
 }
 function isTaskDueToday(task) {
   if (!task.dueAt) return false;
-  return new Date(task.dueAt).toDateString() === new Date().toDateString();
+  return new Date(task.dueAt).toDateString() === dayNow.value.toDateString();
 }
 function isTaskOverdue(task) {
   if (!task?.dueAt || task.status === "COMPLETED") return false;
@@ -3063,7 +3074,7 @@ function isTaskOverdue(task) {
   if (Number.isNaN(due.getTime())) return false;
   // 一律按结束日期与今天比较：当天到期、跨日任务还没到结束日都不算逾期。
   // 即使具体时刻已经过去也不标红——界面显示的就是「今天」，标红会自相矛盾。
-  return startOfDay(due).getTime() < startOfDay(new Date()).getTime();
+  return startOfDay(due).getTime() < startOfDay(dayNow.value).getTime();
 }
 function shortDateLabel(value, allDay) {
   const date = new Date(value);

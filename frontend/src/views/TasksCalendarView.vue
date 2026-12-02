@@ -357,6 +357,7 @@ import CalendarTaskPanel from './calendar/CalendarTaskPanel.vue'
 import CalendarFilterDrawer from './calendar/CalendarFilterDrawer.vue'
 import { message } from '../services/message.js'
 import { useExclusivePanels } from '../utils/exclusivePanels.js'
+import { useDayClock } from '../utils/dayClock.js'
 import { useAppStore } from '../stores/app.js'
 import { useTasksStore } from '../stores/tasks.js'
 import { useTaskFocusStore } from '../stores/taskFocus.js'
@@ -387,6 +388,9 @@ const AGENDA_STEP_DAYS = 30
 const AGENDA_HORIZON = 180
 const today = ref(startOfDay(new Date()))
 const todayKey = computed(() => toDateKey(today.value))
+// 跨天：只把「今天」标记推到新的一天，用户正在看的月份/日期不动（翻页是用户明确的操作）
+const { dayKey: clockDayKey } = useDayClock()
+watch(clockDayKey, () => { today.value = startOfDay(new Date()) })
 const anchor = ref(startOfDay(new Date()))
 const selectedDay = ref(startOfDay(new Date()))
 const view = ref('month')

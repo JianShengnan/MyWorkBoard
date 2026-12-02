@@ -77,3 +77,16 @@ test("时间段任务覆盖今天时计入今天与摘要，跨到明天时也�
   assert.equal(counts.counts.next7, 1);
   assert.equal(counts.counts.summary, 1);
 });
+
+test("逾期任务计入今天、明天与最近 7 天的侧栏数字", () => {
+  const now = new Date(2026, 9, 21, 14);
+  const counts = buildTaskSidebarCounts([
+    { publicId: "overdue", listId: "inbox", dueAt: new Date(2026, 9, 18, 18).toISOString(), tagIds: [] },
+    { publicId: "due-today", listId: "inbox", dueAt: new Date(2026, 9, 21, 20).toISOString(), tagIds: [] },
+  ], [], "inbox", now);
+
+  // 今天：逾期 1 + 今天到期 1；明天只带逾期 1（今天 20:00 到期不算逾期）；最近 7 天 1 + 1
+  assert.equal(counts.counts.today, 2);
+  assert.equal(counts.counts.tomorrow, 1);
+  assert.equal(counts.counts.next7, 2);
+});

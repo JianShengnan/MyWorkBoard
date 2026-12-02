@@ -31,6 +31,30 @@ export function taskHitsDay(task, dayStart, dayEnd) {
   return due >= dayStart && due < dayEnd;
 }
 
+/**
+ * 任务是否在某一天开始之前就已经错过：单日期看到期时刻，时间段看区间结束时刻。
+ * 只按日期边界比较（当天 23:59 到期不算逾期），与列表里「逾期」分组、行内红标口径一致。
+ */
+export function taskOverdueBy(task, dayStart) {
+  if (!task || !dayStart) return false;
+  const range = taskRange(task);
+  if (range) return range.end < dayStart;
+  if (!task.dueAt) return false;
+  const due = new Date(task.dueAt);
+  if (Number.isNaN(due.getTime())) return false;
+  return due < dayStart;
+}
+
+/**
+ * 时间型智能清单（今天 / 明天 / 最近 7 天）的命中口径：窗口内有落点，或者任务已经逾期。
+ * 逾期基准始终是「今天零点」，这样「明天」只额外带出真正过期的东西，
+ * 不会把今天还没到期（例如今晚 20:00）的任务也算成逾期。
+ */
+export function taskMatchesTimeWindow(task, dayStart, dayEnd, overdueBefore = null) {
+  if (taskHitsDay(task, dayStart, dayEnd)) return true;
+  return overdueBefore ? taskOverdueBy(task, overdueBefore) : false;
+}
+
 /** 按 yyyy-MM-dd 日期键判断：任务在 [startKey, endKey] 这段日期里有没有落点 */
 export function taskOverlapsKeys(task, startKey, endKey, parseKey) {
   if (!startKey || !endKey || !parseKey) return false;

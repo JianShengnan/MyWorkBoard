@@ -79,9 +79,12 @@ import { marked } from 'marked'
 import TaskMilkdownEditor from '../components/tasks/TaskMilkdownEditor.vue'
 import { useTasksStore } from '../stores/tasks.js'
 import { copyText } from '../utils/clipboard.js'
+import { useDayClock } from '../utils/dayClock.js'
 import { SUMMARY_FIELDS, SUMMARY_GROUPS, buildSummaryMarkdown, filterSummaryItems, groupSummaryItems, summaryDateRange, summaryRangeLabel } from './taskSummary.js'
 
 const store = useTasksStore()
+// 摘要的「本周 / 本月」是相对今天的区间，跨天要按新的一天重算
+const { now: clockNow } = useDayClock()
 const workspace = ref(null)
 const editorArea = ref(null)
 const datePreset = ref('THIS_WEEK')
@@ -130,7 +133,7 @@ const priorityOptions = [
 ]
 const availableLists = computed(() => store.lists.filter(list => !list.archived && list.objectType !== 'NOTE'))
 const noteLists = computed(() => store.lists.filter(list => !list.archived && list.objectType === 'NOTE'))
-const dateRange = computed(() => summaryDateRange(datePreset.value, new Date(), customRange))
+const dateRange = computed(() => summaryDateRange(datePreset.value, clockNow.value, customRange))
 const dateLabel = computed(() => {
   if (datePreset.value === 'CUSTOM') {
     return customRange.from && customRange.to ? `${customRange.from} 至 ${customRange.to}` : '自定义'

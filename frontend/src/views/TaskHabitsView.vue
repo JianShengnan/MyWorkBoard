@@ -218,6 +218,7 @@ import {
 } from '../components/habits/habitUtils.js'
 import { loadCustomGroups } from '../components/habits/habitGroups.js'
 import { useExclusivePanels } from '../utils/exclusivePanels.js'
+import { useDayClock } from '../utils/dayClock.js'
 import { clampMenuPoint } from '../utils/menuPosition.js'
 import { uuid } from '../utils/uuid.js'
 import { playCompleteSound } from '../utils/completeSound.js'
@@ -240,6 +241,14 @@ const SUB_WIDTH = 160
 const today = ref(todayKey())
 /** 列表里正在查看/补打卡的日期，默认今天；点顶部周条可切换 */
 const activeDate = ref(today.value)
+// 跨天：把「今天」推到新一天；如果用户正停在今天这一列，一并跟过去，
+// 而不是让昨天的打卡状态继续挂在今天的位置上。
+const { dayKey: clockDayKey } = useDayClock()
+watch(clockDayKey, (nextKey) => {
+  const wasToday = activeDate.value === today.value
+  today.value = nextKey
+  if (wasToday) activeDate.value = nextKey
+})
 const week = computed(() => recentWeek(today.value))
 const archivedMode = ref(false)
 const collapsed = reactive({})

@@ -70,6 +70,14 @@ export const useWorktimeStore = defineStore('worktime', {
         return { settings: this.settings, records: this.records }
       } finally { this.loading = false }
     },
+    /**
+     * 跨天时把「默认打卡日」推进到新的一天。
+     * 只在用户没有手动切到别的日期时才改（punchDate 仍等于昨天），
+     * 避免把正在翻看历史记录的人拽回今天。
+     */
+    rollDefaultDay(previousKey, nextKey) {
+      if (previousKey && this.punchDate === previousKey) this.punchDate = nextKey
+    },
     async saveSettings(payload) {
       const submitted = { ...this.settings, ...(payload || {}) }
       const result = await apiPutWorktimeSettings(submitted, this.settings.revision)

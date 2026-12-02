@@ -1,4 +1,4 @@
-import { taskHitsDay } from '../utils/taskDates.js'
+import { taskHitsDay, taskOverdueBy } from '../utils/taskDates.js'
 
 const OPEN_EXCLUDED_STATUSES = new Set(["COMPLETED", "ABANDONED"]);
 
@@ -58,6 +58,12 @@ export function buildTaskSidebarCounts(tasks, archivedListIds, inboxId, groupByL
       if (todayHit) counts.today += 1;
       if (taskHitsDay(task, tomorrow, addDays(tomorrow, 1))) counts.tomorrow += 1;
       if (taskHitsDay(task, today, addDays(today, 8))) counts.next7 += 1;
+      // 时间型智能清单也会列出逾期项，计数必须同步，否则侧栏数字和列表条数对不上
+      if (taskOverdueBy(task, today)) {
+        counts.today += 1;
+        counts.tomorrow += 1;
+        counts.next7 += 1;
+      }
     }
     if (task.listId === inboxId) counts.inbox += 1;
   }

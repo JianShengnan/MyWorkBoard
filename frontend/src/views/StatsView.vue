@@ -104,13 +104,14 @@ import Dialog from '../components/ui/Dialog.vue'
 import { useAppStore } from '../stores/app'
 import { useWorktimeStore } from '../stores/worktime.js'
 import { CALC } from '../utils/calc'
+import { useDayClock } from '../utils/dayClock.js'
 
 const appStore = useAppStore()
 const store = useWorktimeStore()
-const now = new Date()
-const todayKey = CALC.dateKey(now)
-const startDate = ref(CALC.dateKey(CALC.monday(now)))
-const endDate = ref(todayKey)
+const now = ref(new Date())
+const todayKey = computed(() => CALC.dateKey(now.value))
+const startDate = ref(CALC.dateKey(CALC.monday(now.value)))
+const endDate = ref(todayKey.value)
 const activeQuick = ref('week')
 const granularity = ref('day')
 const chartRef = ref(null)
@@ -138,7 +139,7 @@ const customEnd = ref('')
 const toInputDate = date => CALC.dateKey(date)
 
 function applyPreset(key) {
-  const current = new Date(now)
+  const current = new Date(now.value)
   let start, end
   if (key === 'week' || key === 'lastWeek') {
     const monday = CALC.monday(current)
@@ -163,6 +164,14 @@ function onSelectRange(key) {
   if (key === 'custom') { openCustom(); return }
   applyPreset(key)
 }
+
+// 跨天：只有「本周 / 本月 / 本年」这类相对预设需要跟着日期顺延，
+// 自定义区间和「上周 / 上月 / 去年」是用户指定的历史窗口，保持不动。
+const { dayKey } = useDayClock()
+watch(dayKey, () => {
+  now.value = new Date()
+  if (['week', 'month', 'year'].includes(activeQuick.value)) applyPreset(activeQuick.value)
+})
 
 function openCustom() {
   customStart.value = startDate.value
