@@ -16,6 +16,39 @@
           <button v-for="item in accents" :key="item.key" class="accent-swatch" :class="{ active: appStore.accent === item.key }" :style="{ '--swatch': item.color }" type="button" :aria-label="item.label" :title="item.label" @click="appStore.setAccent(item.key)"></button>
         </div>
       </div>
+      <div class="row">
+        <div class="lbl">
+          跟随日出日落
+          <small>
+            白天亮色、入夜自动切暗色（当前日出 {{ sunClock.sunrise }} · 日落 {{ sunClock.sunset }}）
+          </small>
+        </div>
+        <div class="ctl theme-mode-ctl">
+          <span v-if="!appStore.themeAuto" class="theme-mode-seg" role="group" aria-label="手动选择深浅色">
+            <button type="button" :class="{ on: appStore.theme === 'light' }" @click="appStore.toggleTheme()">亮色</button>
+            <button type="button" :class="{ on: appStore.theme === 'dark' }" @click="appStore.toggleTheme()">暗色</button>
+          </span>
+          <label class="theme-switch">
+            <input type="checkbox" :checked="appStore.themeAuto" @change="appStore.setThemeAuto($event.target.checked)" />
+            <span aria-hidden="true"></span>
+            <em>{{ appStore.themeAuto ? '已开启' : '已关闭' }}</em>
+          </label>
+        </div>
+      </div>
+      <div v-if="appStore.themeAuto" class="row">
+        <div class="lbl">
+          所在城市
+          <small>{{ sunSourceLabel }}</small>
+        </div>
+        <div class="ctl sun-city-ctl">
+          <select class="ui-select" :value="sunCityKey" aria-label="选择所在城市" @change="onPickSunCity($event.target.value)">
+            <option value="">按时区推断</option>
+            <option v-for="city in cities" :key="city.key" :value="city.key">{{ city.label }}</option>
+          </select>
+          <Button size="sm" variant="ghost" :disabled="locating" @click="useDeviceLocation">{{ locating ? '定位中…' : '用当前定位' }}</Button>
+        </div>
+      </div>
+      <p v-if="sunError" class="hint sun-error">{{ sunError }}</p>
     </div>
 
     <AgentEntrySettings v-show="activeModule === 'general'" />
@@ -259,6 +292,7 @@ import { useRoute } from 'vue-router'
 import { useAppStore } from '../stores/app'
 import { CALC } from '../utils/calc'
 import { copyText } from '../utils/clipboard.js'
+import { CITIES, formatClock } from '../utils/sunTimes.js'
 import { apiCreateAgentModelConnection, apiCreateMcpToken, apiDeleteAgentModelConnection, apiDisconnectMcpOAuthClient, apiGetAgentOperationMetrics, apiGetAgentUsageBudget, apiGetMcpDiagnostics, apiListAgentModelConnections, apiListLedgerBooks, apiListMcpOAuthClients, apiListMcpOAuthGrants, apiListMcpProtocolEvents, apiListMcpTokens, apiPurgeMcpToken, apiRevokeMcpOAuthGrant, apiRevokeMcpToken, apiSaveAgentUsageBudget, apiSetDefaultAgentModelConnection, apiTestAgentModelConnection, apiUpdateAgentModelConnection } from '../../packages/api-client/src/index.js'
 
 const appStore = useAppStore()
@@ -283,6 +317,49 @@ const accents = [
   { key: 'berry', label: '莓果', color: '#c85f8c' },
   { key: 'night', label: '暗夜', color: '#242933' }
 ]
+
+/* ---------- 深浅色：跟随日出日落 ---------- */
+const cities = CITIES
+const locating = ref(false)
+const sunError = ref('')
+const sunCityKey = computed(() => appStore.sun?.cityKey || '')
+const sunClock = computed(() => {
+  const sun = appStore.sun || {}
+  if (sun.polar === 'day') return { sunrise: '—', sunset: '—', note: '极昼，全天亮色' }
+  if (sun.polar === 'night') return { sunrise: '—', sunset: '—', note: '极夜，全天暗色' }
+  if (!sun.sunrise || !sun.sunset) return { sunrise: '—', sunset: '—', note: '日出日落时间不可用' }
+  return { sunrise: formatClock(new Date(sun.sunrise)), sunset: formatClock(new Date(sun.sunset)), note: '' }
+})
+const sunLabel = computed(() => {
+  const sun = appStore.sun || {}
+  if (sun.polar === 'day') return '极昼，全天亮色'
+  if (sun.polar === 'night') return '极夜，全天暗色'
+  if (!sun.sunrise || !sun.sunset) return '日出日落时间不可用'
+  return `日出 ${sunClock.value.sunrise} · 日落 ${sunClock.value.sunset}`
+})
+const sunSourceLabel = computed(() => {
+  const sun = appStore.sun || {}
+  const source = sun.source === 'geo' ? '使用当前定位坐标' : sun.source === 'city' ? `按${sun.label}的坐标计算` : `按设备时区推断为${sun.label}`
+  return `${source} · ${sunLabel.value}`
+})
+function onPickSunCity(value) {
+  sunError.value = ''
+  appStore.setSunCity(value)
+}
+async function useDeviceLocation() {
+  sunError.value = ''
+  locating.value = true
+  try {
+    await appStore.useDeviceLocation()
+    message.success('已按当前定位计算日出日落')
+  } catch (error) {
+    sunError.value = error?.message?.includes('User denied') || error?.code === 1
+      ? '定位被拒绝，请直接选择所在城市'
+      : (error?.message || '定位失败，请选择所在城市')
+  } finally {
+    locating.value = false
+  }
+}
 const modelConnections = ref([]), selectedModelId = ref(''), modelStatus = ref(''), modelDialogOpen = ref(false)
 const mcpTokens = ref([]), mcpGrants = ref([]), mcpClients = ref([]), mcpEvents = ref([]), mcpDiagnostics = ref(null), ledgerBooks = ref([]), createdMcpToken = ref(''), creatingMcpToken = ref(false)
 const mcpTokenPage = ref(0), mcpTokenPageSize = ref(20), mcpTokenPages = ref(1), mcpTokenTotal = ref(0), mcpTokenLoading = ref(false)

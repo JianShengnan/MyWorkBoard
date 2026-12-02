@@ -163,6 +163,14 @@ export function worktimeStats({ records = {}, settings = {}, holidays = {}, rang
     const rate = CALC.dayRate(records[key], ctx, basis, dayCount)
     return rate > 0 ? Math.round(rate * 100) / 100 : null
   }
+  // 单日加班口径与统计页一致：后端给了 overtimeMin 就用快照，否则按标准工时推算
+  const overtimeOfDay = (key, minutes) => {
+    const record = records[key]
+    if (!minutes) return 0
+    if (record?.id) return Math.max(0, Number(record.overtimeMin || 0))
+    return Math.max(0, minutes - CALC.stdWorkMin(settings))
+  }
+  const standardMin = CALC.stdWorkMin(settings)
   const series = granularity === 'month'
     ? Array.from({ length: 12 }, (_, index) => {
       const ym = `${todayDate.getFullYear()}-${pad(index + 1)}`
@@ -170,15 +178,25 @@ export function worktimeStats({ records = {}, settings = {}, holidays = {}, rang
       const bucketStats = monthKeys.length
         ? CALC.periodStats(monthKeys, records, settings, basis,
           CALC.effDaysPerMonth(settings, ym, holidays, records), holidays, salaryOf)
-        : { totalMin: 0, realRate: 0 }
+        : { totalMin: 0, realRate: 0, otMin: 0 }
       return {
         key: ym,
         label: `${index + 1}月`,
         value: bucketStats.totalMin > 0 ? Math.round(bucketStats.realRate * 100) / 100 : null,
-        minutes: bucketStats.totalMin
+        minutes: bucketStats.totalMin,
+        overtimeMin: Math.max(0, Math.round(bucketStats.otMin || 0))
       }
     })
-    : keys.map(key => ({ key, label: key.slice(5).replace('-', '/'), value: rateOfDay(key), minutes: CALC.actualMin(records[key], settings) }))
+    : keys.map(key => {
+      const minutes = CALC.actualMin(records[key], settings)
+      return {
+        key,
+        label: key.slice(5).replace('-', '/'),
+        value: rateOfDay(key),
+        minutes,
+        overtimeMin: overtimeOfDay(key, minutes)
+      }
+    })
 
   return {
     label,
@@ -186,6 +204,7 @@ export function worktimeStats({ records = {}, settings = {}, holidays = {}, rang
     granularity,
     totalMin: stats.totalMin,
     overtimeMin: stats.otMin,
+    standardMin,
     days: stats.days,
     rate: stats.realRate,
     baseRate: stats.baseRate,

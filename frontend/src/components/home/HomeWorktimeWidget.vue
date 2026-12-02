@@ -21,6 +21,11 @@
         </div>
         <span class="wt-chart-note">{{ stats.granularity === 'day' ? '按日' : '按月' }} · 单位 小时</span>
       </div>
+      <div class="wt-legend" aria-hidden="true">
+        <span><i class="bar"></i>工时</span>
+        <span><i class="bar ot"></i>加班</span>
+        <span v-if="standardHours > 0"><i class="line"></i>标准 {{ standardHours }}h</span>
+      </div>
       <div class="wt-chart-plot">
         <LedgerReportChart :option="chartOption" aria-label="工时趋势" height="100%" :show-table="false" />
         <span v-if="!stats.days" class="wt-empty-hint">这段时间还没有工时记录</span>
@@ -56,6 +61,7 @@ import { useAppStore } from '../../stores/app.js'
 import { message } from '../../services/message.js'
 import { dateKeyOf, hoursLabel, worktimeStats } from './homeMetrics.js'
 import { punchUpdate } from './homeWidgetEdits.js'
+import { buildWorktimeBarOption } from '../../utils/worktimeChart.js'
 
 defineProps({ editing: Boolean })
 
@@ -83,41 +89,27 @@ const stats = computed(() => worktimeStats({
   today: new Date()
 }))
 
+/** 标准日工时（小时）；按月聚合时不画参考线 */
+const standardHours = computed(() => {
+  if (stats.value.granularity === 'month') return 0
+  const minutes = stats.value.standardMin || 0
+  return minutes > 0 ? Math.round(minutes / 6) / 10 : 0
+})
+
 const chartOption = computed(() => {
   const rows = stats.value.series
+  // 按月聚合时没有「单日标准」的概念，不画参考线、也不拆加班段
   const monthly = stats.value.granularity === 'month'
-  return {
-    // 卡片高度有限：纵轴只留 3 段刻度，否则刻度标签会挤成一团（表现为「看不到纵轴」）
-    grid: { left: 2, right: 10, top: 10, bottom: 0, containLabel: true },
-    tooltip: {
-      trigger: 'axis',
-      valueFormatter: value => (value == null ? '无记录' : `${value} 小时`),
-      textStyle: { fontSize: 11 }
-    },
-    xAxis: {
-      type: 'category',
-      boundaryGap: false,
-      data: rows.map(row => row.label),
-      axisLine: { lineStyle: { color: '$line' } },
-      axisTick: { show: false },
-      axisLabel: { color: '$muted', fontSize: 9, interval: rows.length > 16 ? Math.ceil(rows.length / 8) : 0 }
-    },
-    yAxis: {
-      type: 'value',
-      min: 0,
-      splitNumber: 3,
-      axisLabel: { color: '$muted', fontSize: 9, formatter: value => `${value}h` },
-      splitLine: { lineStyle: { color: '$line', type: 'dashed' } }
-    },
-    series: [{
-      name: monthly ? '月工时' : '日工时', type: 'line', smooth: true, connectNulls: true, showSymbol: false,
-      // minutes 为 0 表示当天没记录，用 null 让折线断开，避免把休息日画成 0 小时
-      data: rows.map(row => (row.minutes ? Math.round(row.minutes / 6) / 10 : null)),
-      lineStyle: { color: '$accent', width: 2 },
-      itemStyle: { color: '$accent' },
-      areaStyle: { color: '$accent', opacity: .12 }
-    }]
-  }
+  return buildWorktimeBarOption({
+    compact: true,
+    standardHours: standardHours.value,
+    labelLimit: 7,
+    rows: rows.map(row => ({
+      label: row.label,
+      total: row.minutes ? Math.round(row.minutes / 6) / 10 : null,
+      overtime: row.minutes ? Math.round((row.overtimeMin || 0) / 6) / 10 : null
+    }))
+  })
 })
 
 const averageHours = computed(() => {
@@ -172,14 +164,25 @@ async function savePunch() {
 .wt-stats b { display: block; margin-top: 2px; overflow: hidden; color: var(--ink); font-size: 16px; font-weight: 720; letter-spacing: -.03em; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .wt-stats b i { margin-left: 2px; color: var(--muted); font-size: 10px; font-style: normal; font-weight: 600; }
 .wt-stats b.is-plus { color: var(--down); }
-.wt-chart { display: flex; min-height: 0; flex: 1; flex-direction: column; gap: 4px; }
+.wt-chart { display: flex; min-height: 0; flex: 1; flex-direction: column; gap: 6px; }
 .wt-chart-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 10.5px; }
 /* 基准说明在窄卡里让位给切换器，超长省略而不是把 seg 挤变形 */
 .wt-chart-note { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wt-chart-plot { position: relative; display: flex; min-height: 92px; flex: 1; flex-direction: column; }
+/* 图例说明标准工时那条虚线的含义：只有 9.5px，一行放下 */
+.wt-legend { display: flex; flex: none; align-items: center; gap: 10px; color: var(--muted); font-size: 9.5px; }
+.wt-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.wt-legend i { display: block; width: 8px; height: 8px; border-radius: 2px; background: var(--accent); }
+.wt-legend i.ot { background: var(--warn); }
+.wt-legend i.line { width: 12px; height: 0; border-top: 1px dashed var(--muted); border-radius: 0; }
+/*
+ * 图表容器必须给「确定高度」：ECharts 初始化时按 clientHeight 写死 canvas 像素高，
+ * 若容器高度又由 canvas 撑开就成死循环，永远停在首次渲染的那个偏矮的尺寸（表现为柱/线被压平）。
+ * 这里用绝对定位脱离文档流，让高度完全由外层 flex 决定。
+ */
+.wt-chart-plot { position: relative; min-height: 104px; flex: 1 1 auto; }
+.wt-chart-plot :deep(.ledger-report-chart-wrap) { position: absolute; inset: 0; display: flex; min-height: 0; flex-direction: column; }
+.wt-chart-plot :deep(.ledger-report-chart) { height: 100% !important; min-height: 0; flex: 1 1 auto; }
 .wt-empty-hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 11px; }
-.wt-chart-plot :deep(.ledger-report-chart-wrap) { display: flex; min-height: 0; flex: 1; flex-direction: column; }
-.wt-chart-plot :deep(.ledger-report-chart) { flex: 1; min-height: 0; }
 .wt-empty { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-height: 48px; color: var(--muted); font-size: 11.5px; text-align: center; }
 .wt-empty b { color: var(--ink2); font-size: 12.5px; }
 .wt-empty .hw-btn { margin-top: 4px; text-decoration: none; }

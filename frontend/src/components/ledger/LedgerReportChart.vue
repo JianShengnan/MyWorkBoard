@@ -14,6 +14,7 @@ import { BarChart, LineChart, PieChart } from 'echarts/charts'
 import {
   GridComponent,
   LegendComponent,
+  MarkLineComponent,
   TooltipComponent
 } from 'echarts/components'
 import * as echarts from 'echarts/core'
@@ -25,6 +26,8 @@ echarts.use([
   PieChart,
   GridComponent,
   LegendComponent,
+  // 工时趋势的「标准工时」参考线靠它，缺了会静默不画
+  MarkLineComponent,
   TooltipComponent,
   CanvasRenderer
 ])
@@ -58,17 +61,30 @@ const tableRows = computed(() => {
   }))
 })
 
-function semanticColors() {
-  const style = getComputedStyle(document.documentElement)
-  return {
-    '$income': style.getPropertyValue('--down').trim() || '#b42318',
-    '$expense': style.getPropertyValue('--up').trim() || '#067647',
-    '$accent': style.getPropertyValue('--accent').trim() || '#0f5132',
-    '$line': style.getPropertyValue('--line').trim() || '#e2ded4',
-    '$text': style.getPropertyValue('--ink2').trim() || '#49505c',
-    '$muted': style.getPropertyValue('--muted').trim() || '#8b909c',
-    '$card': style.getPropertyValue('--card').trim() || '#fffefa'
+/**
+ * 把 option 里所有 `$token` 字符串解析成当前主题的 CSS 变量值。
+ * 以前是写死一张映射表，新增一个颜色令牌（比如 $warn）忘了登记就会被当成非法颜色丢掉，
+ * 表现为「这一段不显示」而不是报错。现在按 token 名直接读 --<name>，不用再维护白名单。
+ */
+function tokenColors(option) {
+  const names = new Set()
+  const walk = value => {
+    if (typeof value === 'string') {
+      if (value.startsWith('$') && value.length > 1) names.add(value.slice(1))
+      return
+    }
+    if (Array.isArray(value)) { value.forEach(walk); return }
+    if (value && typeof value === 'object') Object.values(value).forEach(walk)
   }
+  walk(option)
+  const style = getComputedStyle(document.documentElement)
+  const colors = {}
+  names.forEach(name => {
+    const value = style.getPropertyValue(`--${name}`).trim()
+    if (value) colors[`$${name}`] = value
+  })
+  // 兜底：--line / --muted 这类基础变量在极端情况下没读到也不要把非法颜色传给 ECharts
+  return colors
 }
 
 function resolveTokens(value, colors) {
@@ -87,7 +103,7 @@ async function render() {
     chart = echarts.init(chartRef.value)
     chart.on('click', params => emit('chart-click', params))
   }
-  const resolved = resolveTokens(props.option, semanticColors())
+  const resolved = resolveTokens(props.option, tokenColors(props.option))
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   chart.setOption({
     animation: true,

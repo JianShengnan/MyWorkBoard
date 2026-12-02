@@ -160,6 +160,9 @@ test('worktime stats use the standard day, overtime snapshot and hourly rate', (
   assert.equal(week.granularity, 'day')
   assert.deepEqual(week.keys, ['2026-11-09', '2026-11-10'])
   assert.equal(week.totalMin, 930)
+  // 柱状图要按天区分「标准内」与「加班」，所以每根柱子都得带自己的加班分钟数
+  assert.equal(week.standardMin, 450)
+  assert.deepEqual(week.series.map(row => row.overtimeMin), [30, 0])
 
   const year = worktimeStats({ records, settings, range: 'year', today: '2026-11-10' })
   assert.equal(year.granularity, 'month')

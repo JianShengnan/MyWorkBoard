@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { apiLogout, apiRefresh, clearAccessToken, getHolidays } from '../../packages/api-client/src/index.js'
 import { accountScopeFor } from '../utils/accountScope.js'
+import { nextSunTransition, resolveLocation, sunTimes, themeForSun } from '../utils/sunTimes.js'
 import { useLedgerStore } from './ledger.js'
 import { useWorktimeStore } from './worktime.js'
 import { useTasksStore } from './tasks.js'
@@ -8,7 +9,50 @@ import { useTasksStore } from './tasks.js'
 const LS_THEME = 'st_theme'
 const LS_ACCENT = 'st_accent'
 const LS_OFFLINE_USER = 'st_offline_user_v1'
+// 日出日落开关：缺省视为开启（新用户和老用户都直接进入自动模式，设置页可关掉）
+const LS_SUN_AUTO = 'st_sun_auto'
+const LS_SUN_CITY = 'st_sun_city'
+const LS_SUN_GEO = 'st_sun_geo'
+// 给 index.html 的首屏脚本用：记下今天的日出日落，避免夜里打开时先闪一帧亮色
+const LS_SUN_CACHE = 'st_sun_cache'
+const SUN_RECHECK_MS = 5 * 60 * 1000
 let appSessionEpoch = 0
+let sunThemeTimer = null
+let sunListenersBound = false
+
+function deviceTimeZone() {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || ''
+  } catch {
+    return ''
+  }
+}
+
+function readSunPrefs() {
+  const auto = localStorage.getItem(LS_SUN_AUTO) !== '0'
+  const city = localStorage.getItem(LS_SUN_CITY) || ''
+  let geo = null
+  try {
+    geo = JSON.parse(localStorage.getItem(LS_SUN_GEO) || 'null')
+  } catch {
+    geo = null
+  }
+  return { auto, city, geo }
+}
+
+function cacheSunForBoot(sun) {
+  try {
+    // 极昼极夜没有日出日落，不写缓存（首屏脚本会退回上次的明暗）
+    if (!(sun?.sunrise > 0) || !(sun?.sunset > 0)) return
+    localStorage.setItem(LS_SUN_CACHE, JSON.stringify({
+      day: new Date(sun.sunrise).toDateString(),
+      sunrise: sun.sunrise,
+      sunset: sun.sunset
+    }))
+  } catch {
+    // 隐私模式下写不进去不影响主流程
+  }
+}
 
 function cacheOfflineUser(user) {
   if (typeof localStorage === 'undefined') return
@@ -54,6 +98,8 @@ export const useAppStore = defineStore('app', {
     _holReq: {},                     // 进行中的年份请求（防重复）
     dbMode: false,                   // 本地服务（数据库）可用
     theme: 'light',
+    themeAuto: true,                 // 跟随日出日落自动切换
+    sun: { sunrise: 0, sunset: 0, cityKey: '', label: '', source: '' },
     accent: 'sun',
     ready: false,                    // 初始化完成
     authUser: null,
@@ -64,16 +110,42 @@ export const useAppStore = defineStore('app', {
 
   actions: {
     /* ---------- 主题 ---------- */
+    /**
+     * 解析当前应该用哪套配色：
+     * - 跟随日出日落（默认）：按所选城市/设备时区取经纬度，白天亮色、夜里暗色；
+     * - 手动：用 localStorage 里存的 light / dark。
+     * 返回的 sun 同时给设置页显示「日出 07:04 · 日落 17:22」。
+     */
+    resolveTheme() {
+      const { auto, city, geo } = readSunPrefs()
+      const at = new Date()
+      const location = resolveLocation({ cityKey: city, lat: geo?.lat, lng: geo?.lng, timeZone: deviceTimeZone() })
+      const times = sunTimes(at, location.lat, location.lng)
+      const manual = localStorage.getItem(LS_THEME) === 'dark' ? 'dark' : localStorage.getItem(LS_THEME) === 'light'
+        ? 'light'
+        : (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+      return {
+        auto,
+        theme: auto ? themeForSun(at, location.lat, location.lng) : manual,
+        sun: {
+          sunrise: times.sunrise ? times.sunrise.getTime() : 0,
+          sunset: times.sunset ? times.sunset.getTime() : 0,
+          label: location.label,
+          source: location.source,
+          cityKey: location.cityKey,
+          polar: times.polar || ''
+        },
+        location
+      }
+    },
     applyTheme() {
-      const storedTheme = localStorage.getItem(LS_THEME)
-      const isMobile = window.matchMedia?.('(max-width: 640px)').matches || window.matchMedia?.('(pointer: coarse)').matches
-      const systemDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches
-      const theme = storedTheme === 'dark' || storedTheme === 'light'
-        ? storedTheme
-        : (isMobile && systemDark ? 'dark' : 'light')
+      const resolved = this.resolveTheme()
+      const theme = resolved.theme
       const storedAccent = localStorage.getItem(LS_ACCENT)
       const accent = ACCENTS[storedAccent] ? storedAccent : (LEGACY_ACCENTS[storedAccent] || 'sun')
       this.theme = theme
+      this.themeAuto = resolved.auto
+      this.sun = resolved.sun
       this.accent = accent
       const root = document.documentElement
       root.classList.toggle('dark', theme === 'dark')
@@ -90,10 +162,67 @@ export const useAppStore = defineStore('app', {
       if (mc) mc.content = darkMode ? '#14171c' : '#f7f5f1'
       localStorage.setItem(LS_THEME, theme)
       localStorage.setItem(LS_ACCENT, accent)
+      if (resolved.auto) {
+        cacheSunForBoot(resolved.sun)
+        this.armSunThemeTimer(resolved.location)
+      } else {
+        this.clearSunThemeTimer()
+      }
+    },
+    /** 只在「明暗真的变了」时才重刷，避免每 5 分钟白重绘一次图表 */
+    checkSunTheme() {
+      if (!this.themeAuto) return
+      const resolved = this.resolveTheme()
+      if (resolved.theme !== this.theme) this.applyTheme()
+      else this.armSunThemeTimer(resolved.location)
+    },
+    armSunThemeTimer(location) {
+      if (typeof window === "undefined" || typeof window.setTimeout !== "function") return
+      window.clearTimeout(sunThemeTimer)
+      const at = new Date()
+      const next = nextSunTransition(at, location.lat, location.lng)
+      // 定到日出/日落那一刻，但最多隔 5 分钟复核一次：改系统时间、换城市、设备休眠都能兜住
+      const until = next ? next.getTime() - at.getTime() + 1000 : SUN_RECHECK_MS
+      sunThemeTimer = window.setTimeout(() => this.checkSunTheme(), Math.max(5000, Math.min(until, SUN_RECHECK_MS)))
+      if (!sunListenersBound) {
+        sunListenersBound = true
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) this.checkSunTheme() })
+        window.addEventListener('focus', () => this.checkSunTheme())
+      }
+    },
+    clearSunThemeTimer() {
+      if (typeof window !== 'undefined' && typeof window.clearTimeout === 'function') window.clearTimeout(sunThemeTimer)
+      sunThemeTimer = null
+    },
+    setThemeAuto(auto) {
+      localStorage.setItem(LS_SUN_AUTO, auto ? '1' : '0')
+      this.applyTheme()
+    },
+    setSunCity(cityKey) {
+      if (cityKey) localStorage.setItem(LS_SUN_CITY, cityKey)
+      else localStorage.removeItem(LS_SUN_CITY)
+      // 选了城市就不再依赖定位结果
+      localStorage.removeItem(LS_SUN_GEO)
+      this.applyTheme()
+    },
+    /** 浏览器定位只在 https / localhost 可用，失败要能明确告诉用户改选城市 */
+    async useDeviceLocation() {
+      if (typeof navigator === 'undefined' || !navigator.geolocation) {
+        throw new Error('当前环境不支持定位（需要 HTTPS），请直接选择城市')
+      }
+      const position = await new Promise((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 8000, maximumAge: 10 * 60 * 1000 })
+      })
+      localStorage.setItem(LS_SUN_GEO, JSON.stringify({ lat: position.coords.latitude, lng: position.coords.longitude }))
+      localStorage.removeItem(LS_SUN_CITY)
+      this.applyTheme()
     },
     toggleTheme() {
-      this.theme = this.theme === 'dark' ? 'light' : 'dark'
-      localStorage.setItem(LS_THEME, this.theme)
+      // 点击顶栏按钮 = 接管此刻的明暗，并关闭自动（否则点了也马上被日出日落改回去）
+      const next = this.theme === 'dark' ? 'light' : 'dark'
+      localStorage.setItem(LS_SUN_AUTO, '0')
+      this.themeAuto = false
+      localStorage.setItem(LS_THEME, next)
       this.applyTheme()
     },
     setAccent(name) {

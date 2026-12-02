@@ -67,14 +67,17 @@
       <div class="chart-title">
         <div>
           <h2>时长趋势</h2>
-          <p class="muted">{{ chartGranularity === 'month' ? '每月' : '每日' }}总工时与加班时长</p>
+          <p class="muted">{{ chartGranularity === 'month' ? '每月' : '每日' }}总工时与加班时长，柱高从 0 起算</p>
         </div>
         <div class="chart-legend">
-          <span><span class="dot total"></span>总工时</span>
+          <span><span class="dot total"></span>工时</span>
           <span><span class="dot ot"></span>加班</span>
+          <span v-if="standardHours > 0"><span class="dot standard"></span>标准 {{ standardHours }}h</span>
         </div>
       </div>
-      <div class="chart-scroll"><div ref="chartRef" class="echart" role="img" :aria-label="`工时趋势图，共 ${chartData.length} 个数据点`"></div></div>
+      <div class="chart-scroll">
+        <LedgerReportChart :option="chartOption" aria-label="工时趋势图" height="300px" :show-table="false" @chart-click="onChartClick" />
+      </div>
       <details class="chart-data-table">
         <summary>查看工时趋势数据</summary>
         <div class="chart-data-scroll"><table><caption>工时趋势结构化数据</caption><thead><tr><th>日期</th><th>总工时</th><th>加班</th></tr></thead><tbody><tr v-for="item in chartData" :key="item.key"><td>{{ item.key }}</td><td>{{ item.total.toFixed(1) }} 小时</td><td>{{ item.ot.toFixed(1) }} 小时</td></tr></tbody></table></div>
@@ -95,16 +98,17 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { message } from '../services/message.js'
-import * as echarts from 'echarts'
 import Button from '../components/ui/Button.vue'
 import Input from '../components/ui/Input.vue'
 import Dialog from '../components/ui/Dialog.vue'
+import LedgerReportChart from '../components/ledger/LedgerReportChart.vue'
 import { useAppStore } from '../stores/app'
 import { useWorktimeStore } from '../stores/worktime.js'
 import { CALC } from '../utils/calc'
 import { useDayClock } from '../utils/dayClock.js'
+import { buildWorktimeBarOption } from '../utils/worktimeChart.js'
 
 const appStore = useAppStore()
 const store = useWorktimeStore()
@@ -114,9 +118,6 @@ const startDate = ref(CALC.dateKey(CALC.monday(now.value)))
 const endDate = ref(todayKey.value)
 const activeQuick = ref('week')
 const granularity = ref('day')
-const chartRef = ref(null)
-let chart
-let resizeObserver
 const selected = ref(null)
 
 const hours = CALC.fmtHours
@@ -235,99 +236,23 @@ const periodTip = computed(() => stats.value.days === 0
   ? '<span class="chip">统计提示</span><br>当前时间段暂无打卡记录。'
   : `<span class="chip">统计提示</span><br>共打卡 <b>${stats.value.days}</b> 天，累计工作 <b>${hours(stats.value.totalMin)}h</b>，累计加班 <b>${hours(Math.max(0, stats.value.otMin))}h</b>，应付工资 <b>${money(Math.round(stats.value.earned))}</b>。`)
 
-function renderChart() {
-  if (!chartRef.value) return
-  chartRef.value.style.width = '100%'
-  if (!chart) {
-    chart = echarts.init(chartRef.value)
-    chart.on('click', params => {
-      const item = chartData.value[params.dataIndex]
-      if (item) selected.value = item
-    })
-  }
-  const data = chartData.value
-  const isSelected = selected.value ? data.findIndex(d => d.key === selected.value.key) : -1
-  const accent = varColor('--accent')
-  const accentSoft = varColor('--accent-soft')
-  const warn = varColor('--warn')
-
-  chart.setOption({
-    color: [accent, warn],
-    tooltip: {
-      trigger: 'axis',
-      backgroundColor: varColor('--ink'),
-      borderColor: varColor('--line2'),
-      textStyle: { color: varColor('--card'), fontFamily: 'inherit' },
-      formatter: params => `${params[0]?.axisValue}<br>${params.map(point => `${point.marker}${point.seriesName}：${Number(point.value).toFixed(1)}h`).join('<br>')}`
-    },
-    legend: { show: false },
-    grid: { left: 42, right: 20, top: 18, bottom: 38 },
-    xAxis: {
-      type: 'category',
-      boundaryGap: false,
-      data: data.map(item => item.label),
-      axisLine: { lineStyle: { color: varColor('--line2') } },
-      axisTick: { lineStyle: { color: varColor('--line2') } },
-      axisLabel: { color: varColor('--ink2'), interval: annualRange.value ? 0 : Math.max(0, Math.ceil(data.length / 10) - 1), hideOverlap: true }
-    },
-    yAxis: {
-      type: 'value',
-      name: '小时',
-      nameTextStyle: { color: varColor('--ink2') },
-      axisLabel: { color: varColor('--ink2') },
-      splitLine: { lineStyle: { color: varColor('--line') } }
-    },
-    series: [
-      {
-        name: '总工时',
-        type: 'line',
-        smooth: true,
-        symbol: 'circle',
-        symbolSize: 8,
-        lineStyle: { width: 3, color: accent },
-        itemStyle: { color: accent, borderColor: varColor('--card'), borderWidth: 2 },
-        data: data.map((item, idx) => ({
-          value: Number(item.total.toFixed(2)),
-          itemStyle: {
-            color: idx === isSelected ? accent : accent,
-            shadowBlur: idx === isSelected ? 8 : 0,
-            shadowColor: accent
-          }
-        })),
-        animationDuration: 300
-      },
-      {
-        name: '加班',
-        type: 'line',
-        smooth: true,
-        symbol: 'circle',
-        symbolSize: 6,
-        lineStyle: { width: 2, type: 'dashed', color: warn },
-        itemStyle: { color: warn, borderColor: varColor('--card'), borderWidth: 1 },
-        data: data.map((item, idx) => ({
-          value: Number(item.ot.toFixed(2)),
-          itemStyle: {
-            color: warn,
-            shadowBlur: idx === isSelected ? 6 : 0,
-            shadowColor: warn
-          }
-        })),
-        animationDuration: 300
-      }
-    ]
-  }, true)
-}
-
-function varColor(name) {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#0f5132'
-}
-
-watch([rangeDates, chartGranularity, () => store.records], async () => { await nextTick(); renderChart() }, { deep: true })
-watch(selected, () => { renderChart() })
-onMounted(() => {
-  resizeObserver = new ResizeObserver(() => chart?.resize())
-  resizeObserver.observe(chartRef.value)
-  renderChart()
+/** 按日统计时的标准工时（小时）；按月聚合不画参考线 */
+const standardHours = computed(() => {
+  if (chartGranularity.value === 'month') return 0
+  const minutes = CALC.stdWorkMin(store.settings)
+  return minutes > 0 ? Math.round(minutes / 6) / 10 : 0
 })
-onBeforeUnmount(() => { resizeObserver?.disconnect(); chart?.dispose() })
+
+const chartOption = computed(() => buildWorktimeBarOption({
+  rows: chartData.value.map(item => ({ label: item.label, total: item.total, overtime: item.ot })),
+  standardHours: standardHours.value,
+  // 一个月的柱子放不下数字标签，只在点数少（周/自定义短区间）时标数值
+  labelLimit: 14,
+  labelInterval: annualRange.value ? 0 : undefined
+}))
+
+function onChartClick(params) {
+  const item = chartData.value[params?.dataIndex]
+  if (item) selected.value = item
+}
 </script>

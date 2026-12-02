@@ -11,7 +11,19 @@
   var stored = localStorage.getItem('st_theme');
   var mobile = window.matchMedia && (matchMedia('(max-width: 640px)').matches || matchMedia('(pointer: coarse)').matches);
   var theme = stored === 'dark' || stored === 'light' ? stored : (mobile && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  // 跟随日出日落时，用上一次算好的日出日落判断此刻该亮还是暗，
+  // 免得夜里打开先闪一帧亮色；真正的计算在 app store 里，这里只读缓存。
+  if (localStorage.getItem('st_sun_auto') !== '0') {
+    try {
+      var sun = JSON.parse(localStorage.getItem('st_sun_cache') || 'null');
+      if (sun && sun.sunrise && sun.sunset) {
+        theme = (Date.now() >= sun.sunrise && Date.now() < sun.sunset) ? 'light' : 'dark';
+      }
+    } catch (e) {}
+  }
   document.documentElement.className = theme;
+  var meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', theme === 'dark' ? '#14171c' : '#f7f5f1');
 })();
 </script>
 </head>

@@ -15,7 +15,10 @@ function installBrowserGlobals(online) {
   globalThis.window = {
     matchMedia: () => ({ matches: false }),
     addEventListener: () => {},
-    dispatchEvent: () => {}
+    dispatchEvent: () => {},
+    // 主题定时器：测试里不排真定时（否则 5 分钟的复核会拖住进程）
+    setTimeout: () => 0,
+    clearTimeout: () => {}
   }
   globalThis.document = {
     documentElement: {
