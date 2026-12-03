@@ -55,6 +55,28 @@ export function taskMatchesTimeWindow(task, dayStart, dayEnd, overdueBefore = nu
   return overdueBefore ? taskOverdueBy(task, overdueBefore) : false;
 }
 
+/**
+ * 已完成任务是否「属于」[dayStart, dayEnd) 这一天。
+ *
+ * 已完成任务不能用到期日判断归属：到期日越早，逾期判定就越成立，结果是一条任务
+ * 在「今天 / 明天 / 最近 7 天」里天天出现，越积越多。已完成只认**完成那一刻**——
+ * 哪天勾掉的，就只在那一天的已完成里出现一次。
+ */
+export function taskCompletedWithin(task, dayStart, dayEnd) {
+  if (!task?.completedAt) return false;
+  const done = new Date(task.completedAt);
+  if (Number.isNaN(done.getTime())) return false;
+  return done >= dayStart && done < dayEnd;
+}
+
+/** 同一任务的「放弃」归属日（已放弃清单与已完成分开算） */
+export function taskAbandonedWithin(task, dayStart, dayEnd) {
+  if (!task?.abandonedAt) return false;
+  const done = new Date(task.abandonedAt);
+  if (Number.isNaN(done.getTime())) return false;
+  return done >= dayStart && done < dayEnd;
+}
+
 /** 按 yyyy-MM-dd 日期键判断：任务在 [startKey, endKey] 这段日期里有没有落点 */
 export function taskOverlapsKeys(task, startKey, endKey, parseKey) {
   if (!startKey || !endKey || !parseKey) return false;

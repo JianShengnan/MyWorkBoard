@@ -450,7 +450,7 @@ test('today workspace orders countdowns, open tasks, habits, and completed tasks
   const countdown = workspaceView.indexOf('<section v-if="todayCountdowns.length"')
   const openTasks = workspaceView.indexOf('class="clone-task-groups"')
   const habits = workspaceView.indexOf('v-if="todayHabits.length"')
-  const completed = workspaceView.indexOf('v-if="completedTasks.length"')
+  const completed = workspaceView.indexOf('v-for="group in completedPreviewGroups"')
   assert.ok(countdown >= 0 && countdown < openTasks)
   assert.ok(openTasks < habits && habits < completed)
 })
@@ -764,7 +764,8 @@ test('full task page rebuild exposes persistent list grouping and sorting contro
   assert.match(workspaceView, /task_view_preferences:/)
   for (const option of ['创建时间', '标签', '优先级', '修改时间']) assert.ok(workspaceView.includes(option))
   assert.match(workspaceView, /groupTaskItems\(openTasks\.value, groupBy\.value, store\.lists, new Date\(\), store\.tags, \{ includeEmptyLists: route\.name === "tasks-all" \}\)/)
-  assert.match(workspaceView, /completedTasks\.value\.slice\(0, completedLimit\.value\)/)
+  // 已完成按日期分组后，预览预算跨组累计（原来是一条平铺列表 slice）
+  assert.match(workspaceView, /const completedPreviewGroups = computed\(\(\) => \{[\s\S]*?const shown = group\.tasks\.slice\(0, budget\);/)
   assert.match(workspaceView, /查看更多/)
   assert.match(workspaceView, /loadMoreCompletedOnScroll/)
   assert.match(workspaceView, /sortTaskItems\(values, \{ sortBy: sort\.value, direction: sortDirection\.value \}\)/)
@@ -867,11 +868,16 @@ test('task sidebar has a lunar mini calendar, mobile controls, and no fake aband
   assert.match(workspaceView, /aria-expanded="miniCalendarExpanded"/)
   assert.match(workspaceView, /const calendarDate = computed\(\(\) =>[\s\S]*dateKey\(value\) === match\[0\] \? value : null/)
   // 今天清单按「这一天有没有安排」判定：时间段任务在区间内的每一天都要出现，逾期项一并带出
-  assert.match(workspaceView, /route\.name === "tasks-today"\) \{\s*const dayStart = calendarDate\.value \? startOfDay\(calendarDate\.value\) : today;[\s\S]*?values = values\.filter\(\(task\) => taskMatchesTimeWindow\(task, dayStart, addDays\(dayStart, 1\), overdueBefore\)\);/)
+  assert.match(workspaceView, /route\.name === "tasks-today"\) \{\s*const dayStart = calendarDate\.value \? startOfDay\(calendarDate\.value\) : today;[\s\S]*?values = values\.filter\(\(task\) => matchesTimeScope\(task, dayStart, dayEnd, overdueBefore\)\);/)
   // 明天 / 最近 7 天同样带出逾期，逾期基准固定为今天零点
-  assert.match(workspaceView, /taskMatchesTimeWindow\(task, tomorrow, addDays\(tomorrow, 1\), today\)/)
-  assert.match(workspaceView, /taskMatchesTimeWindow\(task, today, end, today\)/)
-  assert.match(workspaceView, /import \{ taskHitsDay, taskMatchesTimeWindow, taskOverlapsKeys, taskRange \} from "\.\.\/utils\/taskDates\.js";/)
+  assert.match(workspaceView, /matchesTimeScope\(task, tomorrow, addDays\(tomorrow, 1\), today\)/)
+  assert.match(workspaceView, /matchesTimeScope\(task, today, end, today\)/)
+  // 已完成任务在时间型清单里只认完成时刻，否则逾期规则会把历史已完成任务天天留在「今天」
+  assert.match(workspaceView, /function matchesTimeScope\(task, dayStart, dayEnd, overdueBefore\) \{\s*if \(task\.status === "COMPLETED"\) return taskCompletedWithin\(task, dayStart, dayEnd\);/)
+  assert.match(workspaceView, /import \{ taskCompletedWithin, taskHitsDay, taskMatchesTimeWindow, taskOverlapsKeys, taskRange \} from "\.\.\/utils\/taskDates\.js";/)
+  // 已完成清单按完成日分组：同一个任务只出现在它完成的那一天
+  assert.match(workspaceView, /groupTasksByCompletionDay\(list, \{ field, today: dayNow\.value \}\)/)
+  assert.match(workspaceView, /v-for="group in completedPreviewGroups"/)
   assert.match(workspaceView, /新增任务/)
   assert.match(workspaceView, /aria-pressed="sidebarEditing"/)
   assert.doesNotMatch(workspaceView, /需要后端增加 ABANDONED 状态/)

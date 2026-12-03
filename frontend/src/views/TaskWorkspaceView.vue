@@ -721,20 +721,22 @@
               </article>
             </div></div>
           </section>
-        <section v-if="completedTasks.length" class="clone-task-group clone-completed-group" aria-label="已完成任务">
-          <button class="clone-group-heading" type="button" :aria-expanded="!collapsed.completed" @click="collapsed.completed = !collapsed.completed">
-            <ChevronDown :size="16" :class="{ rotated: collapsed.completed }" /><strong>已完成</strong><span>{{ completedTasks.length }}</span>
-          </button>
-          <div class="clone-collapse-panel" :class="{ 'is-collapsed': collapsed.completed }" :aria-hidden="Boolean(collapsed.completed)">
-            <TransitionGroup name="clone-sort" tag="div" class="clone-task-rows clone-collapse-inner" :inert="Boolean(collapsed.completed)">
-              <article v-for="task in completedPreviewTasks" :key="task.publicId" class="clone-task-row checked" :class="{ selected: selectedTask?.publicId === task.publicId, 'is-note': isNoteTask(task), multi: selectedIds.has(task.publicId), 'print-content': printMode === 'CONTENT' }" :data-priority="task.priority" :style="{ '--task-group-color': groupColor(task) }" @contextmenu.prevent="openContext(task, $event)">
-                <button v-if="!isNoteTask(task)" type="button" class="clone-check" :aria-label="`重新打开${task.title}`" @click="handleTaskCheckClick(task, $event)"><Check :size="14" /></button><GripVertical class="clone-drag-handle" :size="15" /><button type="button" class="clone-task-content" @click="handleTaskContentClick(task, $event)"><span class="clone-print-task-copy"><strong>{{ task.title }}</strong><small v-if="task.description" class="clone-print-description">{{ printDescription(task.description) }}</small></span></button>
-                <div class="clone-task-metadata"><span v-if="showTags && task.tagIds?.length" class="clone-task-tags" :aria-label="taskTagSummary(task)"><RouterLink v-for="tagId in visibleTaskTagIds(task)" :key="tagId" :to="`/tasks/tag/${tagId}`" class="clone-task-tag" :style="taskTagStyle(tagId)" @click.stop>{{ tagName(tagId) }}</RouterLink></span><span v-if="isCompletionRoute && taskRangeLabel(task)" class="clone-task-date is-range" :title="`时间段 ${formatDate(task.startAt)} 至 ${formatDate(task.dueAt)}`"><CalendarRange :size="14" />{{ taskRangeLabel(task) }}</span><span v-if="isCompletionRoute && task.completedAt" class="clone-task-date is-completed" :title="`完成于 ${formatDate(task.completedAt)}`"><CalendarCheck :size="14" />{{ completedDateLabel(task) }}</span><button v-else-if="task.dueAt" type="button" class="clone-task-date" data-row-date-trigger @click.stop="openRowDateEditor(task, $event.currentTarget)"><CalendarClock :size="14" />{{ taskDateLabel(task) }}</button><button v-if="showListLink" type="button" class="clone-task-list-link" :title="listName(task.listId)" @click.stop="navigateToTaskList(task)"><span class="clone-task-list-dot" :style="{ backgroundColor: taskListColor(task) }"></span>{{ listName(task.listId) }}</button></div>
-              </article>
-            </TransitionGroup>
-            <button v-if="completedPreviewTasks.length < completedTasks.length" type="button" class="clone-completed-more" @click="showMoreCompleted">查看更多（{{ completedTasks.length - completedPreviewTasks.length }}）</button>
-          </div>
-        </section>
+        <template v-for="group in completedPreviewGroups" :key="group.key">
+          <section v-if="group.shown.length" class="clone-task-group clone-completed-group" :aria-label="`${group.label}已完成任务`">
+            <button class="clone-group-heading" type="button" :aria-expanded="!isCompletedGroupCollapsed(group.key)" @click="toggleCompletedGroup(group.key)">
+              <ChevronDown :size="16" :class="{ rotated: isCompletedGroupCollapsed(group.key) }" /><strong>{{ group.label }}</strong><span>{{ group.total }}</span>
+            </button>
+            <div class="clone-collapse-panel" :class="{ 'is-collapsed': isCompletedGroupCollapsed(group.key) }" :aria-hidden="Boolean(isCompletedGroupCollapsed(group.key))">
+              <TransitionGroup name="clone-sort" tag="div" class="clone-task-rows clone-collapse-inner" :inert="Boolean(isCompletedGroupCollapsed(group.key))">
+                <article v-for="task in group.shown" :key="task.publicId" class="clone-task-row checked" :class="{ selected: selectedTask?.publicId === task.publicId, 'is-note': isNoteTask(task), multi: selectedIds.has(task.publicId), 'print-content': printMode === 'CONTENT' }" :data-priority="task.priority" :style="{ '--task-group-color': groupColor(task) }" @contextmenu.prevent="openContext(task, $event)">
+                  <button v-if="!isNoteTask(task)" type="button" class="clone-check" :aria-label="`重新打开${task.title}`" @click="handleTaskCheckClick(task, $event)"><Check :size="14" /></button><GripVertical class="clone-drag-handle" :size="15" /><button type="button" class="clone-task-content" @click="handleTaskContentClick(task, $event)"><span class="clone-print-task-copy"><strong>{{ task.title }}</strong><small v-if="task.description" class="clone-print-description">{{ printDescription(task.description) }}</small></span></button>
+                  <div class="clone-task-metadata"><span v-if="showTags && task.tagIds?.length" class="clone-task-tags" :aria-label="taskTagSummary(task)"><RouterLink v-for="tagId in visibleTaskTagIds(task)" :key="tagId" :to="`/tasks/tag/${tagId}`" class="clone-task-tag" :style="taskTagStyle(tagId)" @click.stop>{{ tagName(tagId) }}</RouterLink></span><span v-if="isCompletionRoute && taskRangeLabel(task)" class="clone-task-date is-range" :title="`时间段 ${formatDate(task.startAt)} 至 ${formatDate(task.dueAt)}`"><CalendarRange :size="14" />{{ taskRangeLabel(task) }}</span><span v-if="isCompletionRoute && task.completedAt" class="clone-task-date is-completed" :title="`完成于 ${formatDate(task.completedAt)}`"><CalendarCheck :size="14" />{{ completedDateLabel(task) }}</span><button v-else-if="task.dueAt" type="button" class="clone-task-date" data-row-date-trigger @click.stop="openRowDateEditor(task, $event.currentTarget)"><CalendarClock :size="14" />{{ taskDateLabel(task) }}</button><button v-if="showListLink" type="button" class="clone-task-list-link" :title="listName(task.listId)" @click.stop="navigateToTaskList(task)"><span class="clone-task-list-dot" :style="{ backgroundColor: taskListColor(task) }"></span>{{ listName(task.listId) }}</button></div>
+                </article>
+              </TransitionGroup>
+            </div>
+          </section>
+        </template>
+        <button v-if="completedRemaining > 0 && !completedAllCollapsed" type="button" class="clone-completed-more" @click="showMoreCompleted">查看更多（{{ completedRemaining }}）</button>
       </div>
       </template>
       </template>
@@ -1573,6 +1575,7 @@ import { matchesFilterRules, serializeFilterRules } from "./taskFilterRules.js";
 import { advancedFilterConditionsFromRules, advancedFilterConditionsValid, buildAdvancedFilterRules } from "./taskAdvancedFilter.js";
 import { buildTaskSidebarCounts } from "./taskSidebarCounts.js";
 import { filterCompletionTasks, normalizeCompletionListSelection, toggleCompletionListSelection } from "./taskCompletionFilters.js";
+import { groupTasksByCompletionDay } from "./taskCompletionGroups.js";
 import { mergeSidebarPreferenceChanges } from "./taskSidebarPreferences.js";
 import { calendarMonthDays, localDateKey, nextWholeHour, quickReminderOptions as getQuickReminderOptions, quickReminderPayloads, quickReminderPresetLabel, QUICK_ALL_DAY_REMINDER_TIME } from "./taskQuickAddDate.js";
 import { buildQuickRepeatRule, createQuickRepeatState, DAY_CODES, parseLunarLabel, quickRepeatLabel, quickRepeatMatchesDate, quickRepeatPresets, quickRepeatValidation } from "./taskQuickAddRepeat.js";
@@ -1603,7 +1606,7 @@ import { daysUntil, effectiveTarget, parseKey } from "../components/countdowns/c
 import { openTaskSearch } from "../utils/searchBus.js";
 import { useSettings } from "../components/settings/useSettings.js";
 import { playCompleteSound, prewarmCompleteSound } from "../utils/completeSound.js";
-import { taskHitsDay, taskMatchesTimeWindow, taskOverlapsKeys, taskRange } from "../utils/taskDates.js";
+import { taskCompletedWithin, taskHitsDay, taskMatchesTimeWindow, taskOverlapsKeys, taskRange } from "../utils/taskDates.js";
 import { useDayClock } from "../utils/dayClock.js";
 import { uuid } from "../utils/uuid.js";
 import { copyText } from "../utils/clipboard.js";
@@ -2719,6 +2722,17 @@ const sourceTasks = computed(() =>
           : task.status !== "ABANDONED" && (!hideCompleted.value || task.status !== "COMPLETED")),
   ),
 );
+/**
+ * 时间型清单（今天 / 明天 / 最近 7 天 / 指定日期）的收录口径。
+ *
+ * 未完成任务：窗口内有落点，或已经逾期（逾期基准由调用方给出）。
+ * 已完成任务：只认「完成时刻」落在这一段里。若沿用到期日判定，逾期规则会让
+ * 每一条历史已完成任务天天命中，已完成分组无限膨胀——这正是要修的问题。
+ */
+function matchesTimeScope(task, dayStart, dayEnd, overdueBefore) {
+  if (task.status === "COMPLETED") return taskCompletedWithin(task, dayStart, dayEnd);
+  return taskMatchesTimeWindow(task, dayStart, dayEnd, overdueBefore);
+}
 const visibleTasks = computed(() => {
   if (isSearchRoute.value) {
     const context = {
@@ -2749,18 +2763,17 @@ const visibleTasks = computed(() => {
     values = values.filter((task) => task.listId === store.inbox?.publicId);
   else if (route.name === "tasks-today") {
     const dayStart = calendarDate.value ? startOfDay(calendarDate.value) : today;
+    const dayEnd = addDays(dayStart, 1);
     // 时间段任务在区间内的每一天都算今天的安排，而不是只在结束那天出现。
     // 「今天」同时带出逾期未完成的任务；浏览指定日期（?date=）时只看那天，避免把更早的积压混进来。
     const overdueBefore = calendarDate.value ? null : dayStart;
-    values = values.filter((task) => taskMatchesTimeWindow(task, dayStart, addDays(dayStart, 1), overdueBefore));
+    values = values.filter((task) => matchesTimeScope(task, dayStart, dayEnd, overdueBefore));
   }
   else if (route.name === "tasks-tomorrow")
-    values = values.filter((task) =>
-      // 逾期基准始终是今天零点：今晚 20:00 到期的任务明天还能做，不能算逾期
-      taskMatchesTimeWindow(task, tomorrow, addDays(tomorrow, 1), today),
-    );
+    // 逾期基准始终是今天零点：今晚 20:00 到期的任务明天还能做，不能算逾期
+    values = values.filter((task) => matchesTimeScope(task, tomorrow, addDays(tomorrow, 1), today));
   else if (route.name === "tasks-next7")
-    values = values.filter((task) => taskMatchesTimeWindow(task, today, end, today));
+    values = values.filter((task) => matchesTimeScope(task, today, end, today));
   else if (route.name === "tasks-shortcut") {
     const shortcut = route.params.shortcut;
     const archivedIds = new Set(archivedLists.value.map(list => list.publicId));
@@ -2795,7 +2808,48 @@ const openTasks = computed(() =>
 const completedTasks = computed(() =>
   isSearchRoute.value ? [] : visibleTasks.value.filter((task) => task.status === "COMPLETED"),
 );
-const completedPreviewTasks = computed(() => completedTasks.value.slice(0, completedLimit.value));
+/**
+ * 已完成/已放弃清单按完成日分组：一条任务只属于它完成的那一天。
+ * 其它视图（今天/清单/搜索等）仍是一整块「已完成」，不拆日期。
+ */
+const completedGroups = computed(() => {
+  const list = completedTasks.value;
+  if (!list.length) return [];
+  const field = isAbandonedRoute.value ? "abandonedAt" : "completedAt";
+  // 用户显式换了排序就不硬套日期分组，避免组序和排序方向打架
+  if (!isCompletionRoute.value || sort.value !== "time") {
+    return [{ key: "all", label: isAbandonedRoute.value ? "已放弃" : "已完成", tasks: list }];
+  }
+  return groupTasksByCompletionDay(list, { field, today: dayNow.value });
+});
+const collapsedCompletedDays = reactive({});
+function isCompletedGroupCollapsed(key) {
+  return key === "all" ? collapsed.completed : Boolean(collapsedCompletedDays[key]);
+}
+function toggleCompletedGroup(key) {
+  if (key === "all") collapsed.completed = !collapsed.completed;
+  else collapsedCompletedDays[key] = !collapsedCompletedDays[key];
+}
+// 分组后「查看更多」按总条数计预算，展开时从最近的日期往后补
+const completedPreviewGroups = computed(() => {
+  let budget = completedLimit.value;
+  const rows = [];
+  for (const group of completedGroups.value) {
+    if (budget <= 0) break;
+    const shown = group.tasks.slice(0, budget);
+    budget -= shown.length;
+    rows.push({ key: group.key, label: group.label, total: group.tasks.length, shown });
+  }
+  return rows;
+});
+const completedPreviewCount = computed(() =>
+  completedPreviewGroups.value.reduce((total, group) => total + group.shown.length, 0),
+);
+const completedRemaining = computed(() => Math.max(0, completedTasks.value.length - completedPreviewCount.value));
+const completedAllCollapsed = computed(() =>
+  completedPreviewGroups.value.length > 0
+  && completedPreviewGroups.value.every((group) => isCompletedGroupCollapsed(group.key)),
+);
 const collapsedSubtaskIds = ref(new Set());
 function toggleSubtaskBranch(publicId) {
   const next = new Set(collapsedSubtaskIds.value);
@@ -2986,7 +3040,7 @@ function loadMoreCompletedOnScroll(event) {
   const target = eventTarget === window || eventTarget === document
     ? document.scrollingElement || document.documentElement
     : eventTarget;
-  if (completedPreviewTasks.value.length < completedTasks.value.length && target.scrollTop + target.clientHeight >= target.scrollHeight - 120) showMoreCompleted();
+  if (completedRemaining.value > 0 && target.scrollTop + target.clientHeight >= target.scrollHeight - 120) showMoreCompleted();
 }
 function groupColor(task) {
   return taskListColor(task);
@@ -8111,6 +8165,8 @@ watch(
   () => route.fullPath,
   () => {
     completedLimit.value = 5;
+    // 日期分组的折叠状态跟视图走，切走后不要留到下一个清单
+    for (const key of Object.keys(collapsedCompletedDays)) delete collapsedCompletedDays[key];
     closeContext();
     // 工作区不再随路由重建（key 固定为 /tasks/list），所以切视图要自己收尾：
     // 否则右侧会一直挂着上一个视图打开的任务，侧栏高亮和详情内容对不上。

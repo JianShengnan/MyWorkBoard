@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { isRangeTask, taskHitsDay, taskMatchesTimeWindow, taskOverdueBy, taskOverlapsKeys, taskRange, taskStartMoment } from './taskDates.js'
+import { isRangeTask, taskAbandonedWithin, taskCompletedWithin, taskHitsDay, taskMatchesTimeWindow, taskOverdueBy, taskOverlapsKeys, taskRange, taskStartMoment } from './taskDates.js'
 
 const day = (month, date, hour = 0) => new Date(2026, month - 1, date, hour)
 
@@ -112,4 +112,31 @@ test('时间型智能清单窗口会把逾期任务一并带出，逾期基准�
   assert.equal(taskMatchesTimeWindow(windowTask, today, day(11, 11), today), true)
   // 不传逾期基准时退化为纯窗口判断
   assert.equal(taskMatchesTimeWindow(overdue, today, tomorrow), false)
+})
+
+test('已完成任务只归属完成那一刻所在的那一天', () => {
+  const today = day(11, 4)
+  const tomorrow = day(11, 5)
+  const doneToday = { status: 'COMPLETED', dueAt: day(10, 20, 18).toISOString(), completedAt: day(11, 4, 10).toISOString() }
+  const doneEarlier = { status: 'COMPLETED', dueAt: day(11, 2, 18).toISOString(), completedAt: day(11, 2, 18).toISOString() }
+
+  assert.equal(taskCompletedWithin(doneToday, today, tomorrow), true)
+  // 关键回归：10 天前完成、到期日也已过，不能因为「逾期」就留在今天的已完成里
+  assert.equal(taskCompletedWithin(doneEarlier, today, tomorrow), false)
+  // 到期日在今天但三天前就提前做完 —— 归属完成日，不属于今天
+  const doneAhead = { status: 'COMPLETED', dueAt: day(11, 4, 20).toISOString(), completedAt: day(11, 1, 9).toISOString() }
+  assert.equal(taskCompletedWithin(doneAhead, today, tomorrow), false)
+  assert.equal(taskCompletedWithin({ completedAt: null }, today, tomorrow), false)
+  assert.equal(taskCompletedWithin({ completedAt: 'not-a-date' }, today, tomorrow), false)
+  // 边界：当天零点计入、次日零点不计入
+  assert.equal(taskCompletedWithin({ completedAt: today.toISOString() }, today, tomorrow), true)
+  assert.equal(taskCompletedWithin({ completedAt: tomorrow.toISOString() }, today, tomorrow), false)
+})
+
+test('已放弃任务按放弃时刻归属日期', () => {
+  const today = day(11, 4)
+  const tomorrow = day(11, 5)
+  assert.equal(taskAbandonedWithin({ abandonedAt: day(11, 4, 15).toISOString() }, today, tomorrow), true)
+  assert.equal(taskAbandonedWithin({ abandonedAt: day(11, 3, 15).toISOString() }, today, tomorrow), false)
+  assert.equal(taskAbandonedWithin({ abandonedAt: null }, today, tomorrow), false)
 })
