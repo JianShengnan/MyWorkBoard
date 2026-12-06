@@ -14,13 +14,14 @@
       <div class="flow-sync-summary" role="status">
         <span :class="{ warning: !ledgerStore.online }">{{ ledgerStore.online ? '网络已连接' : '当前离线' }}</span>
         <span v-if="ledgerStore.pending">{{ ledgerStore.pending }} 项待同步</span>
-        <span v-if="currentConflicts.length" class="danger">{{ currentConflicts.length }} 个冲突</span>
+        <span v-if="currentConflicts.length" class="danger"><RouterLink :to="{ name: 'ledger-conflicts' }">{{ currentConflicts.length }} 个冲突 · 逐条处理</RouterLink></span>
         <span v-if="currentRejected.length" class="danger">{{ currentRejected.length }} 个拒绝</span>
         <button v-if="currentRejected.length" type="button" class="flow-sync-export" @click="exportRejectedOperations">导出拒绝记录</button>
       </div>
       <div v-for="conflict in currentConflicts" :key="conflict.id" class="flow-sync-issue">
         <p><strong>同步冲突</strong><span>{{ syncEntityLabel(conflict.operation?.entityType) }} {{ shortId(conflict.operation?.entityId) }}</span><small>{{ conflict.result?.message || '服务端数据已更新，请选择保留版本' }}</small></p>
         <div>
+          <RouterLink :to="{ name: 'ledger-conflicts', query: { id: conflict.id } }" class="flow-sync-detail">查看差异并处理</RouterLink>
           <button type="button" :disabled="resolvingConflictId === conflict.id" @click="resolveConflict(conflict, 'server')">采用服务端版本</button>
           <button type="button" :disabled="resolvingConflictId === conflict.id" @click="resolveConflict(conflict, 'local')">保留本地并重试</button>
         </div>
@@ -586,6 +587,8 @@ onBeforeUnmount(() => {
 .flow-sync-summary span { display: inline-flex; align-items: center; gap: 5px; font-weight: 650 }
 .flow-sync-summary span::before { width: 6px; height: 6px; border-radius: 50%; background: var(--down); content: '' }
 .flow-sync-summary span.warning::before { background: var(--accent) }.flow-sync-summary span.danger::before { background: var(--up) }
+.flow-sync-summary span.danger a { color: inherit; text-decoration: underline; text-underline-offset: 2px }
+.flow-sync-detail { display: inline-flex; align-items: center; min-height: 28px; padding: 4px 9px; border: 1px solid var(--accent); border-radius: 4px; color: var(--accent); font-size:12px; font-weight: 650 }
 .flow-sync-export,.flow-sync-issue button { min-height: 28px; padding: 4px 9px; border: 1px solid var(--line2); border-radius: 4px; background: var(--card); color: var(--ink2); font-size:12px; font-weight: 650 }
 .flow-sync-export { margin-left: auto }
 .flow-sync-export:hover,.flow-sync-issue button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent) }

@@ -49,6 +49,7 @@ const routes = [
   { path: '/tasks/tag/:publicId', name: 'tasks-tag', component: () => import('../views/TaskWorkspaceView.vue'), meta: { title: '任务标签' } },
   { path: '/ledger', name: 'ledger', component: () => import('../views/LedgerView.vue'), meta: { title: '账本' } },
   { path: '/ledger/transactions', name: 'ledger-transactions', component: () => import('../views/LedgerTransactionsView.vue'), meta: { title: '流水' } },
+  { path: '/ledger/conflicts', name: 'ledger-conflicts', component: () => import('../views/LedgerConflictsView.vue'), meta: { title: '冲突处理' } },
   { path: '/ledger/reports', name: 'ledger-reports', component: () => import('../views/LedgerReportsView.vue'), meta: { title: '账本报表' } },
   { path: '/ledger/scheduled-tasks', name: 'ledger-scheduled-tasks', component: () => import('../views/LedgerScheduledTasksView.vue'), meta: { title: '定时任务' } },
   { path: '/ledger/manage', name: 'ledger-manage', component: () => import('../views/LedgerManagementView.vue'), meta: { title: '账本管理' } },
