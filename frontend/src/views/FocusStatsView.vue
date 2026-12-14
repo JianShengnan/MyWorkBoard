@@ -207,7 +207,7 @@ const ratePieOption = computed(() => {
   const rest = Math.max(0, totals.value.tasks - done - overdue)
   return {
     tooltip: { trigger: 'item' },
-    legend: { bottom: 0, textStyle: { color: '#8b93a3' } },
+    legend: { bottom: 0, textStyle: { color: '$chart-axis' } },
     series: [{
       type: 'pie',
       radius: ['52%', '72%'],
@@ -234,7 +234,7 @@ const listPieOption = computed(() => {
   }
   return {
     tooltip: { trigger: 'item' },
-    legend: { bottom: 0, textStyle: { color: '#8b93a3' } },
+    legend: { bottom: 0, textStyle: { color: '$chart-axis' } },
     series: [{
       type: 'pie',
       radius: ['46%', '70%'],
@@ -253,9 +253,9 @@ const weekFocusOption = computed(() => {
 
 function axisTheme() {
   return {
-    axisLine: { lineStyle: { color: '#dfe3ea' } },
-    axisLabel: { color: '#8b93a3', fontSize: 11 },
-    splitLine: { lineStyle: { color: 'rgba(148,163,184,.18)' } }
+    axisLine: { lineStyle: { color: '$chart-axis-line' } },
+    axisLabel: { color: '$chart-axis', fontSize: 11 },
+    splitLine: { lineStyle: { color: '$chart-grid' } }
   }
 }
 

@@ -1166,7 +1166,7 @@ const budgetOption = computed(() => {
   const spent = budgetSpent.value
   return {
     tooltip: { trigger: 'item', valueFormatter: value => `¥${money(value)}` },
-    legend: { bottom: 0, textStyle: { color: '$text' } },
+    legend: { bottom: 0, textStyle: { color: '$chart-axis' } },
     series: [{
       type: 'pie', radius: ['58%', '80%'], center: ['50%', '45%'], padAngle: 2,
       label: { show: false },
@@ -2077,7 +2077,7 @@ function accountDonutOption(rows) {
       padAngle: 1,
       avoidLabelOverlap: true,
       label: {
-        color: '$text',
+        color: '$chart-axis',
         fontSize: 11,
         formatter: item => `${item.name} ${item.percent.toFixed(2)}%`,
         width: 118,
@@ -2103,13 +2103,13 @@ function accountFlowBarOption(rows, field, color, signed = false) {
       type: 'category',
       data: rows.map(item => item.name),
       axisTick: { show: false },
-      axisLine: { lineStyle: { color: '$line' } },
-      axisLabel: { color: '$muted', fontSize: 10, width: 72, overflow: 'truncate' }
+      axisLine: { lineStyle: { color: '$chart-axis-line' } },
+      axisLabel: { color: '$chart-axis', fontSize: 10, width: 72, overflow: 'truncate' }
     },
     yAxis: {
       type: 'value',
-      axisLabel: { color: '$muted', fontSize: 10 },
-      splitLine: { lineStyle: { color: '$line', type: 'dashed' } }
+      axisLabel: { color: '$chart-axis', fontSize: 10 },
+      splitLine: { lineStyle: { color: '$chart-grid', type: 'dashed' } }
     },
     series: [{
       type: 'bar',
@@ -2186,8 +2186,8 @@ function axisChartBase(categories) {
   return {
     grid: { left: 12, right: 22, top: 18, bottom: 12, containLabel: true },
     tooltip: { trigger: 'axis', valueFormatter: value => `¥${money(value)}` },
-    xAxis: { type: 'value', axisLabel: { color: '$text', fontSize: 10 }, splitLine: { lineStyle: { color: '$line', type: 'dashed' } } },
-    yAxis: { type: 'category', data: categories, axisTick: { show: false }, axisLine: { show: false }, axisLabel: { color: '$text', fontSize: 11, width: 104, overflow: 'truncate' } }
+    xAxis: { type: 'value', axisLabel: { color: '$chart-axis', fontSize: 10 }, splitLine: { lineStyle: { color: '$chart-grid', type: 'dashed' } } },
+    yAxis: { type: 'category', data: categories, axisTick: { show: false }, axisLine: { show: false }, axisLabel: { color: '$chart-axis', fontSize: 11, width: 104, overflow: 'truncate' } }
   }
 }
 function horizontalBarOption(rows, color, limit = 10) {
@@ -2221,7 +2221,7 @@ function pieOption(rows, colors = resourceSeries(rows)) {
       padAngle: 1,
       avoidLabelOverlap: true,
       label: {
-        color: '$muted',
+        color: '$chart-axis',
         formatter: item => `${item.name}  ${item.percent.toFixed(1)}%`,
         fontSize: 11,
         width: 116,
@@ -2256,7 +2256,7 @@ function categoryDonutOption(rows) {
       avoidLabelOverlap: true,
       label: {
         show: true,
-        color: '$muted',
+        color: '$chart-axis',
         fontSize: 11,
         formatter: item => `${item.name}  ${item.percent.toFixed(1)}%`,
         overflow: 'truncate',
@@ -2291,7 +2291,7 @@ function merchantDonutOption(rows) {
       avoidLabelOverlap: true,
       label: {
         show: true,
-        color: '$muted',
+        color: '$chart-axis',
         fontSize: 11,
         formatter: item => `${item.name}  ${item.percent.toFixed(1)}%`,
         overflow: 'truncate',
@@ -2324,7 +2324,7 @@ function resourceDonutOption(rows, idField) {
       avoidLabelOverlap: true,
       label: {
         show: true,
-        color: '$muted',
+        color: '$chart-axis',
         fontSize: 11,
         formatter: item => `${item.name}  ${item.percent.toFixed(1)}%`,
         overflow: 'truncate',
@@ -2351,14 +2351,14 @@ function resourceCountBarOption(rows, idField) {
       type: 'category',
       data: values.map(item => item.name),
       axisTick: { show: false },
-      axisLine: { lineStyle: { color: '$line' } },
-      axisLabel: { color: '$muted', fontSize: 11, width: 90, overflow: 'truncate' }
+      axisLine: { lineStyle: { color: '$chart-axis-line' } },
+      axisLabel: { color: '$chart-axis', fontSize: 11, width: 90, overflow: 'truncate' }
     },
     yAxis: {
       type: 'value',
       minInterval: 1,
-      axisLabel: { color: '$muted', fontSize: 10 },
-      splitLine: { lineStyle: { color: '$line', type: 'dashed' } }
+      axisLabel: { color: '$chart-axis', fontSize: 10 },
+      splitLine: { lineStyle: { color: '$chart-grid', type: 'dashed' } }
     },
     series: [{
       type: 'bar',
@@ -2368,7 +2368,7 @@ function resourceCountBarOption(rows, idField) {
         value: item.count,
         [idField]: item[idField],
         name: item.name,
-        label: { show: true, position: 'top', color: '$text', fontSize: 11 },
+        label: { show: true, position: 'top', color: '$chart-axis', fontSize: 11 },
         itemStyle: { color: item.color || stableResourceColor(item[idField] || item.name, index), borderRadius: [4, 4, 0, 0] }
       }))
     }]
@@ -2383,14 +2383,14 @@ function merchantCountBarOption(rows, color) {
       type: 'category',
       data: values.map(item => item.name),
       axisTick: { show: false },
-      axisLine: { lineStyle: { color: '$line' } },
-      axisLabel: { color: '$muted', fontSize: 11, width: 90, overflow: 'truncate' }
+      axisLine: { lineStyle: { color: '$chart-axis-line' } },
+      axisLabel: { color: '$chart-axis', fontSize: 11, width: 90, overflow: 'truncate' }
     },
     yAxis: {
       type: 'value',
       minInterval: 1,
-      axisLabel: { color: '$muted', fontSize: 10 },
-      splitLine: { lineStyle: { color: '$line', type: 'dashed' } }
+      axisLabel: { color: '$chart-axis', fontSize: 10 },
+      splitLine: { lineStyle: { color: '$chart-grid', type: 'dashed' } }
     },
     series: [{
       type: 'bar',
@@ -2400,7 +2400,7 @@ function merchantCountBarOption(rows, color) {
         value: item.count,
         merchantId: item.merchantId,
         name: item.name,
-        label: { show: true, position: 'top', color: '$text', fontSize: 11 },
+        label: { show: true, position: 'top', color: '$chart-axis', fontSize: 11 },
         itemStyle: { color: item.color || (String(color).startsWith('$') ? stableResourceColor(item.merchantId || item.name, index) : color), borderRadius: [4, 4, 0, 0] }
       }))
     }]
@@ -2427,17 +2427,17 @@ function netWorthTrendOption(rows) {
       data: rows.map(item => `${Number(item.key.slice(5))}月`),
       axisTick: { show: false },
       axisLine: { show: false },
-      axisLabel: { color: '$muted', fontSize: 11, margin: 14 }
+      axisLabel: { color: '$chart-axis', fontSize: 11, margin: 14 }
     },
     yAxis: {
       type: 'value',
       min: value => value.min < 0 ? Math.floor(value.min * 1.15) : 0,
       axisLabel: {
-        color: '$muted',
+        color: '$chart-axis',
         fontSize: 10,
         formatter: value => Math.abs(value) >= 10000 ? `${money(value / 10000).replace('.00', '')}w` : money(value).replace('.00', '')
       },
-      splitLine: { lineStyle: { color: '$line', type: 'dashed' } }
+      splitLine: { lineStyle: { color: '$chart-grid', type: 'dashed' } }
     },
     series: [{
       name: '净资产',
@@ -2457,9 +2457,9 @@ function trendOption(rows) {
   return {
     grid: { left: 12, right: 18, top: 42, bottom: 22, containLabel: true },
     tooltip: { trigger: 'axis', valueFormatter: value => `¥${money(value)}` },
-    legend: { data: ['收入', '支出', '结余'], right: 0, textStyle: { color: '$text', fontSize: 10 } },
-    xAxis: { type: 'category', boundaryGap: false, data: rows.map(item => item.key.slice(5)), axisLine: { lineStyle: { color: '$line' } }, axisLabel: { color: '$text', fontSize: 10 } },
-    yAxis: { type: 'value', axisLabel: { color: '$text', fontSize: 10 }, splitLine: { lineStyle: { color: '$line', type: 'dashed' } } },
+    legend: { data: ['收入', '支出', '结余'], right: 0, textStyle: { color: '$chart-axis', fontSize: 10 } },
+    xAxis: { type: 'category', boundaryGap: false, data: rows.map(item => item.key.slice(5)), axisLine: { lineStyle: { color: '$chart-axis-line' } }, axisLabel: { color: '$chart-axis', fontSize: 10 } },
+    yAxis: { type: 'value', axisLabel: { color: '$chart-axis', fontSize: 10 }, splitLine: { lineStyle: { color: '$chart-grid', type: 'dashed' } } },
     series: [
       { name: '收入', type: 'line', smooth: true, symbol: 'none', data: rows.map(item => item.income), lineStyle: { color: '$income', width: 2 }, itemStyle: { color: '$income' } },
       { name: '支出', type: 'line', smooth: true, symbol: 'none', data: rows.map(item => item.expense), lineStyle: { color: '$expense', width: 2 }, itemStyle: { color: '$expense' } },
@@ -2472,8 +2472,8 @@ function singleTrendOption(rows, name, color) {
   return {
     grid: { left: 12, right: 18, top: 24, bottom: 22, containLabel: true },
     tooltip: { trigger: 'axis', valueFormatter: value => `¥${money(value)}` },
-    xAxis: { type: 'category', boundaryGap: false, data: values.map(item => item.key.slice(5)), axisLine: { lineStyle: { color: '$line' } }, axisLabel: { color: '$text', fontSize: 10 } },
-    yAxis: { type: 'value', axisLabel: { color: '$text', fontSize: 10 }, splitLine: { lineStyle: { color: '$line', type: 'dashed' } } },
+    xAxis: { type: 'category', boundaryGap: false, data: values.map(item => item.key.slice(5)), axisLine: { lineStyle: { color: '$chart-axis-line' } }, axisLabel: { color: '$chart-axis', fontSize: 10 } },
+    yAxis: { type: 'value', axisLabel: { color: '$chart-axis', fontSize: 10 }, splitLine: { lineStyle: { color: '$chart-grid', type: 'dashed' } } },
     series: [{ name, type: 'line', smooth: true, symbol: 'circle', symbolSize: 5, data: values.map(item => item.income + item.expense), lineStyle: { color, width: 2 }, itemStyle: { color }, areaStyle: { color, opacity: 0.08 } }]
   }
 }

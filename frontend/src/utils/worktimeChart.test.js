@@ -52,3 +52,24 @@ test('没有标准工时时不画参考线，柱子太多时不显示数值标�
   assert.equal(formatHours(7.5), '7.5')
   assert.equal(formatHours(8), '8')
 })
+
+test('坐标轴与网格使用图表专用令牌，不再沿用 muted / line', () => {
+  const option = buildWorktimeBarOption({
+    rows: [{ label: '12/01', total: 8 }],
+    standardHours: 7.5
+  })
+  // 暗色下 --muted 配 --line 只有 1.3~1.5:1 的层次，坐标轴要单走一档更亮的令牌；
+  // 这两个名字写错会被 ECharts 当成非法颜色静默丢掉（渲染成上一次的填充色）
+  assert.equal(option.xAxis.axisLabel.color, '$chart-axis')
+  assert.equal(option.yAxis.axisLabel.color, '$chart-axis')
+  assert.equal(option.xAxis.axisLine.lineStyle.color, '$chart-axis-line')
+  assert.equal(option.yAxis.splitLine.lineStyle.color, '$chart-grid')
+})
+
+test('标签多于 10 个时交给 ECharts 自动抽稀，避免挤成一排', () => {
+  const rows = count => Array.from({ length: count }, (_, index) => ({ label: `12/${String(index + 1).padStart(2, '0')}`, total: 8 }))
+  assert.equal(buildWorktimeBarOption({ rows: rows(7) }).xAxis.axisLabel.interval, 0)
+  assert.equal(buildWorktimeBarOption({ rows: rows(14) }).xAxis.axisLabel.interval, 'auto')
+  // 显式传入时仍以调用方为准
+  assert.equal(buildWorktimeBarOption({ rows: rows(14), labelInterval: 2 }).xAxis.axisLabel.interval, 2)
+})

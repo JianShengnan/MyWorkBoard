@@ -60,7 +60,7 @@ export function buildWorktimeBarOption({
   const axis = hoursAxis(peak);
   const std = Math.max(0, Number(standardHours) || 0);
   const showLabels = rows.length > 0 && rows.length <= labelLimit;
-  const interval = labelInterval ?? (rows.length > 16 ? Math.ceil(rows.length / 8) : 0);
+  const interval = labelInterval ?? (rows.length > 10 ? "auto" : 0);
   const dim = compact ? 9 : 11;
 
   const baseData = segments.map(segment => ({
@@ -89,17 +89,17 @@ export function buildWorktimeBarOption({
     xAxis: {
       type: "category",
       data: rows.map(row => row?.label ?? ""),
-      axisLine: { lineStyle: { color: "$line" } },
+      axisLine: { lineStyle: { color: "$chart-axis-line" } },
       axisTick: { show: false },
-      axisLabel: { color: "$muted", fontSize: compact ? 9 : 10, interval, hideOverlap: true }
+      axisLabel: { color: "$chart-axis", fontSize: compact ? 9 : 10, interval, hideOverlap: true }
     },
     yAxis: {
       type: "value",
       min: 0,
       max: axis.max,
       interval: axis.interval,
-      axisLabel: { color: "$muted", fontSize: dim, formatter: value => `${value}h` },
-      splitLine: { lineStyle: { color: "$line", type: "dashed" } }
+      axisLabel: { color: "$chart-axis", fontSize: dim, formatter: value => `${value}h` },
+      splitLine: { lineStyle: { color: "$chart-grid", type: "dashed" } }
     },
     series: [
       {

@@ -503,15 +503,15 @@ function smoothLine(labels, values, { area = true, integer = true, name = '' } =
     grid: { left: 34, right: 12, top: 14, bottom: 24 },
     xAxis: {
       type: 'category', data: labels, boundaryGap: false,
-      axisLine: { lineStyle: { color: '$line' } },
+      axisLine: { lineStyle: { color: '$chart-axis-line' } },
       axisTick: { show: false },
-      axisLabel: { color: '$muted', fontSize: 11, margin: 10 }
+      axisLabel: { color: '$chart-axis', fontSize: 11, margin: 10 }
     },
     yAxis: {
       type: 'value', minInterval: integer ? 1 : undefined, splitNumber: 4,
       axisLine: { show: false }, axisTick: { show: false },
-      axisLabel: { color: '$muted', fontSize: 11 },
-      splitLine: { lineStyle: { color: '$line', type: 'dashed' } }
+      axisLabel: { color: '$chart-axis', fontSize: 11 },
+      splitLine: { lineStyle: { color: '$chart-grid', type: 'dashed' } }
     },
     series: [{
       name, type: 'line', smooth: true, showSymbol: true, symbolSize: 4,
@@ -539,14 +539,14 @@ const achievementOption = computed(() => {
     grid: { left: 56, right: 14, top: 14, bottom: 24 },
     xAxis: {
       type: 'category', data: axisLabels(list), boundaryGap: false,
-      axisLine: { lineStyle: { color: '$line' } }, axisTick: { show: false },
-      axisLabel: { color: '$muted', fontSize: 11, margin: 10 }
+      axisLine: { lineStyle: { color: '$chart-axis-line' } }, axisTick: { show: false },
+      axisLabel: { color: '$chart-axis', fontSize: 11, margin: 10 }
     },
     yAxis: {
       type: 'value', min: lo, max: hi, interval: step, splitNumber: 4,
       axisLine: { show: false }, axisTick: { show: false },
-      axisLabel: { color: '$muted', fontSize: 10, formatter: value => num(value) },
-      splitLine: { lineStyle: { color: '$line', type: 'dashed' } }
+      axisLabel: { color: '$chart-axis', fontSize: 10, formatter: value => num(value) },
+      splitLine: { lineStyle: { color: '$chart-grid', type: 'dashed' } }
     },
     series: [{
       name: '成就值', type: 'line', smooth: true, showSymbol: true, symbolSize: 4,
@@ -577,8 +577,8 @@ const focusTrendOption = computed(() => {
     yAxis: {
       type: 'value', min: 0, max: axis.max, interval: axis.interval,
       axisLine: { show: false }, axisTick: { show: false },
-      axisLabel: { color: '$muted', fontSize: 11, formatter: axisMinutes },
-      splitLine: { lineStyle: { color: '$line', type: 'dashed' } }
+      axisLabel: { color: '$chart-axis', fontSize: 11, formatter: axisMinutes },
+      splitLine: { lineStyle: { color: '$chart-grid', type: 'dashed' } }
     }
   }
 })
@@ -590,14 +590,14 @@ const rateOption = computed(() => {
     grid: { left: 40, right: 14, top: 14, bottom: 24 },
     xAxis: {
       type: 'category', data: axisLabels(list), boundaryGap: false,
-      axisLine: { lineStyle: { color: '$line' } }, axisTick: { show: false },
-      axisLabel: { color: '$muted', fontSize: 11, margin: 10 }
+      axisLine: { lineStyle: { color: '$chart-axis-line' } }, axisTick: { show: false },
+      axisLabel: { color: '$chart-axis', fontSize: 11, margin: 10 }
     },
     yAxis: {
       type: 'value', min: 0, max: 100, interval: 25,
       axisLine: { show: false }, axisTick: { show: false },
-      axisLabel: { color: '$muted', fontSize: 11, formatter: value => `${value}%` },
-      splitLine: { lineStyle: { color: '$line', type: 'dashed' } }
+      axisLabel: { color: '$chart-axis', fontSize: 11, formatter: value => `${value}%` },
+      splitLine: { lineStyle: { color: '$chart-grid', type: 'dashed' } }
     },
     series: [{
       name: '完成率', type: 'line', smooth: true, showSymbol: true, symbolSize: 4,
@@ -663,8 +663,8 @@ const focusTrendChart = computed(() => {
     yAxis: {
       type: 'value', min: 0, max: axis.max, interval: axis.interval,
       axisLine: { show: false }, axisTick: { show: false },
-      axisLabel: { color: '$muted', fontSize: 11, formatter: axisMinutes },
-      splitLine: { lineStyle: { color: '$line', type: 'dashed' } }
+      axisLabel: { color: '$chart-axis', fontSize: 11, formatter: axisMinutes },
+      splitLine: { lineStyle: { color: '$chart-grid', type: 'dashed' } }
     }
   }
 })
@@ -677,17 +677,17 @@ const bestHoursOption = computed(() => {
     grid: { left: 34, right: 10, top: 14, bottom: 24 },
     xAxis: {
       type: 'category', data: axisLabels(list),
-      axisLine: { lineStyle: { color: '$line' } }, axisTick: { show: false },
+      axisLine: { lineStyle: { color: '$chart-axis-line' } }, axisTick: { show: false },
       axisLabel: {
-        color: '$muted', fontSize: 10, interval: 3,
+        color: '$chart-axis', fontSize: 10, interval: 3,
         formatter: value => String(value).slice(0, 2)
       }
     },
     yAxis: {
       type: 'value', min: 0, max: axis.max, interval: axis.interval,
       axisLine: { show: false }, axisTick: { show: false },
-      axisLabel: { color: '$muted', fontSize: 10, formatter: axisMinutes },
-      splitLine: { lineStyle: { color: '$line', type: 'dashed' } }
+      axisLabel: { color: '$chart-axis', fontSize: 10, formatter: axisMinutes },
+      splitLine: { lineStyle: { color: '$chart-grid', type: 'dashed' } }
     },
     series: [{
       name: '专注时长', type: 'bar', barWidth: 10,

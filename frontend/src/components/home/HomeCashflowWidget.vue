@@ -49,7 +49,7 @@ const activeDays = computed(() => rows.value.filter(row => row.income || row.exp
 
 const option = computed(() => ({
   grid: { left: 4, right: 10, top: 26, bottom: 2, containLabel: true },
-  legend: { show: true, top: 0, right: 0, itemWidth: 8, itemHeight: 8, itemGap: 12, textStyle: { color: '$muted', fontSize: 10 } },
+  legend: { show: true, top: 0, right: 0, itemWidth: 8, itemHeight: 8, itemGap: 12, textStyle: { color: '$chart-axis', fontSize: 10 } },
   tooltip: {
     trigger: 'axis',
     valueFormatter: value => `¥${Number(value || 0).toFixed(2)}`,
@@ -59,14 +59,14 @@ const option = computed(() => ({
     type: 'category',
     boundaryGap: false,
     data: rows.value.map(row => row.label),
-    axisLine: { lineStyle: { color: '$line' } },
+    axisLine: { lineStyle: { color: '$chart-axis-line' } },
     axisTick: { show: false },
-    axisLabel: { color: '$muted', fontSize: 9, interval: mode.value === 'month' ? 0 : 4 }
+    axisLabel: { color: '$chart-axis', fontSize: 9, interval: mode.value === 'month' ? 0 : 4 }
   },
   yAxis: {
     type: 'value',
-    axisLabel: { color: '$muted', fontSize: 9, formatter: value => (Math.abs(value) >= 10000 ? `${value / 10000}万` : value) },
-    splitLine: { lineStyle: { color: '$line', type: 'dashed' } }
+    axisLabel: { color: '$chart-axis', fontSize: 9, formatter: value => (Math.abs(value) >= 10000 ? `${value / 10000}万` : value) },
+    splitLine: { lineStyle: { color: '$chart-grid', type: 'dashed' } }
   },
   series: [
     { name: '收入', type: 'line', smooth: true, showSymbol: false, data: rows.value.map(row => row.income), lineStyle: { color: '$income', width: 2 }, itemStyle: { color: '$income' }, areaStyle: { color: '$income', opacity: .1 } },

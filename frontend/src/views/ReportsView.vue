@@ -210,6 +210,16 @@ const summaryBusy = ref(false)
 const loading = ref(false)
 const error = ref('')
 const charts = []
+let themeObserver
+
+/**
+ * 图表画在 canvas 上，读不到 CSS 变量也不会随主题重绘，
+ * 因此颜色一律现读主题令牌，读不到才退回兜底值。
+ */
+function tokenColor(name, fallback) {
+  const value = getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim()
+  return value || fallback
+}
 const el = { task: ref(null), expense: ref(null), work: ref(null), habit: ref(null), focus: ref(null) }
 const taskChart = el.task, expenseChart = el.expense, workChart = el.work, habitChart = el.habit, focusChart = el.focus
 
@@ -311,11 +321,11 @@ function baseOption() {
     textStyle: { fontSize: 11 },
     xAxis: {
       type: 'category', axisLine: { show: false }, axisTick: { show: false },
-      axisLabel: { color: '#888780', fontSize: 10, interval: 'auto' }
+      axisLabel: { color: tokenColor('chart-axis', '#5f6775'), fontSize: 10, interval: 'auto' }
     },
     yAxis: {
-      type: 'value', splitLine: { lineStyle: { color: 'rgba(136,135,128,0.18)' } },
-      axisLabel: { color: '#888780', fontSize: 10 }
+      type: 'value', splitLine: { lineStyle: { color: tokenColor('chart-grid', '#e2e6ee') } },
+      axisLabel: { color: tokenColor('chart-axis', '#5f6775'), fontSize: 10 }
     }
   }
 }
@@ -363,7 +373,7 @@ function renderCharts() {
   const miss = report.value.kpi.habitMiss
   mount(habitChart.value, {
     tooltip: { trigger: 'item', formatter: '{b}：{c}' },
-    legend: { bottom: 0, textStyle: { fontSize: 10, color: '#888780' } },
+    legend: { bottom: 0, textStyle: { fontSize: 10, color: tokenColor('chart-axis', '#5f6775') } },
     series: [{
       type: 'pie', radius: ['52%', '74%'], center: ['50%', '44%'], label: { show: false },
       itemStyle: { borderWidth: 0 },
@@ -451,8 +461,16 @@ function reload() {
 onMounted(() => {
   if (route.query.period === 'MONTH') period.value = 'MONTH'
   load()
+  // canvas 的颜色在 setOption 时就固定了，切明暗必须重建，否则暗色下仍是浅色字
+  themeObserver = new MutationObserver(() => {
+    if (report.value) renderCharts()
+  })
+  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme'] })
 })
-onBeforeUnmount(() => charts.splice(0).forEach(chart => chart.dispose()))
+onBeforeUnmount(() => {
+  themeObserver?.disconnect()
+  charts.splice(0).forEach(chart => chart.dispose())
+})
 </script>
 
 <style scoped>

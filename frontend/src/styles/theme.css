@@ -1288,6 +1288,32 @@ html[data-theme="night"] {
 }
 html.dark { --paper:#14171c; --card:#1c2027; --workspace-bg:#14171c; --workspace-surface:#1c2027; --line:#303641; --line2:#414957; --ink:#f7f7f8; --ink2:#c5c9d0; --muted:#9299a5; }
 html.dark[data-theme="night"] { --paper:#171b22; --card:#20252e; --workspace-bg:#171b22; --workspace-surface:#20252e; --ink:#eef2f8; --ink2:#c0c7d2; --muted:#8c95a5; }
+
+/* ------------------------------------------------------------------
+   图表专用色
+   canvas 画不出 CSS 变量，图表选项里的 $token 会被解析成具体色值再交给
+   ECharts，所以这些属性必须各自给死值，不能靠 color-mix 或继承。
+   亮色档取「比 --muted 深一档」保证白卡上 ≥5.3:1；暗色档单独提亮到
+   ≥8:1，否则 9~11px 细字在深底上会发灰、网格线几乎看不见。
+   --income / --expense 原先在图表里被引用却从未定义，ECharts 收到非法
+   颜色串后沿用上一次的填充色（通常是黑），暗色下收入/支出线整条消失。
+   ------------------------------------------------------------------ */
+:root,
+html[data-theme="sun"] {
+  --chart-axis:#5f6775; --chart-grid:#e2e6ee; --chart-axis-line:#d3d9e4;
+  --income:#176149; --expense:#9b3042;
+}
+html[data-theme="ocean"] { --chart-axis:#42616a; --chart-grid:#dcebed; --chart-axis-line:#c9dfe2; }
+html[data-theme="forest"] { --chart-axis:#4a6252; --chart-grid:#e0e9e2; --chart-axis-line:#ceddd1; }
+html[data-theme="berry"] { --chart-axis:#6b5560; --chart-grid:#eee0e7; --chart-axis-line:#e0ccd6; }
+html[data-theme="night"] {
+  --chart-axis:#b9c0cc; --chart-grid:#3a4350; --chart-axis-line:#4a5464;
+  --income:#65d2a6; --expense:#ff8b9c;
+}
+html.dark {
+  --chart-axis:#b9c0cc; --chart-grid:#3a4350; --chart-axis-line:#4a5464;
+  --income:#65d2a6; --expense:#ff8b9c;
+}
 body { background:var(--paper); color:var(--ink); }
 .app-shell { display:block; min-height:100vh; background:var(--paper); }
 .app-main { min-height:calc(100vh - 88px); margin:0 !important; background:var(--paper); }
