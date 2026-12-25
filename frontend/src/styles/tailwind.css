@@ -20,6 +20,14 @@
   --radius-lg: var(--radius);
   --radius-md: var(--radius);
   --radius-sm: var(--radius);
+  --color-shell-surface: var(--card);
+  --color-shell-border: var(--line);
+  --color-shell-ink: var(--ink);
+  --color-shell-muted: var(--ink2);
+  --spacing-inline: 8px;
+  --spacing-group: 16px;
+  --spacing-shell-gutter: clamp(16px, 2.25vw, 32px);
+  --radius-shell-control: 4px;
 }
 
 /* ============================================================

@@ -14,9 +14,11 @@ typography:
     lineHeight: 1.55
 rounded:
   control: "4px"
+  mark: "6px"
 spacing:
   inline: "8px"
   group: "16px"
+  shell-gutter: "clamp(16px, 2.25vw, 32px)"
 ---
 # Design System: 个人工作台
 
