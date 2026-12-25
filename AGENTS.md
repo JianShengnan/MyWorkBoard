@@ -51,3 +51,18 @@ Never commit `deploy/.env`, credentials, tokens, database snapshots, or generate
 ## Deployment & SSH
 
 For this project, all future SSH connections must use the repository-local `workboard.pem` key; do not use password authentication. Connect with `ssh -i ./workboard.pem ubuntu@212.64.29.21`. Keep the key permission at `600`, never display or copy its contents, and never add it to Git. The root `.gitignore` must continue to exclude `/workboard.pem`.
+
+## Frontend Redesign Constraints (redesign/frontend)
+
+前端重设计期间（详见 `docs/前端重设计实施计划.md`）必须遵守：
+
+- 只在 `redesign/frontend` 分支上工作，按批次提交；全部批次与总体验收通过后再合回 `main`。不推送、不部署。
+- 禁止修改：`backend/`、`frontend/src/router/index.js`、`frontend/src/stores/`、`frontend/src/config/moduleNavigation.js`、`frontend/src/api/`、`frontend/packages/api-client/`、`frontend/packages/sync-engine/`。每批用 `git diff --stat <批次起点> -- <上述路径>` 证明为空。
+- 只改表现层：`<template>` 结构、样式、token、共享组件、动效。`<script setup>` 中的数据获取、提交、权限判断、报错触发逻辑不变；为表现层新增的 class 绑定或共享组件引用须在批次汇报中列出。
+- 任务域与日历保留三栏结构、尺寸与交互规则（`docs/Phase2-前端改造.md` §5、`docs/日历视图复刻计划.md`），只更换颜色、字体、圆角和动效；不必逐项对齐滴答清单截图，需要偏离结构或交互时先停下说明。
+- 设计 token 集中定义，组件内不写死颜色和间距；Tailwind CSS 4 用 `@theme`，不使用 `tailwind.config.js`；图标只用 Lucide；不引入新的 UI 组件库或状态管理方案。
+- ECharts 只改样式（颜色、字体、网格、提示框、图例），`series` 数据定义、字段映射、事件回调和明暗切换重建逻辑不变。项目未使用 FullCalendar，日历为自研组件。
+- 主题系统是用户功能：明暗/日出日落自动、强调色、颜色主题、季节/城市/照片主题都必须在新视觉下可用，选项不得删减。
+- 源码文本测试：只约束类名、样式规则、色值的断言可随重设计修改，每批列出“文件:行号、原断言、新断言、理由”；约束功能行为（函数逻辑、调用关系、事件、数据流、ARIA 语义）的断言一律不动，无法归类时按行为断言处理。
+- 设计 skill 只用 impeccable，审查用 web-design-guidelines。功能清单以 `frontend/docs/BASELINE.md` 为准。
+- 本地联调：8080 可能被其他项目占用时，后端用 `--server.port=18080` 连接 Docker 开发库（3307），Vite 设 `VITE_API_PROXY_TARGET=http://127.0.0.1:18080`。基线与对比截图用 `frontend/scripts/qa-redesign-baseline.mjs`。
