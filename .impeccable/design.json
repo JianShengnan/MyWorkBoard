@@ -1,0 +1,159 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-25T14:38:59Z",
+  "title": "Design System: 个人工作台",
+  "extensions": {
+    "colorMeta": {
+      "paper": {
+        "role": "paper",
+        "displayName": "paper",
+        "canonical": "#f7f5f1",
+        "tonalRamp": [
+          "oklch(15% 0.004 80)",
+          "oklch(27% 0.010 80)",
+          "oklch(38% 0.016 80)",
+          "oklch(50% 0.020 80)",
+          "oklch(62% 0.018 80)",
+          "oklch(74% 0.014 80)",
+          "oklch(85% 0.008 80)",
+          "oklch(95% 0.003 80)"
+        ]
+      },
+      "card": {
+        "role": "card",
+        "displayName": "card",
+        "canonical": "#fffefa",
+        "tonalRamp": [
+          "oklch(15% 0.004 90)",
+          "oklch(27% 0.010 90)",
+          "oklch(38% 0.016 90)",
+          "oklch(50% 0.020 90)",
+          "oklch(62% 0.018 90)",
+          "oklch(74% 0.014 90)",
+          "oklch(85% 0.008 90)",
+          "oklch(95% 0.003 90)"
+        ]
+      },
+      "ink": {
+        "role": "ink",
+        "displayName": "ink",
+        "canonical": "#14171c",
+        "tonalRamp": [
+          "oklch(15% 0.004 260)",
+          "oklch(27% 0.010 260)",
+          "oklch(38% 0.016 260)",
+          "oklch(50% 0.020 260)",
+          "oklch(62% 0.018 260)",
+          "oklch(74% 0.014 260)",
+          "oklch(85% 0.008 260)",
+          "oklch(95% 0.003 260)"
+        ]
+      },
+      "accent": {
+        "role": "accent",
+        "displayName": "accent",
+        "canonical": "#0f5132",
+        "tonalRamp": [
+          "oklch(15% 0.020 156)",
+          "oklch(27% 0.050 156)",
+          "oklch(38% 0.080 156)",
+          "oklch(50% 0.100 156)",
+          "oklch(62% 0.090 156)",
+          "oklch(74% 0.070 156)",
+          "oklch(85% 0.040 156)",
+          "oklch(95% 0.015 156)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "body": {
+        "displayName": "正文",
+        "purpose": "操作和数据"
+      }
+    },
+    "motion": [
+      {
+        "name": "feedback",
+        "value": "120ms ease-out",
+        "purpose": "反馈"
+      },
+      {
+        "name": "overlay",
+        "value": "180ms ease-out",
+        "purpose": "弹层"
+      },
+      {
+        "name": "reduced",
+        "value": "0ms",
+        "purpose": "减少动效"
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sheet",
+        "value": "768px"
+      },
+      {
+        "name": "desktop-navigation",
+        "value": "1025px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "保存",
+      "kind": "button",
+      "html": "<button class=\"ds-primary\">保存</button>",
+      "css": ".ds-primary{font:inherit;padding:8px 16px;background:var(--card,#fffefa);color:var(--ink,#14171c);border:0;background:var(--primary,#0f5132);color:var(--primary-foreground,#fff)}@media(hover:hover){.ds-primary:hover{filter:brightness(.96)}}.ds-primary:focus-visible{outline:2px solid var(--ring,#14171c);outline-offset:2px}.ds-primary:active{filter:brightness(.9)}",
+      "description": "当前编辑面的主操作"
+    },
+    {
+      "name": "取消",
+      "kind": "button",
+      "html": "<button class=\"ds-secondary\">取消</button>",
+      "css": ".ds-secondary{font:inherit;padding:8px 16px;background:var(--card,#fffefa);color:var(--ink,#14171c);border:0;background:var(--secondary,#e6efe8)}@media(hover:hover){.ds-secondary:hover{filter:brightness(.96)}}.ds-secondary:focus-visible{outline:2px solid var(--ring,#14171c);outline-offset:2px}.ds-secondary:active{filter:brightness(.9)}",
+      "description": "退出编辑的次操作"
+    },
+    {
+      "name": "备注",
+      "kind": "input",
+      "html": "<input class=\"ds-field\" aria-label=\"备注\" value=\"备注\">",
+      "css": ".ds-field{font:inherit;padding:8px 16px;background:var(--card,#fffefa);color:var(--ink,#14171c);border:0;border:1px solid var(--ring,#14171c)}@media(hover:hover){.ds-field:hover{filter:brightness(.96)}}.ds-field:focus-visible{outline:2px solid var(--ring,#14171c);outline-offset:2px}.ds-field:active{filter:brightness(.9)}",
+      "description": "编辑文本"
+    },
+    {
+      "name": "流水",
+      "kind": "nav",
+      "html": "<button class=\"ds-current\">流水</button>",
+      "css": ".ds-current{font:inherit;padding:8px 16px;background:var(--card,#fffefa);color:var(--ink,#14171c);border:0;border-bottom:2px solid currentColor;font-weight:600}@media(hover:hover){.ds-current:hover{filter:brightness(.96)}}.ds-current:focus-visible{outline:2px solid var(--ring,#14171c);outline-offset:2px}.ds-current:active{filter:brightness(.9)}",
+      "description": "当前模块内的位置"
+    },
+    {
+      "name": "本月支出",
+      "kind": "card",
+      "html": "<div class=\"ds-summary\">本月支出</div>",
+      "css": ".ds-summary{font:inherit;padding:8px 16px;background:var(--card,#fffefa);color:var(--ink,#14171c);border:0;font-weight:600}",
+      "description": "静态摘要标题，不接收焦点"
+    }
+  ],
+  "narrative": {
+    "northStar": "温润专业",
+    "overview": "温润专业。让家人一眼找到下一步，让高频用户沿同一列连续核对，不必逐张读卡。柔和来自纸面与实底的微差，精度来自文字基线、数字列和稳定的操作位置。",
+    "keyCharacteristics": [
+      "温润专业"
+    ],
+    "rules": [],
+    "dos": [
+      "先对齐同类信息，再决定是否需要容器。"
+    ],
+    "donts": [
+      "不给静态摘要加悬浮、手型或假入口。",
+      "不用大标题、装饰留白或嵌套卡片挤走首屏记录。"
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "3ce616e31b23842c0a7d1bb009183d00b0eb6bdb1b9a57b5e82b78121bf07499"
+  }
+}
