@@ -358,10 +358,10 @@ watch(selectedKey, () => { editingTaskId.value = '' })
 .hc-cell b { position: relative; z-index: 1; display: grid; width: 24px; height: 24px; place-items: center; font-size: 12px; font-weight: 620; line-height: 1; }
 .hc-cell.is-off { color: var(--muted); }
 .hc-cell.is-out { opacity: .34; }
-.hc-cell.is-today b { border-radius: 50%; background: var(--accent); color: var(--paper); font-weight: 780; }
-.hc-cell.is-today { color: var(--accent); }
+.hc-cell.is-today b { border-radius: 50%; background: var(--tactile-accent, var(--accent)); color: var(--on-accent, #fff); font-weight: 780; }
+.hc-cell.is-today { color: var(--tactile-accent, var(--accent)); }
 .hc-holiday { position: absolute; top: 0; right: 3px; color: var(--muted); font-size: 8px; line-height: 1.2; }
-.hc-cell.is-today .hc-holiday { color: var(--accent); font-weight: 700; }
+.hc-cell.is-today .hc-holiday { color: var(--tactile-accent, var(--accent)); font-weight: 700; }
 .hc-dots { display: flex; height: 4px; align-items: center; gap: 2px; }
 .hc-dot { display: inline-block; width: 4px; height: 4px; flex: none; border-radius: 50%; background: var(--muted); }
 .hc-dot.is-task { background: #4d78db; }
@@ -385,8 +385,8 @@ watch(selectedKey, () => { editingTaskId.value = '' })
 .hc-wdate { display: flex; align-items: baseline; gap: 3px; color: var(--ink2); font-variant-numeric: tabular-nums; }
 .hc-wdate b { display: grid; width: 22px; height: 22px; place-items: center; border-radius: 50%; font-size: 12px; font-weight: 650; }
 .hc-wdate small { color: var(--muted); font-size: 9px; }
-.hc-wrow.is-today .hc-wdate b { background: var(--accent); color: var(--paper); font-weight: 780; }
-.hc-wrow.is-today .hc-wdate small { color: var(--accent); }
+.hc-wrow.is-today .hc-wdate b { background: var(--tactile-accent, var(--accent)); color: var(--on-accent, #fff); font-weight: 780; }
+.hc-wrow.is-today .hc-wdate small { color: var(--tactile-accent, var(--accent)); }
 .hc-wrow.is-off .hc-wdate { color: var(--muted); }
 .hc-witems { display: flex; min-width: 0; align-items: center; gap: 6px; }
 .hc-witem, .hc-wmore, .hc-wempty {

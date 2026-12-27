@@ -199,10 +199,11 @@ function onPointerLeave() {
 .hw-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 28px; margin-bottom: 14px; }
 .hw-title { min-width: 0; }
 .hw-title-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.hw-title h2 { margin: 0; font-size: 15.5px; font-weight: 700; letter-spacing: -.015em; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hw-title h2 { margin: 0; flex-shrink: 0; font-size: 15.5px; font-weight: 700; letter-spacing: -.015em; color: var(--ink); white-space: nowrap; }
 .hw-count {
   min-width: 0;
-  max-width: 45%;
+  flex: 0 1 auto;
+  max-width: 112px;
   overflow: hidden;
   padding: 2px 8px;
   border-radius: 999px;

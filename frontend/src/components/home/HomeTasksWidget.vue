@@ -142,7 +142,9 @@ function streakOf(habit) {
   return currentStreak(habit, tasksStore.habitCheckins, todayKey)
 }
 function habitIcon(habit) {
-  return (habit.icon && String(habit.icon).trim()) || String(habit.name || '习').slice(0, 1)
+  const raw = String(habit.icon || '').trim()
+  if (raw && !/^[a-z0-9_-]+$/i.test(raw)) return raw
+  return String(habit.name || '习').slice(0, 1)
 }
 function priorityLabel(priority) {
   return { HIGH: '高优先级', MEDIUM: '中优先级', LOW: '低优先级' }[priority] || priority
@@ -263,6 +265,8 @@ async function addTask() {
   flex: 0 0 20px;
   width: 20px;
   height: 20px;
+  min-width: 0;
+  min-height: 0;
   place-items: center;
   padding: 0;
   border: 1px solid var(--line);
