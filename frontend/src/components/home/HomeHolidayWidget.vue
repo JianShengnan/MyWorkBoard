@@ -1,5 +1,5 @@
 <template>
-  <HomeWidgetFrame title="下一个节假日" kicker="HOLIDAY" :meta="metaLabel" :editing="editing">
+  <HomeWidgetFrame variant="tear" tone="cat-1" title="下一个节假日" :count="main ? (main.days === 0 ? '今天' : `${main.days} 天`) : ''" :editing="editing">
     <template #actions>
       <router-link class="hw-more" to="/calendar">日历 →</router-link>
     </template>

@@ -1,5 +1,5 @@
 <template>
-  <HomeWidgetFrame title="收支趋势" kicker="CASH FLOW" :meta="metaLabel" :editing="editing">
+  <HomeWidgetFrame title="收支趋势" tone="cat-5" :count="metaLabel" more-label="完整报表" more-to="/ledger/reports" :editing="editing">
     <template #actions>
       <div class="hw-seg">
         <button type="button" :class="{ active: mode === 'day' }" @click="mode = 'day'">本月</button>
@@ -85,8 +85,8 @@ function money(value) {
 .cf-totals span { display: flex; min-width: 0; flex-direction: column; gap: 1px; }
 .cf-totals small { color: var(--muted); font-size: 10px; }
 .cf-totals b { font-size: 15px; font-weight: 720; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
-.cf-totals .is-in { color: var(--down); }
-.cf-totals .is-out { color: var(--up); }
+.cf-totals .is-in { color: var(--tactile-income, #2e7755); }
+.cf-totals .is-out { color: var(--down); }
 .cf-chart { display: flex; min-height: 90px; flex: 1; flex-direction: column; }
 .cf-chart :deep(.ledger-report-chart-wrap) { display: flex; min-height: 0; flex: 1; flex-direction: column; }
 .cf-chart :deep(.ledger-report-chart) { flex: 1; min-height: 0; }

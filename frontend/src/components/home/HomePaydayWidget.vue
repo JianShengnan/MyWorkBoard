@@ -1,16 +1,16 @@
 <template>
-  <HomeWidgetFrame title="发薪日" kicker="PAYDAY" :meta="metaLabel" :editing="editing">
+  <HomeWidgetFrame variant="tear" tone="cat-2" title="发薪日" :count="summary ? summary.target.slice(5).replace('-', '/') : ''" :editing="editing">
     <template #actions>
       <router-link class="pw-more" to="/tasks/countdowns">倒数日 →</router-link>
     </template>
 
     <div v-if="summary" class="pw-body">
       <div class="pw-days">
-        <b>{{ Math.max(0, summary.days) }}</b>
+        <b class="editorial-serif num">{{ Math.max(0, summary.days) }}</b>
         <small>{{ summary.days === 0 ? '今天发薪' : '天后' }}</small>
       </div>
       <div class="pw-meta">
-        <span>{{ summary.target.slice(5).replace('-', '/') }} {{ summary.weekday }}</span>
+        <span>{{ summary.target.slice(5).replace('-', '/') }} {{ summary.weekday }} · {{ metaLabel }}</span>
       </div>
     </div>
     <div v-else class="pw-empty">

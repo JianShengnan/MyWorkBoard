@@ -1,5 +1,5 @@
 <template>
-  <HomeWidgetFrame title="支出分类" kicker="CATEGORY" :meta="`${scope === 'month' ? '本月' : '本年'}共 ${rowCount} 类支出`" :editing="editing">
+  <HomeWidgetFrame title="支出分类" tone="cat-1" :count="`${rowCount} 类`" more-label="分类报表" more-to="/ledger/reports" :editing="editing">
     <template #actions>
       <div class="hw-seg">
         <button type="button" :class="{ active: scope === 'month' }" @click="scope = 'month'">本月</button>

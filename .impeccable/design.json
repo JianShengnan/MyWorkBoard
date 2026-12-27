@@ -1,91 +1,120 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-25T14:38:59Z",
+  "generatedAt": "2026-12-27T14:35:00Z",
   "title": "Design System: 个人工作台",
   "extensions": {
     "colorMeta": {
       "paper": {
         "role": "paper",
-        "displayName": "paper",
-        "canonical": "#f7f5f1",
+        "displayName": "paper (暖石灰画布)",
+        "canonical": "#eae6de",
         "tonalRamp": [
-          "oklch(15% 0.004 80)",
-          "oklch(27% 0.010 80)",
-          "oklch(38% 0.016 80)",
-          "oklch(50% 0.020 80)",
-          "oklch(62% 0.018 80)",
-          "oklch(74% 0.014 80)",
-          "oklch(85% 0.008 80)",
-          "oklch(95% 0.003 80)"
+          "oklch(16% 0.006 80)",
+          "oklch(28% 0.010 80)",
+          "oklch(40% 0.014 80)",
+          "oklch(52% 0.016 80)",
+          "oklch(64% 0.015 80)",
+          "oklch(76% 0.013 80)",
+          "oklch(86% 0.012 80)",
+          "oklch(93% 0.010 80)"
         ]
       },
       "card": {
         "role": "card",
-        "displayName": "card",
-        "canonical": "#fffefa",
+        "displayName": "card (陶瓷厚白卡)",
+        "canonical": "#fcfbf8",
         "tonalRamp": [
-          "oklch(15% 0.004 90)",
-          "oklch(27% 0.010 90)",
-          "oklch(38% 0.016 90)",
-          "oklch(50% 0.020 90)",
-          "oklch(62% 0.018 90)",
-          "oklch(74% 0.014 90)",
-          "oklch(85% 0.008 90)",
-          "oklch(95% 0.003 90)"
+          "oklch(17% 0.005 85)",
+          "oklch(29% 0.007 85)",
+          "oklch(42% 0.008 85)",
+          "oklch(55% 0.009 85)",
+          "oklch(68% 0.008 85)",
+          "oklch(80% 0.007 85)",
+          "oklch(91% 0.006 85)",
+          "oklch(98% 0.004 85)"
         ]
       },
       "ink": {
         "role": "ink",
-        "displayName": "ink",
-        "canonical": "#14171c",
+        "displayName": "ink (暖炭墨)",
+        "canonical": "#1f1d1a",
         "tonalRamp": [
-          "oklch(15% 0.004 260)",
-          "oklch(27% 0.010 260)",
-          "oklch(38% 0.016 260)",
-          "oklch(50% 0.020 260)",
-          "oklch(62% 0.018 260)",
-          "oklch(74% 0.014 260)",
-          "oklch(85% 0.008 260)",
-          "oklch(95% 0.003 260)"
+          "oklch(16% 0.008 75)",
+          "oklch(26% 0.010 75)",
+          "oklch(38% 0.011 75)",
+          "oklch(50% 0.012 75)",
+          "oklch(62% 0.011 75)",
+          "oklch(74% 0.010 75)",
+          "oklch(85% 0.008 75)",
+          "oklch(95% 0.006 75)"
         ]
       },
       "accent": {
         "role": "accent",
-        "displayName": "accent",
-        "canonical": "#0f5132",
+        "displayName": "accent (赤陶焦糖 · 默认)",
+        "canonical": "#b85d3b",
         "tonalRamp": [
-          "oklch(15% 0.020 156)",
-          "oklch(27% 0.050 156)",
-          "oklch(38% 0.080 156)",
-          "oklch(50% 0.100 156)",
-          "oklch(62% 0.090 156)",
-          "oklch(74% 0.070 156)",
-          "oklch(85% 0.040 156)",
-          "oklch(95% 0.015 156)"
+          "oklch(22% 0.055 38)",
+          "oklch(34% 0.085 38)",
+          "oklch(46% 0.105 38)",
+          "oklch(54% 0.115 38)",
+          "oklch(64% 0.105 38)",
+          "oklch(74% 0.085 38)",
+          "oklch(85% 0.050 38)",
+          "oklch(94% 0.020 38)"
         ]
       }
     },
+    "curatedPalettes": [
+      {
+        "id": "terracotta",
+        "name": "暖石赤陶（默认）",
+        "light": { "paper": "#eae6de", "card": "#fcfbf8", "anchor": "#2b2722", "accent": "#b85d3b" },
+        "dark": { "paper": "#131412", "card": "#1f201d", "anchor": "#362923", "accent": "#dc8665" }
+      },
+      {
+        "id": "celadon",
+        "name": "青瓷松烟",
+        "light": { "paper": "#e6ebe4", "card": "#fafcf9", "anchor": "#223830", "accent": "#2d6a54" },
+        "dark": { "paper": "#101513", "card": "#1a231f", "anchor": "#233b32", "accent": "#6cc09b" }
+      },
+      {
+        "id": "indigo",
+        "name": "晨雾靛青",
+        "light": { "paper": "#e7eaef", "card": "#fbfdfe", "anchor": "#233047", "accent": "#355c9a" },
+        "dark": { "paper": "#101319", "card": "#1a1f2b", "anchor": "#26344d", "accent": "#749ce8" }
+      }
+    ],
     "typographyMeta": {
       "body": {
         "displayName": "正文",
-        "purpose": "操作和数据"
+        "purpose": "操作、列表与数据"
+      },
+      "editorial": {
+        "displayName": "衬线强调",
+        "purpose": "问候标题、净资产与倒数大数字"
       }
     },
     "motion": [
       {
-        "name": "feedback",
-        "value": "120ms ease-out",
-        "purpose": "反馈"
+        "name": "keycap-press",
+        "value": "130ms cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "3D 键帽按压下沉与回弹"
+      },
+      {
+        "name": "expand-reveal",
+        "value": "240ms cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "零抽动横向胶囊展开与详情槽切换"
       },
       {
         "name": "overlay",
         "value": "180ms ease-out",
-        "purpose": "弹层"
+        "purpose": "弹层与抽屉"
       },
       {
         "name": "reduced",
         "value": "0ms",
-        "purpose": "减少动效"
+        "purpose": "减少动效（禁用 3D 倾角与位移）"
       }
     ],
     "breakpoints": [
@@ -101,59 +130,62 @@
   },
   "components": [
     {
-      "name": "保存",
+      "name": "记一笔",
       "kind": "button",
-      "html": "<button class=\"ds-primary\">保存</button>",
-      "css": ".ds-primary{font:inherit;padding:8px 16px;background:var(--card,#fffefa);color:var(--ink,#14171c);border:0;background:var(--primary,#0f5132);color:var(--primary-foreground,#fff)}@media(hover:hover){.ds-primary:hover{filter:brightness(.96)}}.ds-primary:focus-visible{outline:2px solid var(--ring,#14171c);outline-offset:2px}.ds-primary:active{filter:brightness(.9)}",
-      "description": "当前编辑面的主操作"
+      "html": "<button class=\"ds-3d-primary\">＋ 记一笔</button>",
+      "css": ".ds-3d-primary{font:inherit;height:38px;padding:0 18px;border-radius:13px;border:0;background:linear-gradient(180deg,var(--accent-top,#c76a47),var(--accent-bot,#a44e2e));color:var(--on-accent,#fff);box-shadow:inset 0 1px 0 rgba(255,255,255,.34),0 3px 0 var(--accent-lip,#7d391f),0 8px 18px -4px rgba(184,93,59,.42);transition:transform 130ms cubic-bezier(.22,1,.36,1),box-shadow 130ms cubic-bezier(.22,1,.36,1)}.ds-3d-primary:active{transform:translateY(2.5px);box-shadow:inset 0 2px 4px rgba(0,0,0,.22),0 .5px 0 var(--accent-lip,#7d391f)}",
+      "description": "实体 3D 键帽主操作按钮"
     },
     {
-      "name": "取消",
+      "name": "顶栏键帽",
       "kind": "button",
-      "html": "<button class=\"ds-secondary\">取消</button>",
-      "css": ".ds-secondary{font:inherit;padding:8px 16px;background:var(--card,#fffefa);color:var(--ink,#14171c);border:0;background:var(--secondary,#e6efe8)}@media(hover:hover){.ds-secondary:hover{filter:brightness(.96)}}.ds-secondary:focus-visible{outline:2px solid var(--ring,#14171c);outline-offset:2px}.ds-secondary:active{filter:brightness(.9)}",
-      "description": "退出编辑的次操作"
+      "html": "<button class=\"ds-keycap\" aria-label=\"提醒\">🔔</button>",
+      "css": ".ds-keycap{height:36px;padding:0 10px;border-radius:12px;border:1px solid var(--border,rgba(45,38,28,.1));background:linear-gradient(180deg,#fff,#f3efe7);box-shadow:inset 0 1px 0 rgba(255,255,255,.85),0 2px 0 var(--btn-lip,#d6cfc2)}",
+      "description": "默认极简图标，悬停/聚焦横向丝滑展开说明文字"
     },
     {
-      "name": "备注",
-      "kind": "input",
-      "html": "<input class=\"ds-field\" aria-label=\"备注\" value=\"备注\">",
-      "css": ".ds-field{font:inherit;padding:8px 16px;background:var(--card,#fffefa);color:var(--ink,#14171c);border:0;border:1px solid var(--ring,#14171c)}@media(hover:hover){.ds-field:hover{filter:brightness(.96)}}.ds-field:focus-visible{outline:2px solid var(--ring,#14171c);outline-offset:2px}.ds-field:active{filter:brightness(.9)}",
-      "description": "编辑文本"
+      "name": "灵动详情槽",
+      "kind": "well",
+      "html": "<div class=\"ds-detail-well\">本月支出 ¥6,428.50</div>",
+      "css": ".ds-detail-well{height:36px;padding:0 12px;border-radius:11px;background:var(--well-bg,#efebe2);box-shadow:inset 0 2px 4px rgba(45,36,24,.08),0 1px 0 rgba(255,255,255,.85)}",
+      "description": "卡片底部固定高度内凹详情槽，零页面抽动切换行详情"
     },
     {
-      "name": "流水",
-      "kind": "nav",
-      "html": "<button class=\"ds-current\">流水</button>",
-      "css": ".ds-current{font:inherit;padding:8px 16px;background:var(--card,#fffefa);color:var(--ink,#14171c);border:0;border-bottom:2px solid currentColor;font-weight:600}@media(hover:hover){.ds-current:hover{filter:brightness(.96)}}.ds-current:focus-visible{outline:2px solid var(--ring,#14171c);outline-offset:2px}.ds-current:active{filter:brightness(.9)}",
-      "description": "当前模块内的位置"
-    },
-    {
-      "name": "本月支出",
+      "name": "桌面手账厚白卡",
       "kind": "card",
-      "html": "<div class=\"ds-summary\">本月支出</div>",
-      "css": ".ds-summary{font:inherit;padding:8px 16px;background:var(--card,#fffefa);color:var(--ink,#14171c);border:0;font-weight:600}",
-      "description": "静态摘要标题，不接收焦点"
+      "html": "<section class=\"ds-tactile-card\">今日手账</section>",
+      "css": ".ds-tactile-card{border-radius:20px;padding:20px 22px 16px;background:linear-gradient(180deg,#fff,#f9f6f0);border:1px solid rgba(45,38,28,.1);box-shadow:0 1px 1px rgba(42,34,24,.05),0 4px 10px -2px rgba(42,34,24,.07),0 14px 28px -10px rgba(42,34,24,.09),inset 0 1px 0 rgba(255,255,255,.96),inset 0 -2px 0 rgba(42,34,24,.055)}",
+      "description": "带书签色条与三层漫射光影的厚纸陶瓷浮卡"
     }
   ],
   "narrative": {
-    "northStar": "温润专业",
-    "overview": "温润专业。让家人一眼找到下一步，让高频用户沿同一列连续核对，不必逐张读卡。柔和来自纸面与实底的微差，精度来自文字基线、数字列和稳定的操作位置。",
+    "northStar": "桌面手账 · 现代轻拟物 3D",
+    "overview": "温润轻盈的生活感、平时极简克制、交互时丝滑展开完整信息且绝对零页面抽动。柔和来自暖石画布与厚白陶瓷卡的明度差和三层漫射光影，触感来自一凸一凹的实体键帽与内凹详情槽，秩序来自清晰的书签色条与低饱和分类色标。",
     "keyCharacteristics": [
-      "温润专业"
+      "桌面手账与现代轻拟物 3D",
+      "一凸一凹物理层次（厚白卡 + 内凹详情槽 + 3D 键帽 + 深色锚点卡）",
+      "平时降噪极简、悬停零抽动渐进展开",
+      "暖石赤陶 / 青瓷松烟 / 晨雾靛青三套亮暗标杆配色"
     ],
-    "rules": [],
+    "rules": [
+      "严禁在悬停列表行或卡片时撑高元素引发页面抽动（0px Vertical Layout Shift）",
+      "列表行锁定高度，次级详情统一在固定高度的内凹详情槽或原位呈现",
+      "顶栏与次要按钮默认仅显图标，悬停或聚焦时横向展开标签，主操作常显",
+      "优先打磨默认亮色与暗色为标杆质感，其余主题留待 R6 统一保底兼容"
+    ],
     "dos": [
-      "先对齐同类信息，再决定是否需要容器。"
+      "让画布、凸起白卡、内凹详情槽与深色锚点卡形成清晰物理层次。",
+      "平时做减法降噪，把次级说明收敛到悬停胶囊、原位按钮和固定高度详情槽。"
     ],
     "donts": [
-      "不给静态摘要加悬浮、手型或假入口。",
-      "不用大标题、装饰留白或嵌套卡片挤走首屏记录。"
+      "不在悬停列表行或卡片时改变其高度，导致下方卡片与整页抽动。",
+      "不在卡片上堆砌全大写英文 Kicker、重复大图标块或 10px 过密蚂蚁字。",
+      "不在静息态使用刺眼高饱和色或满屏同质白盒子。"
     ]
   },
   "designMdFingerprint": {
     "algorithm": "sha256",
     "normalization": "lf-v1",
-    "digest": "229a3323ba7554c26f9b357355caecfe02ac04b88e70893757559f52c70b4bf7"
+    "digest": "f176fc2c09779d1d7b72b6e824f9787695da8e85b1a2257661df8ae58d570439"
   }
 }

@@ -1,5 +1,5 @@
 <template>
-  <HomeWidgetFrame title="日历" kicker="CALENDAR" :meta="metaLabel" :editing="editing">
+  <HomeWidgetFrame title="日历" tone="cat-5" :count="metaLabel" more-label="完整日历" more-to="/calendar" :editing="editing">
     <template #actions>
       <div class="hw-seg" role="tablist" aria-label="日历视图">
         <button
@@ -367,8 +367,8 @@ watch(selectedKey, () => { editingTaskId.value = '' })
 .hc-dot.is-task { background: #4d78db; }
 .hc-dot.is-flow { background: var(--down); }
 .hc-dot.is-work { background: #2f9e44; }
-.hc-dot.is-in { background: var(--down); }
-.hc-dot.is-out { background: var(--up); }
+.hc-dot.is-in { background: var(--tactile-income, #2e7755); }
+.hc-dot.is-out { background: var(--down); }
 .hc-dot.is-done { background: var(--line2); }
 .hc-dot.is-work.is-work { background: #2f9e44; }
 
@@ -394,8 +394,8 @@ watch(selectedKey, () => { editingTaskId.value = '' })
 }
 .hc-witem { min-width: 0; flex: 0 1 auto; }
 .hc-witem::before { content: ""; display: inline-block; width: 3px; height: 3px; margin-right: 4px; border-radius: 50%; background: #4d78db; vertical-align: 1.5px; }
-.hc-witem.is-in::before { background: var(--down); }
-.hc-witem.is-out::before { background: var(--up); }
+.hc-witem.is-in::before { background: var(--tactile-income, #2e7755); }
+.hc-witem.is-out::before { background: var(--down); }
 .hc-witem.is-move::before { background: var(--line2); }
 .hc-witem.is-work::before { background: #2f9e44; }
 .hc-witem.is-done { color: var(--muted); text-decoration: line-through; }
@@ -448,8 +448,8 @@ watch(selectedKey, () => { editingTaskId.value = '' })
 .hc-amount { color: var(--ink2); font-size: 10.5px; font-variant-numeric: tabular-nums; }
 .hc-go { display: grid; width: 20px; height: 20px; min-width: 0; min-height: 0; place-items: center; color: var(--line2); }
 .hc-line:hover .hc-go { color: var(--accent); }
-.hc-line.is-in .hc-amount { color: var(--down); }
-.hc-line.is-out .hc-amount { color: var(--up); }
+.hc-line.is-in .hc-amount { color: var(--tactile-income, #2e7755); }
+.hc-line.is-out .hc-amount { color: var(--down); }
 .hc-day-open { flex: none; align-self: flex-start; margin-top: 2px; }
 .hc-empty { margin: 0; padding: 18px 0; color: var(--muted); font-size: 11px; text-align: center; }
 

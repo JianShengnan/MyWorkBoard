@@ -1,5 +1,5 @@
 <template>
-  <HomeWidgetFrame title="戒烟" kicker="QUIT" :meta="metaLabel" :editing="editing">
+  <HomeWidgetFrame variant="tear" tone="cat-3" title="戒烟" :count="store.configured ? `${store.currentStreak} 天` : ''" :editing="editing">
     <template #actions>
       <router-link class="qw-more" to="/tools/quit">详情 →</router-link>
     </template>

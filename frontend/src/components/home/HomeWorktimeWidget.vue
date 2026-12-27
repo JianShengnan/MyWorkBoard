@@ -1,5 +1,5 @@
 <template>
-  <HomeWidgetFrame title="工时与加班" kicker="WORKTIME" :editing="editing">
+  <HomeWidgetFrame title="工时与加班" tone="cat-3" :count="`${stats.days} 天`" more-label="工时统计" more-to="/stats" :editing="editing">
     <template #actions>
       <button class="hw-btn" type="button" @click="togglePunch"><Timer :size="13" />{{ punchLabel }}</button>
     </template>

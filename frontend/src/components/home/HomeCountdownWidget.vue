@@ -1,5 +1,5 @@
 <template>
-  <HomeWidgetFrame title="倒数纪念日" kicker="COUNTDOWN" :meta="metaLabel" :editing="editing">
+  <HomeWidgetFrame variant="tear" tone="cat-4" title="倒数纪念日" :count="totalCount ? `${totalCount} 个` : ''" :editing="editing">
     <template #actions>
       <router-link class="cw-more" to="/tasks/countdowns">全部 →</router-link>
     </template>

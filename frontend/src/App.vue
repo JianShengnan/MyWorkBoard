@@ -17,13 +17,13 @@
         </template>
         <div class="workspace-top-actions">
           <router-link v-if="focus.current" class="top-text-button focus-mini" to="/tasks/focus" aria-label="打开进行中的专注" title="打开专注"><Timer aria-hidden="true" /><b>{{ focus.displayLabel }}</b><span>{{ focus.current.taskTitle || focus.current.habitTitle || '专注中' }}</span></router-link>
-          <button class="top-text-button" type="button" :aria-label="store.theme === 'dark' ? '切换为亮色模式' : '切换为暗色模式'" :title="store.theme === 'dark' ? '切换为亮色模式' : '切换为暗色模式'" @click="store.toggleTheme()"><Sun v-if="store.theme === 'dark'" aria-hidden="true" /><Moon v-else aria-hidden="true" /></button>
-          <router-link class="top-text-button notification-link" to="/tasks/inbox-notify" aria-label="任务提醒" title="任务提醒"><Bell aria-hidden="true" /><span>提醒</span><b v-if="taskInbox.unread" class="notification-badge">{{ taskInbox.unread > 99 ? '99+' : taskInbox.unread }}</b></router-link>
-          <router-link class="top-text-button" to="/approvals" aria-label="审批中心" title="审批中心"><ShieldCheck aria-hidden="true" /><span>审批</span></router-link>
-          <router-link class="top-text-button" to="/reports" aria-label="报表" title="周报 / 月报"><ChartColumn aria-hidden="true" /><span>报表</span></router-link>
-          <router-link class="top-text-button" to="/desk" aria-label="通知面板" title="通知面板"><MonitorSmartphone aria-hidden="true" /><span>通知面板</span></router-link>
-          <router-link class="top-text-button" to="/tools/mortgage" aria-label="工具箱" title="工具箱"><Wrench aria-hidden="true" /><span>工具箱</span></router-link>
-          <router-link class="top-text-button" to="/settings" aria-label="设置" title="设置"><Setting aria-hidden="true" /><span>设置</span></router-link>
+          <button class="top-text-button" type="button" :aria-label="store.theme === 'dark' ? '切换为亮色模式' : '切换为暗色模式'" :title="store.theme === 'dark' ? '切换为亮色模式' : '切换为暗色模式'" @click="store.toggleTheme()"><Sun v-if="store.theme === 'dark'" aria-hidden="true" /><Moon v-else aria-hidden="true" /><span class="top-label-wrap"><span class="top-label">{{ store.theme === 'dark' ? '浅色模式' : '深色模式' }}</span></span></button>
+          <router-link class="top-text-button notification-link" to="/tasks/inbox-notify" aria-label="任务提醒" title="任务提醒"><Bell aria-hidden="true" /><span class="top-label-wrap"><span class="top-label">提醒</span></span><b v-if="taskInbox.unread" class="notification-badge">{{ taskInbox.unread > 99 ? '99+' : taskInbox.unread }}</b></router-link>
+          <router-link class="top-text-button" to="/approvals" aria-label="审批中心" title="审批中心"><ShieldCheck aria-hidden="true" /><span class="top-label-wrap"><span class="top-label">审批</span></span></router-link>
+          <router-link class="top-text-button" to="/reports" aria-label="报表" title="周报 / 月报"><ChartColumn aria-hidden="true" /><span class="top-label-wrap"><span class="top-label">报表</span></span></router-link>
+          <router-link class="top-text-button" to="/desk" aria-label="通知面板" title="通知面板"><MonitorSmartphone aria-hidden="true" /><span class="top-label-wrap"><span class="top-label">通知面板</span></span></router-link>
+          <router-link class="top-text-button" to="/tools/mortgage" aria-label="工具箱" title="工具箱"><Wrench aria-hidden="true" /><span class="top-label-wrap"><span class="top-label">工具箱</span></span></router-link>
+          <router-link class="top-text-button" to="/settings" aria-label="设置" title="设置"><Setting aria-hidden="true" /><span class="top-label-wrap"><span class="top-label">设置</span></span></router-link>
           <span class="workspace-avatar" aria-label="当前用户">{{ userInitial }}</span>
         </div>
       </header>

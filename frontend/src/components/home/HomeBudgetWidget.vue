@@ -1,5 +1,5 @@
 <template>
-  <HomeWidgetFrame title="预算执行" kicker="BUDGET" :meta="monthLabel" :editing="editing">
+  <HomeWidgetFrame title="预算执行" tone="cat-4" :count="monthLabel" more-label="预算管理" more-to="/ledger" :editing="editing">
     <template #actions>
       <button v-if="!rows.length" class="hw-btn" type="button" @click="startEdit(null)"><Plus :size="13" />设总预算</button>
       <button v-else class="hw-btn ghost" type="button" @click="startEdit(totalSource)">改预算</button>

@@ -1,5 +1,5 @@
 <template>
-  <HomeWidgetFrame title="AI 助手" kicker="ASSISTANT" :meta="metaLabel" :editing="editing">
+  <HomeWidgetFrame title="AI 助手" tone="accent" :count="history.length ? `${history.length} 条` : ''" more-label="全屏对话" more-to="/agent/chat" :editing="editing">
     <template #actions>
       <button v-if="history.length" class="hw-btn ghost" type="button" @click="historyOpen = true">{{ history.length }} 条已存</button>
       <button v-if="messages.length" class="hw-btn ghost" type="button" @click="resetChat">新对话</button>
