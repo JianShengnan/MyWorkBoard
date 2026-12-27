@@ -65,6 +65,7 @@
   --btn-surface-top: #ffffff;
   --btn-surface-bot: #f3efe7;
   --btn-lip: #d6cfc2;
+  --btn-top-highlight: rgba(255, 255, 255, 0.72);
   --accent-top: #c76a47;
   --accent: #b85d3b;
   --accent-bot: #a44e2e;
@@ -114,7 +115,8 @@
   color-scheme: light;
 }
 
-html.dark {
+html.dark,
+html[data-theme="night"] {
   --paper: #131412;
   --canvas-grad: radial-gradient(80% 50% at 50% 0%, #1b1c19 0%, #111210 100%);
   --topbar-glass: rgba(20, 21, 19, 0.84);
@@ -145,6 +147,7 @@ html.dark {
   --btn-surface-top: #2c2d28;
   --btn-surface-bot: #21221e;
   --btn-lip: #121310;
+  --btn-top-highlight: rgba(255, 248, 236, 0.14);
   --accent-top: #e69473;
   --accent: #dc8665;
   --accent-bot: #c57150;

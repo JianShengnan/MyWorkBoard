@@ -2,7 +2,7 @@
   <section class="ledger-flow-page">
     <LoadingOverlay :open="saving || deleting" :label="saving ? '正在保存流水…' : '正在删除流水…'" />
     <div class="page-heading flow-heading">
-      <div><div class="label">PERSONAL FINANCE / TRANSACTIONS</div><h1>流水 <span class="heading-slash">// DETAILS</span></h1><p class="muted">{{ rangeLabel }} · {{ totalCount }} 笔</p></div>
+      <div><h1 class="editorial-serif">流水</h1><p class="muted">{{ rangeLabel }} · {{ totalCount }} 笔</p></div>
       <div class="flow-heading-actions">
         <span class="flow-filter-action"><LedgerActionIcon action="filter" label="筛选流水" @click="openFilters" /><i v-if="activeFilterCount" :aria-label="`已设置 ${activeFilterCount} 项筛选`">{{ activeFilterCount }}</i></span>
         <LedgerActionIcon action="layout" label="设置显示列" @click="columnsOpen=true" />
@@ -34,14 +34,14 @@
     <div class="flow-workspace">
       <aside class="flow-sidebar">
         <Card class="flow-summary-card">
-          <template #header><div class="flow-card-kicker">当前筛选</div><div class="flow-result-count"><strong>{{ totalCount }}</strong><span>笔流水</span></div></template>
-          <div class="flow-summary-list">
+          <template #header><div class="flow-card-kicker">当前筛选</div><div class="flow-result-count"><strong class="editorial-serif num">{{ totalCount }}</strong><span>笔流水</span></div></template>
+          <div class="flow-summary-list num">
             <div><span>总收入</span><b class="flow-income">+¥{{ money(summary.income) }}</b></div>
             <div><span>总支出</span><b class="flow-expense">−¥{{ money(summary.expense) }}</b></div>
             <div><span>资金净额</span><b :class="summary.net>=0?'flow-income':'flow-expense'">{{ summary.net>=0?'+':'−' }}¥{{ money(Math.abs(summary.net)) }}</b></div>
           </div>
           <div class="flow-kind-summary">
-            <button v-for="item in kindSummary" :key="item.value" type="button" :class="{active:filters.kind===item.value}" @click="toggleKind(item.value)"><span><i :class="`tone-${item.tone}`"></i>{{ item.label }}</span><b>{{ item.count }}</b></button>
+            <button v-for="item in kindSummary" :key="item.value" type="button" :class="{active:filters.kind===item.value}" @click="toggleKind(item.value)"><span><i :class="`tone-${item.tone}`"></i>{{ item.label }}</span><b class="num">{{ item.count }}</b></button>
           </div>
         </Card>
       </aside>
@@ -50,7 +50,7 @@
         <Card class="flow-table-card">
           <template #header>
             <div class="flow-table-head">
-              <div><div class="flow-card-kicker">TRANSACTION LEDGER</div><h2>流水明细</h2></div>
+              <div><h2 class="editorial-serif">流水明细</h2></div>
               <div class="flow-table-tools"><div class="flow-view-switch" role="group" aria-label="流水展示方式"><button type="button" :class="{active:displayMode==='flat'}" @click="displayMode='flat'">平铺</button><button type="button" :class="{active:displayMode==='day'}" @click="displayMode='day'">按天</button></div><div class="flow-search"><input v-model="searchText" class="ui-input" aria-label="搜索流水" placeholder="搜索商家、项目、成员或备注"><button v-if="searchText" type="button" aria-label="清空搜索" @click="searchText=''">×</button></div></div>
             </div>
           </template>
@@ -582,68 +582,76 @@ onBeforeUnmount(() => {
 .flow-heading { align-items: center; margin-bottom: 22px }
 .flow-heading-actions { display: flex; align-items: center; gap: 8px }
 .flow-heading-actions svg { width: 15px; height: 15px }
-.flow-sync-status { margin: -8px 0 18px; border: 1px solid color-mix(in srgb,var(--accent) 28%,var(--line)); border-radius: 6px; background: color-mix(in srgb,var(--accent-soft) 46%,var(--card)); overflow: hidden }
+.flow-sync-status { margin: -8px 0 18px; border: 1px solid color-mix(in srgb,var(--tactile-accent,var(--accent)) 28%,var(--line)); border-radius: 14px; background: color-mix(in srgb,var(--tactile-accent-soft,var(--accent-soft)) 46%,var(--card)); overflow: hidden }
 .flow-sync-summary { display: flex; min-height: 40px; align-items: center; flex-wrap: wrap; gap: 8px 14px; padding: 7px 12px; color: var(--ink2); font-size:12px }
 .flow-sync-summary span { display: inline-flex; align-items: center; gap: 5px; font-weight: 650 }
-.flow-sync-summary span::before { width: 6px; height: 6px; border-radius: 50%; background: var(--down); content: '' }
-.flow-sync-summary span.warning::before { background: var(--accent) }.flow-sync-summary span.danger::before { background: var(--up) }
+.flow-sync-summary span::before { width: 6px; height: 6px; border-radius: 50%; background: var(--tactile-income,#2e7755); content: '' }
+.flow-sync-summary span.warning::before { background: var(--warn) }.flow-sync-summary span.danger::before { background: var(--down,#b94a39) }
 .flow-sync-summary span.danger a { color: inherit; text-decoration: underline; text-underline-offset: 2px }
-.flow-sync-detail { display: inline-flex; align-items: center; min-height: 28px; padding: 4px 9px; border: 1px solid var(--accent); border-radius: 4px; color: var(--accent); font-size:12px; font-weight: 650 }
-.flow-sync-export,.flow-sync-issue button { min-height: 28px; padding: 4px 9px; border: 1px solid var(--line2); border-radius: 4px; background: var(--card); color: var(--ink2); font-size:12px; font-weight: 650 }
+.flow-sync-detail { display: inline-flex; align-items: center; min-height: 28px; padding: 4px 9px; border: 1px solid var(--tactile-accent,var(--accent)); border-radius: 8px; color: var(--accent-ink,var(--tactile-accent,var(--accent))); font-size:12px; font-weight: 650 }
+.flow-sync-export,.flow-sync-issue button { min-height: 28px; padding: 4px 9px; border: 1px solid var(--line2); border-radius: 8px; background: var(--card); color: var(--ink2); font-size:12px; font-weight: 650 }
 .flow-sync-export { margin-left: auto }
-.flow-sync-export:hover,.flow-sync-issue button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent) }
+.flow-sync-export:hover,.flow-sync-issue button:hover:not(:disabled) { border-color: var(--tactile-accent,var(--accent)); color: var(--accent-ink,var(--tactile-accent,var(--accent))) }
 .flow-sync-issue { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 12px; border-top: 1px solid var(--line); background: var(--card) }
 .flow-sync-issue p { display: grid; min-width: 0; grid-template-columns: auto auto; gap: 2px 8px; margin: 0 }
-.flow-sync-issue strong { color: var(--up); font-size:12px }.flow-sync-issue span { color: var(--ink2); font-size:12px }.flow-sync-issue small { grid-column: 1/-1; color: var(--muted); font-size:12px }
+.flow-sync-issue strong { color: var(--down,#b94a39); font-size:12px }.flow-sync-issue span { color: var(--ink2); font-size:12px }.flow-sync-issue small { grid-column: 1/-1; color: var(--muted); font-size:12px }
 .flow-sync-issue>div { display: flex; flex: 0 0 auto; gap: 6px }.flow-sync-issue button:disabled { opacity: .48 }
 .flow-workspace { display: grid; grid-template-columns: 252px minmax(0,1fr); gap: 18px; align-items: start }
-.flow-sidebar { display: flex; flex-direction: column; gap: 14px; position: sticky; top: 22px }
-.flow-sidebar :deep(.card) { padding: 18px }
-.flow-card-kicker { color: var(--muted); font-size:12px; font-weight: 650; letter-spacing: .16em }
-.flow-result-count { display: flex; align-items: baseline; gap: 7px; margin: 7px 0 17px }
-.flow-result-count strong { color: var(--ink); font: 700 34px Georgia,serif }
-.flow-result-count span { color: var(--muted); font-size:12px }
+.flow-sidebar { display: flex; flex-direction: column; gap: 14px; position: sticky; top: 82px }
+.flow-sidebar :deep(.card) { position: relative; overflow: hidden; padding: 20px 20px 18px 22px }
+.flow-sidebar :deep(.card)::before { content: ''; position: absolute; left: 0; top: 18px; bottom: 18px; width: 4.5px; border-radius: 0 4px 4px 0; background: var(--tactile-accent, var(--accent)) }
+.flow-card-kicker { color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .04em }
+.flow-result-count { display: flex; align-items: baseline; gap: 7px; margin: 6px 0 16px }
+.flow-result-count strong { color: var(--ink); font: 700 36px/1 "Iowan Old Style", "New York", Georgia, "Songti SC", serif }
+.flow-result-count span { color: var(--muted); font-size: 12px }
 .flow-summary-list { display: flex; flex-direction: column; gap: 10px; padding: 14px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line) }
-.flow-summary-list div { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--muted); font-size:12px }
+.flow-summary-list div { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--muted); font-size: 12px }
 .flow-summary-list b { font-size: 13px; font-variant-numeric: tabular-nums }
-.flow-income { color: var(--down) !important }
-.flow-expense { color: var(--up) !important }
+.flow-income { color: var(--tactile-income, #2e7755) !important }
+.flow-expense { color: var(--down, #b94a39) !important }
 .flow-transfer { color: var(--ink2) !important }
-.flow-kind-summary { display: flex; flex-direction: column; padding-top: 12px }
-.flow-kind-summary button { display: flex; align-items: center; justify-content: space-between; min-height: 31px; padding: 0 6px; border: 0; border-radius: 3px; background: transparent; color: var(--ink2); font-size:12px }
-.flow-kind-summary button:hover,.flow-kind-summary button.active { background: var(--accent-soft); color: var(--ink) }
+.flow-kind-summary { display: flex; flex-direction: column; gap: 2px; padding-top: 12px }
+.flow-kind-summary button { display: flex; align-items: center; justify-content: space-between; height: 34px; padding: 0 10px; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--ink2); font-size: 12px; transition: background .15s ease, color .15s ease, border-color .15s ease }
+.flow-kind-summary button:hover { background: var(--well-bg); color: var(--ink) }
+.flow-kind-summary button.active { background: var(--tactile-accent-soft, var(--accent-soft)); border-color: color-mix(in srgb, var(--tactile-accent, var(--accent)) 28%, transparent); color: var(--ink); font-weight: 600 }
 .flow-kind-summary button span { display: inline-flex; align-items: center; gap: 8px }
-.flow-kind-summary i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted) }
-.flow-kind-summary i.tone-in { background: var(--down) }.flow-kind-summary i.tone-out { background: var(--up) }.flow-kind-summary i.tone-transfer { background: var(--ink2) }
+.flow-kind-summary i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted) }
+.flow-kind-summary i.tone-in { background: var(--tactile-income, #2e7755) }.flow-kind-summary i.tone-out { background: var(--down, #b94a39) }.flow-kind-summary i.tone-transfer { background: var(--ink2) }
 .flow-card-title { display: flex; align-items: center; justify-content: space-between; margin-bottom: 17px; color: var(--ink); font-size: 13px; font-weight: 700 }
-.flow-card-title small { color: var(--muted); font-size:12px; font-weight: 500 }
+.flow-card-title small { color: var(--muted); font-size: 12px; font-weight: 500 }
 .flow-main { min-width: 0 }
 .flow-table-card { padding: 0; overflow: hidden }
-.flow-table-card :deep(> header) { padding: 19px 20px 16px; border-bottom: 1px solid var(--line) }
+.flow-table-card :deep(> header) { padding: 18px 22px 16px; border-bottom: 1px solid var(--line) }
 .flow-table-card :deep(> div) { min-width: 0 }
 .flow-table-card :deep(> footer) { border-top: 1px solid var(--line) }
 .flow-table-head { display: flex; align-items: center; justify-content: space-between; gap: 20px }
-.flow-table-tools { display:flex; align-items:center; justify-content:flex-end; gap:10px; min-width:0 }
-.flow-view-switch { display:flex; flex:0 0 auto; align-items:center; gap:2px; padding:2px; border:1px solid var(--line2); border-radius:4px; background:var(--paper) }
-.flow-view-switch button { height:27px; padding:0 9px; border:0; border-radius:3px; background:transparent; color:var(--muted); font-size:12px }
-.flow-view-switch button.active { background:var(--card); color:var(--accent); box-shadow:0 1px 3px #00000012; font-weight:650 }
-.flow-table-head h2 { margin: 3px 0 0; color: var(--ink); font: 700 21px Georgia,serif }
-.flow-search { position: relative; width: min(330px,42vw) }
-.flow-search .ui-input { height: 34px; padding-right: 34px; font-size: 12px }
-.flow-search button { position: absolute; right: 5px; top: 4px; width: 26px; height: 26px; border: 0; background: transparent; color: var(--muted); font-size: 18px }
+.flow-table-tools { display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0 }
+.flow-view-switch { display: flex; flex: 0 0 auto; align-items: center; gap: 3px; padding: 3px; border: 1px solid var(--line); border-radius: 12px; background: var(--well-bg); box-shadow: var(--well-shadow) }
+.flow-view-switch button { height: 28px; padding: 0 11px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 500; transition: background .16s ease, color .16s ease, box-shadow .16s ease }
+.flow-view-switch button:hover { color: var(--ink) }
+.flow-view-switch button.active { background: linear-gradient(180deg, var(--btn-surface-top), var(--btn-surface-bot)); color: var(--accent-ink, var(--tactile-accent, var(--accent))); box-shadow: 0 1px 0 var(--btn-lip), 0 2px 6px rgba(42, 34, 24, 0.08); font-weight: 700 }
+.flow-table-head h2 { margin: 0; color: var(--ink); font: 700 22px/1.2 "Iowan Old Style", "New York", Georgia, "Songti SC", serif; white-space: nowrap; flex-shrink: 0 }
+.flow-search { position: relative; width: min(330px, 42vw) }
+.flow-search .ui-input { height: 36px; padding: 0 34px 0 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--well-bg); box-shadow: var(--well-shadow); font-size: 12px }
+.flow-search .ui-input:focus { border-color: var(--tactile-accent, var(--accent)); background: var(--card) }
+.flow-search button { position: absolute; right: 5px; top: 5px; width: 26px; height: 26px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 18px }
+.flow-search button:hover { color: var(--ink) }
 .flow-loading { padding: 70px 20px; color: var(--muted); text-align: center }
 .flow-desktop-table { max-width: 100%; overflow: hidden }
 .flow-desktop-table :deep(.ui-table-wrap) { overflow-x: auto; border: 0; border-radius: 0 }
 .flow-desktop-table :deep(.ui-table) { width: max-content; min-width: 100%; table-layout: fixed }
-.flow-desktop-table :deep(th) { position: sticky; top: 0; z-index: 4; height: 42px; padding: 0 12px; background: var(--paper); white-space: nowrap }
-.flow-desktop-table :deep(td) { height: 50px; padding: 8px 12px; overflow: hidden; background: var(--card); text-overflow: ellipsis; white-space: nowrap }
-.flow-desktop-table :deep(td small) { display: block; overflow: hidden; color: var(--muted); font-size:12px; text-overflow: ellipsis }
-.flow-desktop-table :deep(tr:hover td) { background: var(--accent-soft) }
-.flow-sort-button { display: inline-flex; align-items: center; gap: 4px; width: 100%; padding: 0; border: 0; background: transparent; color: var(--muted); font-size:12px; font-weight: 650; letter-spacing: .08em; text-align: left }
-.flow-sort-button svg { width: 12px; height: 12px; color: var(--accent) }
-.flow-day-divider td { height:36px!important; padding:7px 12px!important; overflow:visible!important; background:var(--paper)!important; border-bottom:1px solid var(--line); color:var(--ink2); font-size:12px }
-.flow-day-divider-label { position:sticky; left:12px; z-index:4; display:flex; width:max-content; align-items:baseline; gap:12px }
-.flow-day-divider-label>span { color:var(--muted); font-size:12px; white-space:nowrap }
+.flow-desktop-table :deep(th) { position: sticky; top: 0; z-index: 4; height: 42px; padding: 0 12px; background: var(--well-bg); border-bottom: 1px solid var(--line); white-space: nowrap }
+.flow-desktop-table :deep(td) { height: 48px; padding: 6px 12px; overflow: hidden; background: var(--card); text-overflow: ellipsis; white-space: nowrap; transition: background .14s ease }
+.flow-desktop-table :deep(td small) { display: block; overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis }
+.flow-desktop-table :deep(tbody tr:hover td),
+.flow-desktop-table :deep(tbody tr:hover td.fixed-column),
+.flow-desktop-table :deep(tbody tr:hover td.fixed-actions) { background: color-mix(in srgb, var(--tactile-accent-soft, var(--accent-soft)) 58%, var(--card)) }
+.flow-sort-button { display: inline-flex; align-items: center; gap: 4px; width: 100%; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .04em; text-align: left }
+.flow-sort-button:hover { color: var(--ink) }
+.flow-sort-button svg { width: 12px; height: 12px; color: var(--tactile-accent, var(--accent)) }
+.flow-day-divider td { height: 36px !important; padding: 7px 12px !important; overflow: visible !important; background: var(--well-bg) !important; border-bottom: 1px solid var(--line); color: var(--ink2); font-size: 12px }
+.flow-day-divider-label { position: sticky; left: 12px; z-index: 4; display: flex; width: max-content; align-items: baseline; gap: 12px }
+.flow-day-divider-label>span { color: var(--muted); font-size: 12px; white-space: nowrap }
 .flow-resize-handle { position: absolute; top: 8px; right: -2px; width: 5px; height: 26px; cursor: col-resize; z-index: 7 }
 .flow-resize-handle::after { content: ''; position: absolute; left: 2px; top: 5px; width: 1px; height: 16px; background: var(--line2) }
 /* 固定列：表头始终压在滚动中的表头之上（同层会被后绘制的内容盖住） */
@@ -652,16 +660,16 @@ onBeforeUnmount(() => {
 .flow-desktop-table :deep(.fixed-category) { position: sticky; left: 0; box-shadow: 1px 0 0 var(--line) }
 .flow-desktop-table :deep(.fixed-amount) { position: sticky; box-shadow: -1px 0 0 var(--line) }
 .flow-desktop-table :deep(td.fixed-column) { background: var(--card) }
-.flow-desktop-table :deep(th.fixed-column) { background: var(--paper) }
+.flow-desktop-table :deep(th.fixed-column) { background: var(--well-bg) }
 .flow-desktop-table :deep(.fixed-actions) { position: sticky; right: 0; background: var(--card) }
-.flow-desktop-table :deep(th.fixed-actions) { background: var(--paper) }
-.amount-column { text-align: right }.amount-column .flow-sort-button { justify-content: flex-end }
+.flow-desktop-table :deep(th.fixed-actions) { background: var(--well-bg) }
+.amount-column { text-align: right; font-variant-numeric: tabular-nums }.amount-column .flow-sort-button { justify-content: flex-end }
 .flow-category { color: var(--ink); font-weight: 650 }
 .flow-resource { display: inline-flex; min-width: 0; align-items: center; gap: 7px; vertical-align: middle }
 .flow-resource>span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.flow-kind { display: inline-flex; align-items: center; min-height: 22px; padding: 2px 7px; border: 1px solid var(--line); border-radius: 3px; color: var(--ink2); background: var(--paper); font-size:12px; font-weight: 650 }
-.flow-kind.tone-in { color: var(--down); border-color: color-mix(in srgb,var(--down) 28%,var(--line)); background: color-mix(in srgb,var(--down) 6%,var(--card)) }
-.flow-kind.tone-out { color: var(--up); border-color: color-mix(in srgb,var(--up) 28%,var(--line)); background: color-mix(in srgb,var(--up) 6%,var(--card)) }
+.flow-kind { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 9px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink2); background: var(--well-bg); font-size: 11px; font-weight: 600 }
+.flow-kind.tone-in { color: var(--tactile-income, #2e7755); border-color: color-mix(in srgb, var(--tactile-income, #2e7755) 26%, transparent); background: var(--income-soft, color-mix(in srgb, var(--tactile-income, #2e7755) 10%, var(--card))) }
+.flow-kind.tone-out { color: var(--down, #b94a39); border-color: color-mix(in srgb, var(--down, #b94a39) 24%, transparent); background: var(--expense-soft, color-mix(in srgb, var(--down, #b94a39) 10%, var(--card))) }
 .flow-kind.tone-transfer { color: var(--ink2) }
 .flow-date { font-variant-numeric: tabular-nums }
 .note-column { width: 120px; max-width: 120px }
@@ -670,17 +678,17 @@ onBeforeUnmount(() => {
 /* 操作列保持 table-cell 语义：td 一旦改成 flex，单元格高度与背景会脱离行，按钮下方会出现错位的浅色条 */
 .flow-row-actions { text-align: center; white-space: nowrap }
 .flow-row-actions-inner { display: inline-flex; align-items: center; justify-content: center; gap: 4px; vertical-align: middle }
-.flow-row-actions button { display: inline-flex; align-items: center; justify-content: center; width: 27px; height: 27px; padding: 0; border: 1px solid transparent; border-radius: 3px; background: transparent; color: var(--muted) }
-.flow-row-actions button:hover { border-color: var(--line2); color: var(--ink) }.flow-row-actions button.danger:hover { color: var(--down); border-color: color-mix(in srgb,var(--down) 35%,var(--line)) }
+.flow-row-actions button:not(.ledger-action-icon) { display: inline-flex; align-items: center; justify-content: center; width: 27px; height: 27px; padding: 0; border: 1px solid transparent; border-radius: 3px; background: transparent; color: var(--muted) }
+.flow-row-actions button:not(.ledger-action-icon):hover { border-color: var(--line2); color: var(--ink) }.flow-row-actions button:not(.ledger-action-icon).danger:hover { color: var(--down); border-color: color-mix(in srgb,var(--down) 35%,var(--line)) }
 .flow-row-actions svg { width: 14px; height: 14px }
-.flow-table-footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 48px; padding: 8px 20px; color: var(--muted); font-size:12px }
-.flow-table-totals,.flow-pagination { display: flex; align-items: center; gap: 12px }
+.flow-table-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; min-height: 48px; padding: 10px 20px; color: var(--muted); font-size:12px }
+.flow-table-totals,.flow-pagination { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
 .flow-pagination { justify-content: flex-end; font-variant-numeric: tabular-nums }
 .flow-pagination label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap }
-.flow-page-size { height: 28px; padding: 0 24px 0 8px; border: 1px solid var(--line2); border-radius: 3px; outline: 0; color: var(--ink2); background: var(--card); font: inherit }
-.flow-page-size:focus { border-color: var(--ink2) }
-.flow-pagination button { min-width: 52px; height: 28px; padding: 0 8px; border: 1px solid var(--line2); border-radius: 3px; color: var(--ink2); background: var(--card); font: inherit; cursor: pointer }
-.flow-pagination button:hover:not(:disabled) { border-color: var(--ink2); color: var(--ink) }
+.flow-page-size { width: auto; min-width: 76px; flex-shrink: 0; height: 30px; padding: 0 24px 0 10px; border: 1px solid var(--line); border-radius: 9px; outline: 0; color: var(--ink2); background: var(--well-bg); box-shadow: var(--well-shadow); font: inherit }
+.flow-page-size:focus { border-color: var(--tactile-accent, var(--accent)) }
+.flow-pagination button { min-width: 52px; height: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: 9px; color: var(--ink2); background: linear-gradient(180deg, var(--btn-surface-top), var(--btn-surface-bot)); box-shadow: 0 2px 0 var(--btn-lip); font: inherit; cursor: pointer }
+.flow-pagination button:hover:not(:disabled) { border-color: color-mix(in srgb, var(--tactile-accent, var(--accent)) 42%, var(--line)); color: var(--accent-ink, var(--tactile-accent, var(--accent))) }
 .flow-pagination button:disabled { opacity: .38; cursor: not-allowed }
 .flow-pagination b { min-width: 42px; color: var(--ink2); text-align: center; white-space: nowrap }
 .flow-mobile-list { display: none }
@@ -695,25 +703,24 @@ onBeforeUnmount(() => {
 .flow-column-setting { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 58px; border-bottom: 1px solid var(--line); transition: background .16s ease, opacity .16s ease }
 .flow-column-setting:last-child { border-bottom: 0 }
 .flow-column-setting.dragging { opacity: .45 }
-.flow-column-setting.drag-over { background: var(--accent-soft) }
+.flow-column-setting.drag-over { background: var(--tactile-accent-soft,var(--accent-soft)) }
 .flow-column-setting>span { flex: 1; min-width: 0 }
 .flow-column-setting b,.flow-column-setting small { display: block }
 .flow-column-setting b { color: var(--ink); font-size: 13px }
 .flow-column-setting small { margin-top: 2px; color: var(--muted); font-size:12px }
-.flow-column-drag,.flow-column-pin { display: inline-grid; place-items: center; flex: 0 0 30px; width: 30px; height: 30px; padding: 0; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--muted); cursor: grab }
+.flow-column-drag,.flow-column-pin { display: inline-grid; place-items: center; flex: 0 0 30px; width: 30px; height: 30px; padding: 0; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--muted); cursor: grab }
 .flow-column-drag:active { cursor: grabbing }
-.flow-column-drag:hover,.flow-column-pin:hover,.flow-column-pin.active { border-color: var(--line2); background: var(--card); color: var(--accent) }
+.flow-column-drag:hover,.flow-column-pin:hover,.flow-column-pin.active { border-color: var(--line2); background: var(--card); color: var(--accent-ink,var(--tactile-accent,var(--accent))) }
 .flow-column-drag svg,.flow-column-pin svg { width: 15px; height: 15px }
 .flow-column-setting :deep(.ui-toggle) { flex: 0 0 auto }
 @media(max-width:1023px){.flow-workspace{grid-template-columns:220px minmax(0,1fr)}.flow-sidebar{position:static}}
 /* 表头吸顶：表格区内部纵向滚动，滚动时列头始终可见（此前 sticky top 绑在从不纵向滚动的容器上，翻页后表头会随页面滚走） */
 @media(min-width:768px){.flow-desktop-table :deep(.ui-table-wrap){max-height:calc(100vh - 430px);min-height:200px}}
-@media(max-width:767px){.ledger-flow-page,.flow-main,.flow-table-card{min-width:0;max-width:100%}.flow-heading{align-items:flex-start}.flow-heading-actions{width:100%;min-width:0}.flow-heading-actions .ui-button{min-width:0;flex:1;padding:0 7px}.flow-sync-status{margin-top:-9px}.flow-sync-summary{gap:7px 10px}.flow-sync-export{margin-left:0}.flow-sync-issue{align-items:stretch;flex-direction:column;gap:8px}.flow-sync-issue>div{width:100%}.flow-sync-issue button{flex:1;min-width:0;white-space:normal}.flow-workspace{display:block;min-width:0}.flow-sidebar{display:none}.flow-table-card{width:100%;margin:0 auto;box-sizing:border-box}.flow-table-card :deep(> header){padding:13px 16px}.flow-table-head{min-width:0;align-items:flex-start;flex-direction:column;gap:10px}.flow-table-tools{width:100%;justify-content:stretch;flex-direction:column;align-items:stretch;gap:8px}.flow-view-switch{align-self:flex-start}.flow-search{width:100%;max-width:100%}.flow-desktop-table{display:none}.flow-mobile-list{display:flex;min-width:0;flex-direction:column}.flow-mobile-item{min-width:0;max-width:100%;padding:11px 12px;border-bottom:1px solid var(--line);background:var(--card)}.flow-mobile-item:last-child{border-bottom:0}.flow-mobile-top,.flow-mobile-title,.flow-mobile-actions{display:flex;min-width:0;max-width:100%;align-items:center;justify-content:space-between;gap:8px}.flow-mobile-top>b{min-width:0;font-size:14px}.flow-mobile-title{margin-top:8px}.flow-mobile-title strong{min-width:0;overflow:hidden;color:var(--ink);font-size:13px;text-overflow:ellipsis;white-space:nowrap}.flow-mobile-title span{flex:0 0 auto;color:var(--muted);font-size:12px}.flow-mobile-meta{display:flex;min-width:0;max-width:100%;flex-wrap:wrap;gap:3px 9px;margin-top:5px;color:var(--ink2);font-size:12px}.flow-mobile-meta span{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.flow-mobile-resource{display:inline-flex;align-items:center;gap:4px}.flow-mobile-resource i{flex:0 0 6px;width:6px;height:6px;border-radius:50%}.flow-mobile-note{display:block;max-width:100%;margin:6px 0 0;overflow:hidden;color:var(--muted);font-size:12px;text-overflow:ellipsis;white-space:nowrap}.flow-mobile-actions{justify-content:flex-end;margin-top:7px}.flow-mobile-actions button{display:inline-flex;min-width:0;align-items:center;gap:3px;padding:3px 5px;border:0;background:transparent;color:var(--ink2);font-size:12px}.flow-mobile-actions button.danger{color:var(--down)}.flow-mobile-actions svg{width:12px;height:12px}.flow-table-footer{min-height:42px;padding:8px 12px;align-items:flex-start;flex-direction:column;font-size:12px}.flow-table-totals,.flow-pagination{width:100%;justify-content:space-between;gap:6px}.flow-pagination label{gap:4px}.flow-pagination button{min-width:46px;padding:0 5px}.flow-pagination>b{display:none}}
+@media(max-width:767px){.ledger-flow-page,.flow-main,.flow-table-card{min-width:0;max-width:100%}.flow-heading{align-items:flex-start}.flow-heading-actions{width:100%;min-width:0}.flow-heading-actions .ui-button{min-width:0;flex:1;padding:0 7px}.flow-sync-status{margin-top:-9px}.flow-sync-summary{gap:7px 10px}.flow-sync-export{margin-left:0}.flow-sync-issue{align-items:stretch;flex-direction:column;gap:8px}.flow-sync-issue>div{width:100%}.flow-sync-issue button{flex:1;min-width:0;white-space:normal}.flow-workspace{display:block;min-width:0}.flow-sidebar{display:none}.flow-table-card{width:100%;margin:0 auto;box-sizing:border-box}.flow-table-card :deep(> header){padding:13px 16px}.flow-table-head{min-width:0;align-items:flex-start;flex-direction:column;gap:10px}.flow-table-tools{width:100%;justify-content:stretch;flex-direction:column;align-items:stretch;gap:8px}.flow-view-switch{align-self:flex-start}.flow-search{width:100%;max-width:100%}.flow-desktop-table{display:none}.flow-mobile-list{display:flex;min-width:0;flex-direction:column}.flow-mobile-item{min-width:0;max-width:100%;padding:11px 12px;border-bottom:1px solid var(--line);background:var(--card)}.flow-mobile-item:last-child{border-bottom:0}.flow-mobile-top,.flow-mobile-title,.flow-mobile-actions{display:flex;min-width:0;max-width:100%;align-items:center;justify-content:space-between;gap:8px}.flow-mobile-top>b{min-width:0;font-size:14px}.flow-mobile-title{margin-top:8px}.flow-mobile-title strong{min-width:0;overflow:hidden;color:var(--ink);font-size:13px;text-overflow:ellipsis;white-space:nowrap}.flow-mobile-title span{flex:0 0 auto;color:var(--muted);font-size:12px}.flow-mobile-meta{display:flex;min-width:0;max-width:100%;flex-wrap:wrap;gap:3px 9px;margin-top:5px;color:var(--ink2);font-size:12px}.flow-mobile-meta span{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.flow-mobile-resource{display:inline-flex;align-items:center;gap:4px}.flow-mobile-resource i{flex:0 0 6px;width:6px;height:6px;border-radius:50%}.flow-mobile-note{display:block;max-width:100%;margin:6px 0 0;overflow:hidden;color:var(--muted);font-size:12px;text-overflow:ellipsis;white-space:nowrap}.flow-mobile-actions{justify-content:flex-end;margin-top:7px}.flow-mobile-actions button:not(.ledger-action-icon){display:inline-flex;min-width:0;align-items:center;gap:3px;padding:3px 5px;border:0;background:transparent;color:var(--ink2);font-size:12px}.flow-mobile-actions button:not(.ledger-action-icon).danger{color:var(--down)}.flow-mobile-actions svg{width:12px;height:12px}.flow-table-footer{min-height:42px;padding:8px 12px;align-items:flex-start;flex-direction:column;font-size:12px}.flow-table-totals,.flow-pagination{width:100%;justify-content:space-between;gap:6px}.flow-pagination label{gap:4px}.flow-pagination button{min-width:46px;padding:0 5px}.flow-pagination>b{display:none}}
 .flow-filter-action{position:relative;display:inline-flex}
-.flow-filter-action i{position:absolute;top:-5px;right:-5px;display:grid;place-items:center;min-width:15px;height:15px;padding:0 2px;border-radius:999px;background:var(--accent);color:var(--card);font-size:12px;font-style:normal}
-.flow-row-actions .ledger-action-icon{display:inline-grid;flex:0 0 28px;width:28px;height:28px;padding:0;border:1px solid var(--line2);background:var(--card);color:var(--ink2)}
-.flow-row-actions .ledger-action-icon:hover{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
-.flow-mobile-actions .ledger-action-icon{display:inline-grid;flex:0 0 32px;width:32px;height:32px;padding:0;border:1px solid var(--line2);background:var(--card);color:var(--ink2)}
-.flow-pagination .ledger-action-icon{display:inline-grid;flex:0 0 30px;width:30px;min-width:30px;height:30px;padding:0}
+.flow-filter-action i{position:absolute;top:-5px;right:-5px;z-index:2;display:grid;place-items:center;min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:var(--tactile-accent,var(--accent));color:var(--on-accent,#fff);font-size:10px;font-weight:700;font-style:normal}
+.flow-row-actions .ledger-action-icon{display:inline-grid;flex:0 0 28px;width:28px;height:28px;padding:0;border-radius:8px}
+.flow-mobile-actions .ledger-action-icon{display:inline-grid;flex:0 0 32px;width:32px;height:32px;padding:0;border-radius:10px}
+.flow-pagination .ledger-action-icon{display:inline-grid;flex:0 0 30px;width:30px;min-width:30px;height:30px;padding:0;border-radius:9px}
 @media(max-width:767px){.flow-heading-actions{justify-content:flex-end}.flow-pagination .ledger-action-icon{min-width:30px;padding:0}}
 </style>
