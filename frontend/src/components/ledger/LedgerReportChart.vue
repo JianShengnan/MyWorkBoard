@@ -122,8 +122,8 @@ onMounted(() => {
   resizeObserver = new ResizeObserver(() => chart?.resize())
   resizeObserver.observe(chartRef.value)
   themeObserver = new MutationObserver(render)
-  // 只盯 class 会漏掉「同为亮色、只换 data-theme」的切换，那种情况下画布里的旧灰色不会更新
-  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme'] })
+  // 只盯 class 会漏掉「同为亮色、只换 data-theme / data-palette」的切换，那种情况下画布里的旧灰色不会更新
+  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'data-palette'] })
   render()
 })
 

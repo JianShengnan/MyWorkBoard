@@ -3,8 +3,7 @@
     <LoadingOverlay :open="busy" :label="busyLabel" />
     <div class="page-heading conflict-heading">
       <div>
-        <div class="label">PERSONAL FINANCE / SYNC</div>
-        <h1>冲突处理 <span class="heading-slash">// RESOLVE</span></h1>
+        <h1 class="editorial-serif">冲突处理</h1>
         <p class="muted">本地改动与服务端改动撞在同一批字段上时才需要你裁决；两边改的不是同一批字段的冲突会被自动合并。</p>
       </div>
       <div class="conflict-heading-actions">
@@ -260,45 +259,48 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.conflict-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px }
+.conflict-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px }
+.conflict-heading h1 { margin: 0 0 6px; font-size: 32px; line-height: 1.15; font-weight: 700 }
 .conflict-heading-actions { display: flex; gap: 8px; flex-wrap: wrap }
-.conflict-button { min-height: 32px; padding: 5px 12px; border: 1px solid var(--line2); border-radius: 5px; background: var(--card); color: var(--ink2); font-size: 12px; font-weight: 650 }
-.conflict-button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent) }
-.conflict-button:disabled { opacity: .55; cursor: not-allowed }
-.conflict-button.primary { border-color: var(--accent); color: var(--accent) }
-.conflict-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 0 0 16px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); font-size: 12px; color: var(--ink2) }
+.conflict-button { min-height: 36px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 12px; background: linear-gradient(180deg, var(--btn-surface-top), var(--btn-surface-bot)); color: var(--ink2); font-size: 12px; font-weight: 600; box-shadow: 0 2px 0 var(--btn-lip), inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, 0.72)); transition: transform .14s var(--ease-tactile, ease), border-color .16s ease, color .16s ease, background .16s ease }
+.conflict-button:not(.primary):hover:not(:disabled) { border-color: color-mix(in srgb, var(--tactile-accent, var(--accent)) 42%, var(--line)); background: linear-gradient(180deg, var(--surface-top), var(--tactile-accent-soft, var(--accent-soft))); color: var(--accent-ink, var(--tactile-accent, var(--accent))); transform: translateY(-1px) }
+.conflict-button:active:not(:disabled) { transform: translateY(1.5px); box-shadow: 0 0.5px 0 var(--btn-lip) }
+.conflict-button:disabled { opacity: .5; cursor: not-allowed; box-shadow: none }
+.conflict-button.primary { border-color: color-mix(in srgb, var(--accent-lip, var(--tactile-accent, #b85d3b)) 45%, transparent); background: linear-gradient(180deg, var(--accent-top, var(--tactile-accent, #b85d3b)), var(--accent-bot, var(--tactile-accent, #b85d3b))); color: var(--on-accent, #fff); box-shadow: 0 3px 0 var(--accent-lip, #7d391f), inset 0 1px 0 rgba(255, 255, 255, 0.28) }
+.conflict-button.primary:hover:not(:disabled) { filter: brightness(.95); transform: translateY(-1px); color: var(--on-accent, #fff) }
+.conflict-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 0 0 18px; padding: 12px 18px; border: 1px solid var(--line); border-radius: 16px; background: linear-gradient(180deg, var(--surface-top), var(--surface-bot)); box-shadow: var(--card-shadow); font-size: 12px; color: var(--ink2) }
 .conflict-summary .danger { color: var(--warn); font-weight: 700 }
-.conflict-summary .ok { color: var(--ink2); font-weight: 650 }
+.conflict-summary .ok { color: var(--tactile-income, #2e7755); font-weight: 650 }
 .conflict-summary .muted { margin-left: auto }
-.conflict-error { margin: 0 0 14px; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--warn) 34%, var(--line)); border-radius: 5px; background: color-mix(in srgb, var(--warn) 8%, var(--card)); color: var(--warn); font-size: 12px }
-.conflict-card { margin-bottom: 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); overflow: hidden }
-.conflict-card.blink { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent) }
-.conflict-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 14px 16px 10px; border-bottom: 1px solid var(--line) }
+.conflict-error { margin: 0 0 14px; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--warn) 34%, var(--line)); border-radius: 12px; background: color-mix(in srgb, var(--warn) 8%, var(--card)); color: var(--warn); font-size: 12px }
+.conflict-card { margin-bottom: 18px; border: 1px solid var(--line); border-radius: var(--card-radius, 20px); background: linear-gradient(180deg, var(--surface-top), var(--surface-bot)); box-shadow: var(--card-shadow); overflow: hidden }
+.conflict-card.blink { box-shadow: 0 0 0 2px color-mix(in srgb, var(--tactile-accent, var(--accent)) 55%, transparent), var(--card-shadow) }
+.conflict-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 16px 20px 12px; border-bottom: 1px solid var(--line) }
 .conflict-card-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; min-width: 0 }
-.conflict-type { padding: 1px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--ink2); font-size: 11px; font-weight: 700 }
+.conflict-type { padding: 2px 9px; border-radius: 999px; background: var(--tactile-accent-soft, var(--accent-soft)); color: var(--accent-ink, var(--tactile-accent, var(--ink2))); font-size: 11px; font-weight: 700 }
 .conflict-card-title strong { font-size: 14px; color: var(--ink) }
 .conflict-card-title small { color: var(--muted); font-size: 11px }
 .conflict-advice { margin: 0; max-width: 46%; color: var(--muted); font-size: 12px; text-align: right }
 .conflict-advice.warn { color: var(--warn); font-weight: 650 }
 .conflict-table { width: 100%; border-collapse: collapse; font-size: 12px }
-.conflict-table th, .conflict-table td { padding: 8px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top }
-.conflict-table thead th { color: var(--muted); font-size: 11px; font-weight: 650; background: color-mix(in srgb, var(--paper) 55%, var(--card)) }
+.conflict-table th, .conflict-table td { padding: 10px 14px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top }
+.conflict-table thead th { color: var(--muted); font-size: 11px; font-weight: 650; background: var(--well-bg) }
 .conflict-table tbody th { color: var(--ink2); font-weight: 650; white-space: nowrap }
 .conflict-table td { color: var(--muted) }
 .conflict-table tr.touched td.local, .conflict-table tr.touched td.server { color: var(--ink) }
-.conflict-table tr.conflicting { background: color-mix(in srgb, var(--warn) 7%, var(--card)) }
+.conflict-table tr.conflicting { background: color-mix(in srgb, var(--warn) 8%, var(--card)) }
 .conflict-table tr.conflicting td.local, .conflict-table tr.conflicting td.server { font-weight: 700; color: var(--warn) }
-.conflict-flag { display: inline-block; margin-left: 6px; padding: 0 5px; border-radius: 3px; background: color-mix(in srgb, var(--warn) 16%, var(--card)); color: var(--warn); font-size: 10px; font-style: normal; font-weight: 700 }
+.conflict-flag { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: color-mix(in srgb, var(--warn) 16%, var(--card)); color: var(--warn); font-size: 10px; font-style: normal; font-weight: 700 }
 .conflict-choice { white-space: nowrap }
 .conflict-choice label { display: inline-flex; align-items: center; gap: 3px; margin-right: 8px; color: var(--ink2); font-size: 11px; cursor: pointer }
-.conflict-choice input { accent-color: var(--accent); margin: 0 }
+.conflict-choice input { accent-color: var(--tactile-accent, var(--accent)); margin: 0 }
 .conflict-inherit { color: var(--dim); font-size: 11px; }
-.conflict-no-fields { margin: 0; padding: 12px 16px; color: var(--muted); font-size: 12px }
-.conflict-card-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px; background: color-mix(in srgb, var(--paper) 45%, var(--card)) }
-.conflict-rejected { margin-top: 22px; padding: 14px 16px; border: 1px dashed var(--line2); border-radius: 8px; background: var(--card) }
-.conflict-rejected h2 { margin: 0 0 4px; font-size: 13px; color: var(--ink) }
+.conflict-no-fields { margin: 0; padding: 14px 20px; color: var(--muted); font-size: 12px }
+.conflict-card-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 20px; background: var(--well-bg) }
+.conflict-rejected { margin-top: 22px; padding: 18px 20px; border: 1px dashed var(--line2); border-radius: 18px; background: linear-gradient(180deg, var(--surface-top), var(--surface-bot)); box-shadow: var(--card-shadow) }
+.conflict-rejected h2 { margin: 0 0 4px; font-size: 14px; color: var(--ink) }
 .conflict-rejected p { margin: 0 0 10px; font-size: 12px }
-.conflict-rejected-row { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 12px; color: var(--ink2) }
+.conflict-rejected-row { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 12px; color: var(--ink2) }
 .conflict-rejected-row small { color: var(--muted) }
 @media (max-width: 767px) {
   .conflict-heading { flex-direction: column }
@@ -311,5 +313,9 @@ onMounted(async () => {
   .conflict-table td::before { content: attr(data-label); display: inline-block; min-width: 62px; color: var(--muted) }
   .conflict-choice-head, .conflict-choice { padding-left: 14px }
   .conflict-card-actions .conflict-button { flex: 1 1 auto }
+}
+@media (prefers-reduced-motion: reduce) {
+  .conflict-button { transition: none }
+  .conflict-button:hover:not(:disabled), .conflict-button:active:not(:disabled) { transform: none }
 }
 </style>
