@@ -65,7 +65,7 @@ export function buildWorktimeBarOption({
 
   const baseData = segments.map(segment => ({
     value: segment.base,
-    itemStyle: segment.over ? { borderRadius: 0 } : { borderRadius: [3, 3, 0, 0] }
+    itemStyle: segment.over ? { borderRadius: 0 } : { borderRadius: [4, 4, 0, 0] }
   }));
 
   return {
@@ -108,8 +108,8 @@ export function buildWorktimeBarOption({
         stack: "hours",
         barMaxWidth: compact ? 20 : 34,
         data: baseData,
-        itemStyle: { color: "$accent", borderRadius: [3, 3, 0, 0] },
-        emphasis: { itemStyle: { color: "$accent" } },
+        itemStyle: { color: "$tactile-accent", borderRadius: [4, 4, 0, 0] },
+        emphasis: { itemStyle: { color: "$tactile-accent" } },
         markLine: std > 0
           ? {
             silent: true,
@@ -126,7 +126,7 @@ export function buildWorktimeBarOption({
         type: "bar",
         stack: "hours",
         barMaxWidth: compact ? 20 : 34,
-        data: segments.map(segment => ({ value: segment.over, itemStyle: { borderRadius: [3, 3, 0, 0] } })),
+        data: segments.map(segment => ({ value: segment.over, itemStyle: { borderRadius: [4, 4, 0, 0] } })),
         itemStyle: { color: "$warn" },
         // 数值标签挂在最上面这段：加班为 0 时这段高度是 0，标签正好落在柱子顶端
         label: {

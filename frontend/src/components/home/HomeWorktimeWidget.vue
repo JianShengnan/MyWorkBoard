@@ -171,7 +171,7 @@ async function savePunch() {
 /* 图例说明标准工时那条虚线的含义：只有 9.5px，一行放下 */
 .wt-legend { display: flex; flex: none; align-items: center; gap: 10px; color: var(--muted); font-size: 9.5px; }
 .wt-legend span { display: inline-flex; align-items: center; gap: 4px; }
-.wt-legend i { display: block; width: 8px; height: 8px; border-radius: 2px; background: var(--accent); }
+.wt-legend i { display: block; width: 8px; height: 8px; border-radius: 2px; background: var(--tactile-accent, var(--accent)); }
 .wt-legend i.ot { background: var(--warn); }
 .wt-legend i.line { width: 12px; height: 0; border-top: 1px dashed var(--muted); border-radius: 0; }
 /*
@@ -196,7 +196,7 @@ async function savePunch() {
 .wt-punch .hw-btn { margin-left: auto; }
 .wt-punch .hw-btn + .hw-btn { margin-left: 0; }
 .wt-error { flex-basis: 100%; color: var(--down); font-size: 11px; }
-.wt-more { color: var(--accent); font-weight: 650; }
+.wt-more { color: var(--accent-ink, var(--tactile-accent, var(--accent))); font-weight: 650; }
 .wt-punch-enter-active, .wt-punch-leave-active { transition: opacity .16s ease, transform .16s ease; }
 .wt-punch-enter-from, .wt-punch-leave-to { opacity: 0; transform: translateY(-4px); }
 /* 手机单列时卡片只有 360 上下，四联会挤成一字一行，退回两列 */

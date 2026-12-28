@@ -1,9 +1,8 @@
 <template>
-  <section>
+  <section class="worktime-page punch-page">
     <div class="page-heading punch-heading">
       <div>
-        <div class="label">WORKTIME / DAILY ENTRY</div>
-        <h1>打卡</h1>
+        <h1 class="editorial-serif">打卡</h1>
       </div>
       <div class="punch-date-nav">
         <Button variant="icon" size="sm" @click="shiftPunch(-1)">‹</Button>
@@ -24,7 +23,7 @@
         <div class="label">今日实际时薪 · {{ basisName }}</div>
         <div class="rate-line">
           <template v-if="m > 0 && hasSalary">
-            <div class="big-rate num">{{ rate.toFixed(2) }}<span class="unit">¥/h</span></div>
+            <div class="big-rate editorial-serif num">{{ rate.toFixed(2) }}<span class="unit">¥/h</span></div>
           </template>
           <template v-else>
             <div class="big-rate hint">{{ m > 0 ? '请设置本月工资' : '填写时间自动计算' }}</div>
@@ -40,21 +39,21 @@
 
         <div class="punch-times">
           <div class="time-entry">
-            <div class="label">实际上班 · IN</div>
+            <div class="label">实际上班</div>
             <Input v-model="recStart" aria-label="实际上班时间" type="time" />
             <button class="now-btn" type="button" @click="nowStart">记录现在 →</button>
           </div>
           <div class="time-entry">
-            <div class="label">实际下班 · OUT</div>
+            <div class="label">实际下班</div>
             <Input v-model="recEnd" aria-label="实际下班时间" type="time" />
             <button class="now-btn" type="button" @click="nowEnd">记录现在 →</button>
           </div>
         </div>
 
         <div class="rest-input-row">
-          <span class="lbl">自定义休息 BREAK</span>
+          <span class="lbl">自定义休息</span>
           <Input v-model="recRest" aria-label="自定义休息分钟" type="number" min="0" max="600" step="5" />
-          <span class="hint">分钟 · 摸鱼 / 晚饭 / 健身</span>
+          <span class="hint">分钟 · 午休外额外扣除</span>
         </div>
         <div class="punch-actions">
           <Button :disabled="saving || (!recStart && !recEnd)" @click="saveRec">{{ saving ? '保存中…' : '保存打卡' }}</Button>
@@ -63,7 +62,7 @@
       </div>
 
       <div class="punch-breakdown">
-        <div class="label">今日明细 BREAKDOWN</div>
+        <div class="label">今日明细</div>
         <dl class="breakdown-dl">
           <div class="hrow"><dt>标准工时</dt><dd class="num">{{ hours(std) }}h</dd></div>
           <div class="hrow"><dt>实际工时</dt><dd class="num">{{ hours(m) }}h</dd></div>
@@ -80,7 +79,7 @@
           <span v-if="otherSalary > 0">{{ basisName === '税前' ? '税后' : '税前' }}月薪 {{ money(otherSalary) }} ÷ {{ effDays }} 天 ÷ {{ hours(m) }} 小时 = {{ money(otherRate) }}/小时</span>
         </div>
 
-        <div class="label" style="margin-top: 22px">本周 WEEK</div>
+        <div class="label" style="margin-top: 22px">本周工时</div>
         <div class="mini-week">
           <div v-for="day in miniWeek" :key="day.k" class="bar-wrap">
             <div class="bar" :class="{ today: day.k === punchDate }" :style="{ height: day.pct + '%' }" :data-h="day.h + 'h'"></div>
@@ -89,7 +88,7 @@
         </div>
         <div class="punch-summary">
           <span>{{ wk.days }} 天 · {{ hours(wk.totalMin) }}h · 加班 <b :class="wk.otMin >= 0 ? 'warn' : 'up'">{{ signed(wk.otMin) }}</b></span>
-          <span v-if="wk.realRate > 0">AVG <b class="num">{{ money(wk.realRate) }}/h</b></span>
+          <span v-if="wk.realRate > 0">均薪 <b class="num">{{ money(wk.realRate) }}/h</b></span>
         </div>
       </div>
     </div>

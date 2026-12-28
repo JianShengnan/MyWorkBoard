@@ -1,16 +1,15 @@
 <template>
-  <section>
+  <section class="worktime-page stats-page">
     <div class="page-heading">
       <div>
-        <div class="label">WORKTIME / ANALYTICS</div>
-        <h1>统计</h1>
+        <h1 class="editorial-serif">统计</h1>
       </div>
     </div>
 
     <div class="card stats-filter">
       <div class="stats-filter-head">
         <div>
-          <h2 style="margin:0 0 3px;font-size:15px">自定义统计</h2>
+          <h2>自定义统计</h2>
           <p class="muted">按任意时间段查看工时、加班、工资与时薪</p>
         </div>
         <div class="stats-filter-controls">
@@ -47,19 +46,19 @@
       </div>
       <div class="rate-pair">
         <div class="rate-box">
-          <div class="v num" style="color:var(--muted)">{{ stats.baseRate > 0 ? stats.baseRate.toFixed(2) : '—' }}</div>
-          <div class="l">基准时薪 BASE</div>
+          <div class="v num dim">{{ stats.baseRate > 0 ? stats.baseRate.toFixed(2) : '—' }}</div>
+          <div class="l">基准时薪</div>
         </div>
         <div class="rate-box">
-          <div class="v num" style="color:var(--accent)">{{ stats.realRate > 0 ? stats.realRate.toFixed(2) : '—' }}</div>
-          <div class="l">实际时薪 REAL</div>
+          <div class="v num rate-accent">{{ stats.realRate > 0 ? stats.realRate.toFixed(2) : '—' }}</div>
+          <div class="l">实际时薪</div>
         </div>
       </div>
       <div class="grid4">
-        <div class="stat"><div class="v num">{{ stats.days }}</div><div class="l">上班天数 DAYS</div></div>
-        <div class="stat"><div class="v num">{{ hours(stats.totalMin) }}h</div><div class="l">工作时长 HOURS</div></div>
-        <div class="stat"><div class="v num" :class="stats.otMin >= 0 ? 'warn' : 'up'">{{ signed(stats.otMin) }}</div><div class="l">{{ stats.otMin >= 0 ? '加班 OT' : '少于标准' }}</div></div>
-        <div class="stat"><div class="v num">{{ stats.earned > 0 ? money(Math.round(stats.earned)) : '—' }}</div><div class="l">工资 PAY</div></div>
+        <div class="stat"><div class="v num">{{ stats.days }}</div><div class="l">上班天数</div></div>
+        <div class="stat"><div class="v num">{{ hours(stats.totalMin) }}h</div><div class="l">工作时长</div></div>
+        <div class="stat"><div class="v num" :class="stats.otMin >= 0 ? 'warn' : 'up'">{{ signed(stats.otMin) }}</div><div class="l">{{ stats.otMin >= 0 ? '加班' : '少于标准' }}</div></div>
+        <div class="stat"><div class="v num">{{ stats.earned > 0 ? money(Math.round(stats.earned)) : '—' }}</div><div class="l">预计工资</div></div>
       </div>
     </div>
 
@@ -83,7 +82,7 @@
         <div class="chart-data-scroll"><table><caption>工时趋势结构化数据</caption><thead><tr><th>日期</th><th>总工时</th><th>加班</th></tr></thead><tbody><tr v-for="item in chartData" :key="item.key"><td>{{ item.key }}</td><td>{{ item.total.toFixed(1) }} 小时</td><td>{{ item.ot.toFixed(1) }} 小时</td></tr></tbody></table></div>
       </details>
       <div v-if="selected" class="selected-detail">
-        <div class="d-head">SELECTED // {{ selected.label }}</div>
+        <div class="d-head">已选中 · {{ selected.label }}</div>
         <div class="d-grid">
           <div class="d-item"><div class="k">总工时</div><div class="v num">{{ selected.total.toFixed(1) }}h</div></div>
           <div class="d-item"><div class="k">加班</div><div class="v num" :class="selected.ot > 0 ? 'warn' : ''">{{ selected.ot.toFixed(1) }}h</div></div>

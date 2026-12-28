@@ -1,9 +1,8 @@
 <template>
-  <section>
+  <section class="worktime-page records-page">
     <div class="page-heading">
       <div>
-        <div class="label">WORKTIME / ARCHIVE</div>
-        <h1>记录</h1>
+        <h1 class="editorial-serif">记录</h1>
       </div>
     </div>
 
@@ -23,7 +22,7 @@
         <div class="cell"><div class="v num">{{ st.days }}</div><div class="l">打卡天数</div></div>
         <div class="cell"><div class="v num">{{ hours(st.totalMin) }}h</div><div class="l">总工时</div></div>
         <div class="cell"><div class="v num" :class="st.otMin >= 0 ? 'warn' : 'up'">{{ signed(st.otMin) }}</div><div class="l">加班</div></div>
-        <div class="cell"><div class="v num" style="color:var(--accent)">{{ st.realRate > 0 ? st.realRate.toFixed(1) : '—' }}</div><div class="l">实际时薪</div></div>
+        <div class="cell"><div class="v num rate-accent">{{ st.realRate > 0 ? st.realRate.toFixed(1) : '—' }}</div><div class="l">实际时薪</div></div>
       </template>
         <div v-else class="cell" style="grid-column:1/-1"><div class="l">{{ periodLabel }}暂无记录</div></div>
     </div>

@@ -1,8 +1,7 @@
 <template>
-  <section>
+  <section class="worktime-page worktime-settings-page">
     <div class="page-heading">
-      <div class="label">WORKTIME / SETTINGS</div>
-      <h1>工时设置</h1>
+      <h1 class="editorial-serif">工时设置</h1>
     </div>
 
     <div class="card set-group">
