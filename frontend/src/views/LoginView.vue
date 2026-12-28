@@ -7,9 +7,8 @@
       :title="store.theme === 'dark' ? '切换日间模式' : '切换暗夜模式'"
       @click="store.toggleTheme()"
     >
-      <Sun v-if="store.theme === 'dark'" :size="16" aria-hidden="true" />
-      <Moon v-else :size="16" aria-hidden="true" />
-      <span>{{ store.theme === 'dark' ? '浅色模式' : '深色模式' }}</span>
+      <Sun v-if="store.theme === 'dark'" :size="18" aria-hidden="true" />
+      <Moon v-else :size="18" aria-hidden="true" />
     </button>
     <section class="auth-card">
       <div class="auth-brand">
