@@ -75,6 +75,6 @@ async function openSystemNotify() {
 
 <style scoped>
 .set-pane{display:grid;gap:14px}
-.set-link-btn{padding:0;border:0;background:transparent;color:#3b82f6;font-size:.78rem;cursor:pointer}
+.set-link-btn{padding:0;border:0;background:transparent;color:var(--accent-ink,var(--tactile-accent,#b85d3b));font-size:.78rem;cursor:pointer}
 .set-link-btn:hover{text-decoration:underline}
 </style>

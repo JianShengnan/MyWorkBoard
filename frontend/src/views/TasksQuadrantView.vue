@@ -553,4 +553,43 @@ onBeforeUnmount(() => {
   .qn-card-actions { opacity: 1; }
   .qn-submenu { position: static; margin-top: 4px; box-shadow: none; }
 }
+
+.quadrant-page,
+.qn-menu {
+  --accent: var(--tactile-accent, #b85d3b);
+  --accent-soft: var(--tactile-accent-soft, #f7eae4);
+  --accent-contrast: var(--on-accent, #ffffff);
+}
+.quadrant-head h1 {
+  font-family: "Iowan Old Style", "New York", Georgia, "Songti SC", "STSong", serif;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+.quadrant-card {
+  border-radius: var(--card-radius, 18px);
+  background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card)));
+  box-shadow: var(--card-shadow);
+}
+.qn-row:hover,
+.qn-group-head:hover {
+  background: var(--well-bg, var(--paper));
+}
+.qn-chip {
+  background: var(--well-bg, var(--paper));
+}
+.qn-check.done,
+.qn-box.on {
+  color: var(--on-accent, #ffffff);
+}
+.qn-menu,
+.qn-submenu {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card)));
+  box-shadow: var(--card-shadow-hover);
+}
+@media (max-width: 900px) {
+  .qn-submenu { box-shadow: none; }
+}
 </style>

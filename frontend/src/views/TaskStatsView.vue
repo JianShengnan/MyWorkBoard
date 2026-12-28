@@ -143,9 +143,9 @@
             </div>
             <ul class="ts-legend">
               <li><i style="background:#e5678a" />逾期完成<em>{{ num(task.overdueCompleted) }}</em></li>
-              <li><i style="background:#4d78db" />按时完成<em>{{ num(task.onTimeCompleted) }}</em></li>
+              <li><i style="background:var(--tactile-accent, #b85d3b)" />按时完成<em>{{ num(task.onTimeCompleted) }}</em></li>
               <li><i style="background:#f0c94a" />无日期任务<em>{{ num(task.noDueCompleted) }}</em></li>
-              <li><i style="background:#c9ced8" />未完成<em>{{ num(task.undone) }}</em></li>
+              <li><i style="background:var(--line2, #c9ced8)" />未完成<em>{{ num(task.undone) }}</em></li>
             </ul>
           </div>
         </section>
@@ -332,9 +332,9 @@
                 </div>
               </div>
               <div class="ts-heat-legend">
-                <span>0m</span><i style="background:var(--line)" /><span>0-1h</span><i style="background:#cddffb" />
-                <span>1-3h</span><i style="background:#9dc0f5" /><span>3-5h</span><i style="background:#6b99e8" />
-                <span>5h+</span><i style="background:#3f6fd1" />
+                <span>0m</span><i style="background:var(--well-bg, var(--line))" /><span>0-1h</span><i style="background:color-mix(in srgb, var(--tactile-accent, #b85d3b) 24%, var(--well-bg, var(--paper)))" />
+                <span>1-3h</span><i style="background:color-mix(in srgb, var(--tactile-accent, #b85d3b) 48%, var(--well-bg, var(--paper)))" /><span>3-5h</span><i style="background:color-mix(in srgb, var(--tactile-accent, #b85d3b) 74%, var(--well-bg, var(--paper)))" />
+                <span>5h+</span><i style="background:var(--tactile-accent, #b85d3b)" />
               </div>
             </div>
           </section>
@@ -378,7 +378,7 @@ const timelineDate = ref(todayKey())
 const monthDate = ref(todayKey())
 const yearValue = ref(String(new Date().getFullYear()))
 
-const BLUE = '#4d78db'
+const BLUE = '$tactile-accent'
 
 // 环形图无数据时的占位：画一整圈浅灰，避免空白画布看起来像渲染失败
 const EMPTY_DONUT = {
@@ -517,8 +517,8 @@ function smoothLine(labels, values, { area = true, integer = true, name = '' } =
       name, type: 'line', smooth: true, showSymbol: true, symbolSize: 4,
       data: values,
       lineStyle: { width: 2, color: BLUE },
-      itemStyle: { color: BLUE, borderWidth: 2, borderColor: '#fff' },
-      areaStyle: area ? { color: 'rgba(77,120,219,.14)' } : undefined
+      itemStyle: { color: BLUE, borderWidth: 2, borderColor: '$card' },
+      areaStyle: area ? { color: BLUE, opacity: 0.14 } : undefined
     }]
   }
 }
@@ -552,8 +552,8 @@ const achievementOption = computed(() => {
       name: '成就值', type: 'line', smooth: true, showSymbol: true, symbolSize: 4,
       data: values,
       lineStyle: { width: 2, color: BLUE },
-      itemStyle: { color: BLUE, borderWidth: 2, borderColor: '#fff' },
-      areaStyle: { color: 'rgba(77,120,219,.16)' }
+      itemStyle: { color: BLUE, borderWidth: 2, borderColor: '$card' },
+      areaStyle: { color: BLUE, opacity: 0.16 }
     }]
   }
 })
@@ -603,8 +603,8 @@ const rateOption = computed(() => {
       name: '完成率', type: 'line', smooth: true, showSymbol: true, symbolSize: 4,
       data: list.map(point => point.value),
       lineStyle: { width: 2, color: BLUE },
-      itemStyle: { color: BLUE, borderWidth: 2, borderColor: '#fff' },
-      areaStyle: { color: 'rgba(77,120,219,.14)' }
+      itemStyle: { color: BLUE, borderWidth: 2, borderColor: '$card' },
+      areaStyle: { color: BLUE, opacity: 0.14 }
     }]
   }
 })
@@ -617,12 +617,12 @@ const rateDonutOption = computed(() => {
     series: [{
       type: 'pie', radius: ['62%', '82%'], center: ['50%', '50%'],
       avoidLabelOverlap: true, label: { show: false }, labelLine: { show: false },
-      itemStyle: { borderColor: '#fff', borderWidth: 2 },
+      itemStyle: { borderColor: '$card', borderWidth: 2 },
       data: withPlaceholder([
         { name: '逾期完成', value: data.overdueCompleted, itemStyle: { color: '#e5678a' } },
         { name: '按时完成', value: data.onTimeCompleted, itemStyle: { color: BLUE } },
         { name: '无日期任务', value: data.noDueCompleted, itemStyle: { color: '#f0c94a' } },
-        { name: '未完成', value: data.undone, itemStyle: { color: '#c9ced8' } }
+        { name: '未完成', value: data.undone, itemStyle: { color: '$line2' } }
       ])
     }]
   }
@@ -635,7 +635,7 @@ const groupDonutOption = computed(() => {
     series: [{
       type: 'pie', radius: ['62%', '82%'], center: ['50%', '50%'],
       label: { show: false }, labelLine: { show: false },
-      itemStyle: { borderColor: '#fff', borderWidth: 2 },
+      itemStyle: { borderColor: '$card', borderWidth: 2 },
       data: groups.map(slice => ({ name: slice.name, value: slice.value, itemStyle: { color: slice.color } }))
     }]
   }
@@ -648,7 +648,7 @@ const focusDonutOption = computed(() => {
     series: [{
       type: 'pie', radius: ['62%', '82%'], center: ['50%', '50%'],
       label: { show: false }, labelLine: { show: false },
-      itemStyle: { borderColor: '#fff', borderWidth: 2 },
+      itemStyle: { borderColor: '$card', borderWidth: 2 },
       data: groups.map(slice => ({ name: slice.name, value: slice.value, itemStyle: { color: slice.color } }))
     }]
   }
@@ -692,7 +692,7 @@ const bestHoursOption = computed(() => {
     series: [{
       name: '专注时长', type: 'bar', barWidth: 10,
       data: list.map(point => point.value),
-      itemStyle: { color: '#c9d9f5', borderRadius: [2, 2, 0, 0] }
+      itemStyle: { color: BLUE, borderRadius: [4, 4, 0, 0] }
     }]
   }
 })
@@ -844,11 +844,11 @@ function hourLabel(hour) {
 
 function heatColor(minutes) {
   const value = Number(minutes || 0)
-  if (value <= 0) return 'var(--line)'
-  if (value < 60) return '#cddffb'
-  if (value < 180) return '#9dc0f5'
-  if (value < 300) return '#6b99e8'
-  return '#3f6fd1'
+  if (value <= 0) return 'var(--well-bg, var(--line))'
+  if (value < 60) return 'color-mix(in srgb, var(--tactile-accent, #b85d3b) 24%, var(--well-bg, var(--paper)))'
+  if (value < 180) return 'color-mix(in srgb, var(--tactile-accent, #b85d3b) 48%, var(--well-bg, var(--paper)))'
+  if (value < 300) return 'color-mix(in srgb, var(--tactile-accent, #b85d3b) 74%, var(--well-bg, var(--paper)))'
+  return 'var(--tactile-accent, #b85d3b)'
 }
 
 function groupLabel(mode) {
@@ -870,35 +870,48 @@ function message(error) {
 </script>
 
 <style scoped>
-.ts-page { display: grid; align-content: start; gap: 14px; padding: 20px 30px 60px; color: var(--ink); }
+.ts-page {
+  --accent: var(--tactile-accent, #b85d3b);
+  --accent-soft: var(--tactile-accent-soft, #f7eae4);
+  --accent-contrast: var(--on-accent, #ffffff);
+  display: grid; align-content: start; gap: 14px; padding: 20px 30px 60px; color: var(--ink);
+}
 
 .ts-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; min-height: 38px; }
-.ts-head h1 { margin: 0; font-size: 1.16rem; font-weight: 700; letter-spacing: .01em; }
-.ts-tabs { display: inline-flex; padding: 3px; border-radius: 9px; background: color-mix(in srgb, var(--ink) 7%, transparent); }
-.ts-tabs button { min-height: 26px; padding: 0 16px; border: 0; border-radius: 7px; background: transparent; color: var(--ink2); font: inherit; font-size: 13px; cursor: pointer; transition: background .15s, color .15s; }
-.ts-tabs button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 4px rgb(15 23 42 / 12%); }
-.ts-done { justify-self: end; min-height: 32px; padding: 0 22px; border: 0; border-radius: 16px; background: #3f7ae0; color: #fff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
-.ts-done:hover { background: #3568c6; }
+.ts-head h1 { margin: 0; font-family: "Iowan Old Style", "New York", Georgia, "Songti SC", "STSong", serif; font-size: 1.45rem; font-weight: 700; letter-spacing: -.015em; }
+.ts-tabs { display: inline-flex; padding: 3px; border: 1px solid var(--line); border-radius: 12px; background: var(--well-bg, var(--paper)); box-shadow: var(--well-shadow); }
+.ts-tabs button { min-height: 28px; padding: 0 16px; border: 0; border-radius: 9px; background: transparent; color: var(--ink2); font: inherit; font-size: 13px; cursor: pointer; transition: background .15s, color .15s, box-shadow .15s; }
+.ts-tabs button.on { background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card))); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgba(24, 18, 12, .12); }
+.ts-done {
+  justify-self: end; min-height: 34px; padding: 0 22px; border: 0; border-radius: 999px;
+  background: linear-gradient(180deg, var(--accent-top, #c96a46), var(--accent-bot, #a84f2f));
+  color: var(--on-accent, #ffffff); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .24), 0 3px 0 var(--accent-lip, #843d23), 0 6px 14px rgba(184, 93, 59, .2);
+  transition: transform .12s ease, box-shadow .12s ease, filter .14s ease;
+}
+.ts-done:hover { filter: brightness(1.04); }
+.ts-done:active { transform: translateY(2px); box-shadow: inset 0 1px 2px rgba(24, 18, 12, .18), 0 1px 0 var(--accent-lip, #843d23); }
+.ts-done:focus-visible { outline: 2px solid var(--tactile-accent, #b85d3b); outline-offset: 2px; }
 
-.ts-error { margin: 0; padding: 8px 10px; border-left: 3px solid #e5678a; background: color-mix(in srgb, #e5678a 10%, transparent); font-size: 12.5px; }
+.ts-error { margin: 0; padding: 8px 10px; border-left: 3px solid var(--down, #c84b31); background: color-mix(in srgb, var(--down, #c84b31) 10%, transparent); font-size: 12.5px; }
 .ts-loading { padding: 40px 0; color: var(--muted); font-size: 13px; text-align: center; }
 
-.ts-summary { display: flex; align-items: baseline; gap: 22px; padding: 13px 18px; border-radius: 10px; background: var(--card); font-size: 12.5px; color: var(--ink2); }
+.ts-summary { display: flex; align-items: baseline; gap: 22px; padding: 14px 18px; border: 1px solid var(--line); border-radius: 16px; background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card))); box-shadow: var(--card-shadow); font-size: 12.5px; color: var(--ink2); }
 .ts-summary span { display: inline-flex; align-items: baseline; gap: 5px; }
-.ts-summary b { color: var(--ink); font-size: 15px; font-weight: 700; }
-.ts-summary em { margin-left: auto; color: #b9bfc9; font-style: normal; font-size: 12.5px; }
+.ts-summary b { color: var(--ink); font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ts-summary em { margin-left: auto; color: var(--muted); font-style: normal; font-size: 12.5px; }
 
 .ts-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
-.ts-card { display: grid; align-content: start; gap: 8px; padding: 14px 16px 12px; border-radius: 10px; background: var(--card); min-width: 0; }
+.ts-card { display: grid; align-content: start; gap: 8px; padding: 16px 18px 14px; border: 1px solid var(--line); border-radius: 16px; background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card))); box-shadow: var(--card-shadow); min-width: 0; }
 .ts-card.is-center { align-content: center; }
 .ts-card.is-fill { grid-template-rows: auto auto minmax(0, 1fr); }
 .ts-chart-fill { display: grid; min-height: 130px; }
 .ts-chart-fill :deep(.ledger-report-chart-wrap) { height: 100%; }
 .ts-chart-fill .ts-chart-empty { height: 100%; }
 .ts-card.is-full { grid-column: 1 / -1; }
-.ts-card h2 { margin: 0; font-size: 13.5px; font-weight: 700; letter-spacing: .01em; }
+.ts-card h2 { margin: 0; font-size: 14px; font-weight: 700; letter-spacing: .01em; }
 .ts-card-head-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 22px; }
-.ts-achv { display: inline-flex; align-items: center; gap: 3px; color: #3f7ae0; font-size: 13.5px; font-weight: 700; }
+.ts-achv { display: inline-flex; align-items: center; gap: 3px; color: var(--accent-ink, var(--tactile-accent, #b85d3b)); font-size: 13.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .ts-achv i { font-style: normal; font-size: 14px; }
 
 .ts-kpis { display: grid; gap: 20px 12px; padding: 14px 0 10px; }
@@ -906,21 +919,21 @@ function message(error) {
 .ts-kpis.is-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .ts-kpis.is-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .ts-kpis > div { display: grid; justify-items: center; gap: 6px; min-width: 0; }
-.ts-kpis b { max-width: 100%; overflow: hidden; color: #3f7ae0; font-size: 26px; font-weight: 700; line-height: 1.1; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ts-kpis b { max-width: 100%; overflow: hidden; color: var(--accent-ink, var(--tactile-accent, #b85d3b)); font-family: "Iowan Old Style", "New York", Georgia, "Songti SC", "STSong", serif; font-size: 27px; font-weight: 700; line-height: 1.1; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ts-kpis b.is-long { font-size: 22px; }
 .ts-kpis span { color: var(--muted); font-size: 12px; }
 .ts-kpis em { color: var(--muted); font-style: normal; font-size: 11.5px; }
-.ts-kpis em.is-up { color: #2fa27a; }
-.ts-kpis em.is-down { color: #e5678a; }
+.ts-kpis em.is-up { color: var(--tactile-income, #2e7755); }
+.ts-kpis em.is-down { color: var(--down, #c84b31); }
 
 .ts-pill { display: inline-flex; align-items: center; gap: 3px; min-height: 22px; padding: 0 8px; border-radius: 11px; background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--ink2); font-size: 11.5px; font-weight: 400; white-space: nowrap; }
 .ts-pill.is-select { cursor: pointer; }
-.ts-controls { display: inline-flex; align-items: center; gap: 6px; font-weight: 400; }
+.ts-controls { display: inline-flex; align-items: center; gap: 6px; font-weight: 400; flex-wrap: wrap; justify-content: flex-end; }
 
-.ts-toolbar { display: flex; align-items: center; gap: 10px; }
-.ts-seg { display: inline-flex; padding: 3px; border-radius: 9px; background: color-mix(in srgb, var(--ink) 6%, transparent); }
-.ts-seg button { min-height: 26px; padding: 0 14px; border: 0; border-radius: 7px; background: transparent; color: var(--ink2); font: inherit; font-size: 12.5px; cursor: pointer; }
-.ts-seg button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 4px rgb(15 23 42 / 12%); }
+.ts-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ts-seg { display: inline-flex; padding: 3px; border: 1px solid var(--line); border-radius: 11px; background: var(--well-bg, var(--paper)); box-shadow: var(--well-shadow); }
+.ts-seg button { min-height: 26px; padding: 0 14px; border: 0; border-radius: 8px; background: transparent; color: var(--ink2); font: inherit; font-size: 12.5px; cursor: pointer; }
+.ts-seg button.on { background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card))); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgba(24, 18, 12, .12); }
 .ts-stepper { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px; border-radius: 13px; background: color-mix(in srgb, var(--ink) 5%, transparent); font-weight: 400; }
 .ts-stepper button { display: grid; width: 20px; height: 20px; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--ink2); cursor: pointer; }
 .ts-stepper button:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
@@ -930,7 +943,7 @@ function message(error) {
 .ts-donut-row { display: grid; grid-template-columns: minmax(140px, 210px) minmax(0, 148px); align-items: center; justify-content: center; gap: 18px; padding: 6px 0; }
 .ts-donut { position: relative; min-width: 0; }
 .ts-donut-center { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 2px; pointer-events: none; }
-.ts-donut-center b { color: var(--ink); font-size: 20px; font-weight: 700; }
+.ts-donut-center b { color: var(--ink); font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .ts-donut-center span { color: var(--muted); font-size: 11px; }
 .ts-legend { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; font-size: 12px; color: var(--ink2); }
 .ts-legend li { display: flex; align-items: center; gap: 7px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -945,8 +958,8 @@ function message(error) {
 .ts-records li:last-child { border-bottom: 0; }
 .ts-records li.ts-rec-date { display: block; padding: 10px 0 4px; border-bottom: 0; color: var(--muted); font-size: 11.5px; }
 .ts-rec-time { color: var(--muted); font-variant-numeric: tabular-nums; }
-.ts-rec-dot { width: 6px; height: 6px; border-radius: 50%; background: #3f7ae0; }
-.ts-rec-dot.is-habit { background: #8b7cf0; }
+.ts-rec-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--tactile-accent, #b85d3b); }
+.ts-rec-dot.is-habit { background: var(--tactile-income, #2e7755); }
 .ts-records b { overflow: hidden; color: var(--ink2); font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
 .ts-records em { color: var(--ink2); font-style: normal; font-variant-numeric: tabular-nums; }
 .ts-icon-actions { display: inline-flex; gap: 6px; }
@@ -963,9 +976,9 @@ function message(error) {
 .ts-ring svg { width: 46px; height: 46px; transform: rotate(-90deg); }
 .ts-ring circle { fill: none; stroke-width: 4; }
 .ts-ring .track { stroke: var(--line); }
-.ts-ring .value { stroke: #3f7ae0; stroke-linecap: round; transition: stroke-dasharray .3s; }
+.ts-ring .value { stroke: var(--tactile-accent, #b85d3b); stroke-linecap: round; transition: stroke-dasharray .3s; }
 .ts-ring small { color: var(--muted); font-size: 11px; }
-.ts-ring.today small { color: #3f7ae0; font-weight: 600; }
+.ts-ring.today small { color: var(--accent-ink, var(--tactile-accent, #b85d3b)); font-weight: 600; }
 
 .ts-timeline { display: grid; gap: 2px; padding: 4px 0 0; }
 .ts-timeline-row { display: grid; grid-template-columns: 34px repeat(7, minmax(0, 1fr)); align-items: center; gap: 3px; }
@@ -973,7 +986,7 @@ function message(error) {
 .ts-timeline-row i { height: 7px; border-radius: 2px; }
 .ts-timeline-days { display: grid; grid-template-columns: 34px repeat(7, minmax(0, 1fr)); gap: 3px; padding-top: 4px; }
 .ts-timeline-days b { color: var(--muted); font-size: 10px; font-weight: 500; text-align: center; }
-.ts-timeline-days b.today { color: #3f7ae0; font-weight: 600; }
+.ts-timeline-days b.today { color: var(--accent-ink, var(--tactile-accent, #b85d3b)); font-weight: 600; }
 
 .ts-heat { display: grid; gap: 8px; padding: 6px 0 0; }
 /* 常规宽度铺满卡片；超宽屏按周数封顶，最多 22px 一格，免得变成大方块 */
@@ -983,7 +996,7 @@ function message(error) {
 .ts-heat-body { display: flex; gap: 3px; }
 /* 格子按卡片可用宽度等分，窄窗口下自动缩小，不会顶出卡片右侧 */
 .ts-heat-week { display: grid; flex: 1 1 0; min-width: 0; grid-template-rows: repeat(7, auto); gap: 3px; }
-.ts-heat-week i { width: 100%; height: auto; aspect-ratio: 1; border-radius: 2px; background: #eef1f5; }
+.ts-heat-week i { width: 100%; height: auto; aspect-ratio: 1; border-radius: 2px; background: var(--well-bg, var(--line)); }
 .ts-heat-week i.blank { background: transparent; }
 .ts-heat-legend { display: flex; align-items: center; justify-content: flex-end; gap: 4px; color: var(--muted); font-size: 10px; }
 .ts-heat-legend i { width: 10px; height: 10px; border-radius: 2px; }
@@ -993,5 +1006,15 @@ function message(error) {
   .ts-kpis.is-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ts-summary { flex-wrap: wrap; gap: 10px 18px; }
   .ts-summary em { margin-left: 0; width: 100%; }
+}
+@media (max-width: 640px) {
+  .ts-page { padding: 14px 12px 48px; }
+  .ts-head { grid-template-columns: 1fr auto; gap: 8px; }
+  .ts-tabs { grid-column: 1 / -1; grid-row: 2; justify-self: start; }
+  .ts-donut-row { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+  .ts-legend { width: 100%; max-width: 220px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ts-done { transition: none; }
 }
 </style>

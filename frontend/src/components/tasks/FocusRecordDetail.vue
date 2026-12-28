@@ -311,4 +311,26 @@ async function remove() {
 .focus-detail-save:disabled { opacity: .5; cursor: default; }
 .focus-detail-remove { display: grid; width: 32px; height: 32px; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; }
 .focus-detail-remove:hover { background: color-mix(in srgb, var(--down, #e34d59) 10%, transparent); color: var(--down, #e34d59); }
+
+.focus-detail-layer,
+.focus-detail-card {
+  --accent: var(--tactile-accent, #b85d3b);
+  --accent-soft: var(--tactile-accent-soft, #f7eae4);
+  --accent-contrast: var(--on-accent, #ffffff);
+}
+.focus-detail-card {
+  border-radius: 16px;
+  background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card)));
+  box-shadow: var(--card-shadow-hover);
+}
+.focus-detail-note {
+  background: var(--well-bg, var(--paper));
+  box-shadow: var(--well-shadow);
+}
+.focus-detail-save {
+  border-color: transparent;
+  background: linear-gradient(180deg, var(--accent-top, var(--tactile-accent, #b85d3b)), var(--accent-bot, var(--tactile-accent, #b85d3b)));
+  color: var(--on-accent, #ffffff);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 2px 0 var(--accent-lip, #7d391f);
+}
 </style>

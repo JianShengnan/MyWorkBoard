@@ -20,7 +20,7 @@ defineProps({
 .set-card-head{padding:0 0 8px}
 .set-card-title{margin:0;color:var(--ink);font-size:.8rem;font-weight:600}
 .set-card-desc{margin:4px 0 0;color:var(--muted);font-size:.7rem;line-height:1.55}
-.set-card-body{padding:2px 14px;border-radius:10px;background:var(--set-group-bg,color-mix(in srgb,var(--paper) 62%,var(--card)))}
+.set-card-body{padding:2px 14px;border:1px solid var(--line);border-radius:14px;background:linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card)));box-shadow:var(--card-shadow)}
 .set-card-body:deep(.set-row + .set-row){border-top:1px solid var(--set-row-line,color-mix(in srgb,var(--line) 76%,transparent))}
 .set-card-body:deep(.set-row:first-child){padding-top:2px}
 .set-card-body:deep(> :last-child){padding-bottom:2px}

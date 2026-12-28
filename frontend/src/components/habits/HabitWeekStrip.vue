@@ -74,8 +74,8 @@ function valueLength(key) {
   transition: background .14s ease;
 }
 .habit-week-day:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
-.habit-week-day.is-today { background: color-mix(in srgb, #3d8fce 9%, transparent); color: var(--ink); }
-.habit-week-day.is-active { background: color-mix(in srgb, #3d8fce 15%, transparent); color: var(--ink); }
+.habit-week-day.is-today { background: color-mix(in srgb, var(--tactile-accent, #b85d3b) 10%, transparent); color: var(--ink); }
+.habit-week-day.is-active { background: color-mix(in srgb, var(--tactile-accent, #b85d3b) 16%, transparent); color: var(--ink); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tactile-accent, #b85d3b) 24%, transparent); }
 .habit-week-day small { font-size: 11.5px; letter-spacing: .02em; }
 .habit-week-day b { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
 /* rotate(-90deg)：让进度从 12 点方向开始顺时针铺 */
@@ -83,7 +83,7 @@ function valueLength(key) {
 .habit-week-track { fill: none; stroke: color-mix(in srgb, var(--ink) 12%, transparent); stroke-width: 2.6; }
 .habit-week-value {
   fill: none;
-  stroke: var(--hb-accent, #3d8fce);
+  stroke: var(--hb-accent, var(--tactile-accent, #b85d3b));
   stroke-width: 2.6;
   stroke-linecap: round;
   transition: stroke-dasharray .22s ease;

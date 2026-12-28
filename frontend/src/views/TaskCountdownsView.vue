@@ -461,7 +461,10 @@ onBeforeUnmount(() => {
   flex-direction: column;
   padding: 20px 30px 24px;
   overflow-y: auto;
-  --cd-accent: #3d8fce;
+  --cd-accent: var(--tactile-accent, #b85d3b);
+  --accent: var(--tactile-accent, #b85d3b);
+  --accent-soft: var(--tactile-accent-soft, #f7eae4);
+  --accent-contrast: var(--on-accent, #ffffff);
 }
 .cd-head {
   display: flex;
@@ -481,13 +484,14 @@ onBeforeUnmount(() => {
   border-radius: 8px;
   background: transparent;
   color: var(--ink);
-  font: inherit;
-  font-size: 20px;
-  font-weight: 600;
+  font-family: "Iowan Old Style", "New York", Georgia, "Songti SC", "STSong", serif;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -.015em;
   cursor: pointer;
 }
 .cd-title:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
-.cd-actions { position: relative; display: flex; align-items: center; gap: 4px; }
+.cd-actions { position: relative; display: flex; align-items: center; gap: 6px; }
 .cd-icon {
   display: grid;
   width: 34px;
@@ -495,14 +499,21 @@ onBeforeUnmount(() => {
   min-height: 34px;
   place-items: center;
   border: 0;
-  border-radius: 9px;
+  border-radius: 10px;
   background: transparent;
   color: var(--ink2);
   cursor: pointer;
+  transition: transform .12s ease, background .14s ease, box-shadow .14s ease;
 }
 .cd-icon:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
-.cd-icon.is-add { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
-.cd-icon.is-add:hover { background: color-mix(in srgb, var(--ink) 11%, transparent); }
+.cd-icon.is-add {
+  border: 1px solid var(--line);
+  background: linear-gradient(180deg, var(--btn-surface-top, var(--card)), var(--btn-surface-bot, var(--paper)));
+  color: var(--ink);
+  box-shadow: inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, .7)), 0 2px 0 var(--btn-lip, var(--line2));
+}
+.cd-icon.is-add:hover { border-color: color-mix(in srgb, var(--tactile-accent, #b85d3b) 42%, var(--line)); }
+.cd-icon.is-add:active { transform: translateY(1.5px); box-shadow: inset 0 1px 2px rgba(24, 18, 12, .12), 0 0.5px 0 var(--btn-lip, var(--line2)); }
 .cd-menu {
   position: absolute;
   z-index: 30;
@@ -510,9 +521,10 @@ onBeforeUnmount(() => {
   display: grid;
   min-width: 168px;
   padding: 6px;
-  border-radius: 12px;
-  background: var(--card);
-  box-shadow: 0 20px 48px rgba(15, 23, 42, .2);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card)));
+  box-shadow: var(--card-shadow, 0 20px 48px rgba(15, 23, 42, .2));
 }
 .cd-menu.is-title { left: 0; }
 .cd-menu.is-plus { right: 38px; }
@@ -533,8 +545,8 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 .cd-menu button:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
-.cd-menu button.on { color: var(--cd-accent); font-weight: 600; }
-.cd-menu button.is-danger { color: #e05a4f; }
+.cd-menu button.on { color: var(--accent-ink, var(--cd-accent)); font-weight: 600; }
+.cd-menu button.is-danger { color: var(--down, #c84b31); }
 .cd-menu-icon { display: grid; width: 22px; place-items: center; font-size: 16px; }
 .cd-tabs { position: relative; display: flex; flex: none; align-items: center; gap: 6px; margin: 12px 0 16px; flex-wrap: wrap; }
 .cd-tabs > button {
@@ -551,9 +563,10 @@ onBeforeUnmount(() => {
   font: inherit;
   font-size: 14px;
   cursor: pointer;
+  transition: background .14s ease, color .14s ease;
 }
 .cd-tabs > button:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
-.cd-tabs > button.on { background: color-mix(in srgb, var(--cd-accent) 16%, transparent); color: var(--cd-accent); font-weight: 600; }
+.cd-tabs > button.on { background: var(--tactile-accent-soft, #f7eae4); color: var(--accent-ink, var(--cd-accent)); font-weight: 600; }
 .cd-tab-icon { font-size: 13px; line-height: 1; }
 .cd-tabs > .cd-tab-add {
   width: 26px;
@@ -572,7 +585,7 @@ onBeforeUnmount(() => {
   padding: 0 10px;
   border: 1px solid color-mix(in srgb, var(--cd-accent) 55%, transparent);
   border-radius: 9px;
-  background: var(--card);
+  background: var(--well-bg, var(--card));
   color: var(--ink);
   font: inherit;
   font-size: 13.5px;
@@ -592,7 +605,7 @@ onBeforeUnmount(() => {
   line-height: 1;
   cursor: pointer;
 }
-.cd-group-emoji.on { background: color-mix(in srgb, var(--cd-accent) 18%, transparent); }
+.cd-group-emoji.on { background: var(--tactile-accent-soft, #f7eae4); }
 .cd-group-color {
   width: 20px;
   height: 20px;
@@ -608,18 +621,23 @@ onBeforeUnmount(() => {
   height: 30px;
   min-height: 30px;
   padding: 0 12px;
-  border: 0;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: linear-gradient(180deg, var(--btn-surface-top, var(--card)), var(--btn-surface-bot, var(--paper)));
   color: var(--ink);
   font: inherit;
   font-size: 13px;
   cursor: pointer;
 }
-.cd-btn.is-primary { background: var(--cd-accent); color: #fff; }
+.cd-btn.is-primary {
+  border-color: transparent;
+  background: linear-gradient(180deg, var(--accent-top, #c96a46), var(--accent-bot, #a84f2f));
+  color: var(--on-accent, #ffffff);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 2px 0 var(--accent-lip, #843d23);
+}
 .cd-btn.is-primary:disabled { opacity: .55; cursor: not-allowed; }
 .cd-menu button:disabled { opacity: .5; cursor: not-allowed; }
-.cd-error { margin: 0 0 10px; padding: 9px 11px; border-left: 3px solid #e05a4f; background: color-mix(in srgb, #e05a4f 8%, transparent); font-size: 13px; }
+.cd-error { margin: 0 0 10px; padding: 9px 11px; border-left: 3px solid var(--down, #c84b31); background: color-mix(in srgb, var(--down, #c84b31) 10%, transparent); font-size: 13px; }
 .cd-grid {
   display: grid;
   flex: none;
@@ -630,7 +648,10 @@ onBeforeUnmount(() => {
 .cd-empty { margin: 64px 0; color: var(--muted); font-size: 14px; text-align: center; }
 @media (max-width: 760px) {
   .cd { padding: 16px 14px 20px; }
-  .cd-title { font-size: 18px; }
+  .cd-title { font-size: 19px; }
   .cd-grid { gap: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cd-icon { transition: none; }
 }
 </style>

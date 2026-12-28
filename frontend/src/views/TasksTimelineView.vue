@@ -1,7 +1,7 @@
 <template>
   <section class="timeline-page">
     <header class="timeline-head" :class="{ 'is-embedded': embedded }">
-      <div v-if="!embedded"><p class="eyebrow">TASKS · TIMELINE</p><h1>时间线 / 甘特</h1></div>
+      <div v-if="!embedded"><h1>时间线 / 甘特</h1></div>
       <div class="timeline-controls" aria-label="时间线显示设置">
         <div class="timeline-menu" ref="groupMenuRef">
           <button type="button" class="timeline-menu-trigger" aria-haspopup="menu" :aria-expanded="groupMenuOpen" aria-label="时间线分组" @click.stop="toggleMenu('group')"><span>分组</span><strong>{{ groupLabel }}</strong><ChevronDown :size="14" /></button>
@@ -254,27 +254,27 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.timeline-page { display: grid; gap: 14px; min-width: 0; max-width: 1440px; margin: 0 auto; padding: 8px 0 48px; }
+.timeline-page { --primary: var(--tactile-accent, #b85d3b); --accent: var(--tactile-accent, #b85d3b); --accent-soft: var(--tactile-accent-soft, #f7eae4); --accent-contrast: var(--on-accent, #ffffff); display: grid; gap: 14px; min-width: 0; max-width: 1440px; margin: 0 auto; padding: 8px 0 48px; }
 .timeline-head { display: flex; justify-content: space-between; align-items: end; gap: 16px; flex-wrap: wrap; }
 .timeline-head.is-embedded { justify-content: flex-end; }
-.timeline-head h1 { margin: 3px 0 0; font-size: 22px; }
-.eyebrow { margin: 0; color: var(--primary); font-size: 11px; font-weight: 700; }
+.timeline-head h1 { margin: 3px 0 0; font-family: "Iowan Old Style", "New York", Georgia, "Songti SC", "STSong", serif; font-size: 24px; font-weight: 700; letter-spacing: -.015em; }
+.eyebrow { margin: 0; color: var(--accent-ink, var(--primary)); font-size: 11px; font-weight: 700; }
 .timeline-controls { display: flex; align-items: end; gap: 8px; flex-wrap: wrap; }
 .timeline-menu { position: relative; }
-.timeline-menu-trigger { display: inline-flex; align-items: center; gap: 7px; min-height: 32px; padding: 4px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--muted); font-size: 12px; cursor: pointer; }
+.timeline-menu-trigger { display: inline-flex; align-items: center; gap: 7px; min-height: 32px; padding: 4px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--well-bg, var(--surface)); color: var(--muted); font-size: 12px; cursor: pointer; }
 .timeline-menu-trigger strong { color: var(--text); font-weight: 550; }
 .timeline-menu-trigger svg { color: var(--muted); }
 .timeline-menu-trigger:hover,.timeline-menu-trigger[aria-expanded="true"] { border-color: color-mix(in srgb, var(--primary) 48%, var(--border)); background: color-mix(in srgb, var(--surface) 88%, var(--primary) 12%); }
-.timeline-menu-popover { position: absolute; z-index: 30; top: calc(100% + 7px); right: 0; display: grid; min-width: 142px; padding: 6px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); box-shadow: 0 14px 34px rgb(15 23 42 / 18%); }
-.timeline-menu-popover button { display: flex; align-items: center; justify-content: space-between; min-height: 34px; padding: 6px 9px; border: 0; border-radius: 6px; background: transparent; color: var(--text); text-align: left; font-size: 13px; cursor: pointer; }
-.timeline-menu-popover button:hover,.timeline-menu-popover button.active { background: color-mix(in srgb, var(--primary) 12%, transparent); color: var(--primary); }
-.timeline-period button,.timeline-period select { min-height: 32px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); padding: 4px 9px; font-size: 12px; }
+.timeline-menu-popover { position: absolute; z-index: 30; top: calc(100% + 7px); right: 0; display: grid; min-width: 142px; padding: 6px; border: 1px solid var(--border); border-radius: 12px; background: linear-gradient(180deg, var(--surface-top, var(--surface)), var(--surface-bot, var(--surface))); box-shadow: var(--card-shadow); }
+.timeline-menu-popover button { display: flex; align-items: center; justify-content: space-between; min-height: 34px; padding: 6px 9px; border: 0; border-radius: 8px; background: transparent; color: var(--text); text-align: left; font-size: 13px; cursor: pointer; }
+.timeline-menu-popover button:hover,.timeline-menu-popover button.active { background: var(--tactile-accent-soft, #f7eae4); color: var(--accent-ink, var(--primary)); }
+.timeline-period button,.timeline-period select { min-height: 32px; border: 1px solid var(--border); border-radius: 9px; background: linear-gradient(180deg, var(--btn-surface-top, var(--surface)), var(--btn-surface-bot, var(--surface))); color: var(--text); padding: 4px 10px; font-size: 12px; }
 .timeline-period { display: flex; align-items: center; justify-content: space-between; gap: 14px; color: var(--muted); font-size: 12px; }
 .timeline-period-range,.timeline-period-controls { display: flex; align-items: center; gap: 6px; }
 .timeline-period-range strong { margin-right: 6px; }
 .timeline-period-controls label { display: flex; }
 .timeline-period .timeline-today { min-width: 48px; cursor: pointer; }
-.timeline-scroll { min-width: 0; overflow: auto; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); }
+.timeline-scroll { min-width: 0; overflow: auto; border: 1px solid var(--border); border-radius: 14px; background: linear-gradient(180deg, var(--surface-top, var(--surface)), var(--surface-bot, var(--surface))); box-shadow: var(--card-shadow); }
 .timeline-grid { width: fit-content; min-width: 100%; }
 .timeline-axis-row,.timeline-row { display: grid; grid-template-columns: var(--timeline-label-width) auto; border-bottom: 1px solid var(--border); }
 .timeline-task-heading,.timeline-axis { position: sticky; top: 0; z-index: 3; background: var(--surface); }
@@ -283,8 +283,8 @@ onBeforeUnmount(() => {
 .timeline-tick { position: relative; display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 4px; border-left: 1px solid var(--border); color: var(--muted); font-size: 11px; white-space: nowrap; }
 .timeline-tick.is-weekend { background: color-mix(in srgb, var(--primary) 5%, transparent); }
 .timeline-tick.is-month-start { color: var(--text); font-weight: 650; }
-.timeline-tick.is-today { color: var(--danger, #dc2626); font-weight: 700; }
-.timeline-tick i,.timeline-today-line { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; background: var(--danger, #dc2626); opacity: .55; }
+.timeline-tick.is-today { color: var(--down, #c84b31); font-weight: 700; }
+.timeline-tick i,.timeline-today-line { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; background: var(--down, #c84b31); opacity: .55; }
 .timeline-row { min-height: 44px; grid-template-columns: var(--timeline-label-width) auto; align-items: stretch; }
 .timeline-label { position: sticky; left: 0; z-index: 2; display: flex; align-items: center; gap: 6px; min-width: 0; padding: 4px 10px; border-right: 1px solid var(--border); background: var(--surface); text-align: left; font: inherit; }
 .timeline-label strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 550; }
@@ -295,11 +295,12 @@ onBeforeUnmount(() => {
 .timeline-group-label svg.rotated { transform: rotate(-90deg); }
 .timeline-group-swatch { width: 8px; height: 8px; flex: none; border-radius: 2px; }
 .timeline-track { position: relative; align-self: stretch; display: block; width: calc(var(--timeline-column-count) * var(--timeline-tick-width)); background: repeating-linear-gradient(90deg, transparent 0 calc(var(--timeline-tick-width) - 1px), var(--border) calc(var(--timeline-tick-width) - 1px) var(--timeline-tick-width)); }
-.timeline-bar { position: absolute; top: 5px; height: 20px; min-width: 8px; display: flex; align-items: center; overflow: hidden; border-radius: 5px; background: var(--primary); box-shadow: 0 2px 5px rgb(15 23 42 / 16%); cursor: pointer; transition: filter .15s ease; }
+.timeline-bar { position: absolute; top: 5px; height: 20px; min-width: 8px; display: flex; align-items: center; overflow: hidden; border-radius: 6px; background: var(--primary); box-shadow: 0 2px 5px rgb(15 23 42 / 16%); cursor: pointer; transition: filter .15s ease; }
 .timeline-bar:hover { filter: brightness(1.08); }
-.timeline-bar em { min-width: 0; overflow: hidden; padding: 0 6px; color: #fff; font-size: 10px; font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
+.timeline-bar em { min-width: 0; overflow: hidden; padding: 0 6px; color: var(--bar-text, #ffffff); font-size: 10px; font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
+.timeline-bar:not(.priority-high):not(.priority-medium):not(.priority-low) em { color: var(--on-accent, #ffffff); }
 .timeline-bar.milestone { width: 12px!important; min-width: 12px; justify-content: center; }
-.timeline-bar.priority-high { background: var(--priority-high); }.timeline-bar.priority-medium { background: var(--priority-medium); }.timeline-bar.priority-low { background: var(--priority-low); }
+.timeline-bar.priority-high { --bar-text: #ffffff; background: var(--priority-high); }.timeline-bar.priority-medium { --bar-text: #ffffff; background: var(--priority-medium); }.timeline-bar.priority-low { --bar-text: #ffffff; background: var(--priority-low); }
 .timeline-empty { margin: 0; color: var(--muted); font-size: 13px; }
 @media(max-width:700px) { .timeline-head.is-embedded { justify-content: flex-start; }.timeline-controls { width: 100%; }.timeline-row,.timeline-axis-row { grid-template-columns: 160px auto; }.timeline-grid { --timeline-label-width:160px!important; }.timeline-controls { gap: 6px; }.timeline-menu { flex: 1; }.timeline-menu-trigger { width: 100%; justify-content: space-between; }.timeline-menu-popover { right: auto; left: 0; min-width: 100%; }.timeline-period { justify-content: space-between; }.timeline-period-range { gap: 3px; }.timeline-period-range strong { max-width: 35vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }.timeline-period-controls { gap: 4px; }.timeline-period select { max-width: 72px; } }
 </style>

@@ -136,14 +136,14 @@ void dayLabel
 .hr.is-settled .hr-meta { opacity: .65; }
 .hr.is-settled .hr-check.is-done {
   border-color: transparent;
-  background: color-mix(in srgb, #3d8fce 48%, var(--card));
+  background: color-mix(in srgb, var(--tactile-accent, #b85d3b) 48%, var(--card));
 }
 .hr.is-settled .hr-check.is-missed { color: color-mix(in srgb, #e34d59 55%, var(--muted)); }
-.hr.is-active { border-color: #3d8fce; background: var(--card); box-shadow: 0 2px 10px rgb(61 143 206 / 12%); }
+.hr.is-active { border-color: var(--tactile-accent, #b85d3b); background: var(--card); box-shadow: var(--card-shadow-hover); }
 .hr.is-active.is-settled { background: var(--card); }
 .hr.is-selectable { background: color-mix(in srgb, var(--paper) 45%, var(--card)); }
-.hr.is-picked { border-color: color-mix(in srgb, #3d8fce 55%, transparent); }
-.hr-pick { margin: 0; accent-color: #3d8fce; }
+.hr.is-picked { border-color: color-mix(in srgb, var(--tactile-accent, #b85d3b) 55%, transparent); }
+.hr-pick { margin: 0; accent-color: var(--tactile-accent, #b85d3b); }
 
 .hr-icon {
   display: grid;
@@ -175,9 +175,9 @@ void dayLabel
   font-variant-numeric: tabular-nums;
 }
 .hr-meta span { display: inline-flex; align-items: center; gap: 3px; }
-.hr-total svg { color: #3d8fce; }
-.hr-streak { color: #e0503f; }
-.hr-streak svg { color: #e0503f; }
+.hr-total svg { color: var(--accent-ink, var(--tactile-accent, #b85d3b)); }
+.hr-streak { color: var(--down, #c84b31); }
+.hr-streak svg { color: var(--down, #c84b31); }
 .hr-streak.is-zero { color: var(--dim, var(--muted)); }
 .hr-streak.is-zero svg { color: var(--dim, var(--muted)); }
 
@@ -196,10 +196,10 @@ void dayLabel
   cursor: pointer;
   transition: background .14s ease, border-color .14s ease, transform .1s ease;
 }
-.hr-check:not(:disabled):hover { transform: scale(1.06); border-color: #3d8fce; }
+.hr-check:not(:disabled):hover { transform: scale(1.06); border-color: var(--tactile-accent, #b85d3b); }
 .hr-check:disabled { cursor: default; opacity: .75; }
-.hr-check.is-done { border-color: #3d8fce; background: #3d8fce; color: #fff; }
-.hr-check.is-missed { border-color: color-mix(in srgb, #e34d59 45%, transparent); color: #e34d59; }
+.hr-check.is-done { border-color: var(--tactile-accent, #b85d3b); background: var(--tactile-accent, #b85d3b); color: var(--on-accent, #ffffff); }
+.hr-check.is-missed { border-color: color-mix(in srgb, var(--down, #c84b31) 45%, transparent); color: var(--down, #c84b31); }
 .hr-check.is-skip { border-color: var(--line2); }
 .hr-check.is-future, .hr-check.is-none { border-color: color-mix(in srgb, var(--line2) 55%, transparent); }
 .hr-check-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
@@ -224,8 +224,35 @@ void dayLabel
   transition: background .14s ease, color .14s ease;
 }
 .hr-more:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); }
-.hr-more:focus-visible { outline: 2px solid #3d8fce; outline-offset: -3px; }
+.hr-more:focus-visible { outline: 2px solid var(--tactile-accent, #b85d3b); outline-offset: -3px; }
 
 /* 卡片样式：两列网格，卡片本身不变 */
 .hr.is-grid { padding: 9px 11px; }
+
+.hr {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card)));
+  box-shadow: var(--card-shadow);
+}
+.hr.is-active {
+  border-color: var(--tactile-accent, #b85d3b);
+  background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card)));
+  box-shadow: var(--card-shadow-hover);
+}
+.hr.is-picked {
+  border-color: color-mix(in srgb, var(--tactile-accent, #b85d3b) 55%, transparent);
+}
+.hr-pick { accent-color: var(--tactile-accent, #b85d3b); }
+.hr-total svg { color: var(--accent-ink, var(--tactile-accent, #b85d3b)); }
+.hr-check:not(:disabled):hover { transform: scale(1.06); border-color: var(--tactile-accent, #b85d3b); }
+.hr-check.is-done {
+  border-color: var(--tactile-accent, #b85d3b);
+  background: var(--tactile-accent, #b85d3b);
+  color: var(--on-accent, #ffffff);
+}
+.hr.is-settled .hr-check.is-done {
+  background: color-mix(in srgb, var(--tactile-accent, #b85d3b) 48%, var(--card));
+}
+.hr-more:focus-visible { outline: 2px solid var(--tactile-accent, #b85d3b); outline-offset: -3px; }
 </style>

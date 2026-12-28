@@ -283,23 +283,23 @@ function resetDefaults() {
 .set-section-head{display:flex;align-items:center;gap:6px;margin-bottom:-4px}
 .set-section-head h3{margin:0;font-size:.86rem;font-weight:600;color:var(--ink)}
 .set-help{color:var(--muted)}
-.set-text-link{justify-self:start;padding:0;border:0;background:transparent;color:#3b82f6;font-size:.78rem;cursor:pointer}
+.set-text-link{justify-self:start;padding:0;border:0;background:transparent;color:var(--accent-ink,var(--tactile-accent,#b85d3b));font-size:.78rem;cursor:pointer}
 .set-text-link:hover{text-decoration:underline}
 .set-check{display:flex;align-items:center;gap:9px;min-height:42px;padding:6px 0;color:var(--ink);font-size:.79rem;cursor:pointer}
 .set-check + .set-check{border-top:1px solid var(--set-row-line,color-mix(in srgb,var(--line) 76%,transparent))}
-.set-check input{flex:none;width:15px;height:15px;margin:0;border-radius:4px;accent-color:#3b82f6;cursor:pointer}
+.set-check input{flex:none;width:15px;height:15px;margin:0;border-radius:4px;accent-color:var(--tactile-accent,#b85d3b);cursor:pointer}
 .set-template{position:relative;display:grid;gap:10px;margin-top:4px}
-.set-template-trigger{display:inline-flex;align-items:center;gap:5px;justify-self:start;padding:5px 11px;border:1px solid var(--line2);border-radius:7px;background:var(--card);color:var(--ink2);font-size:.78rem;cursor:pointer}
-.set-template-trigger:hover{border-color:var(--accent);color:var(--ink)}
-.set-template-menu{position:absolute;top:34px;left:0;z-index:3;display:grid;min-width:132px;padding:5px;border:1px solid var(--line);border-radius:9px;background:var(--card);box-shadow:0 10px 24px rgba(15,23,42,.16)}
-.set-template-menu button{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 9px;border:0;border-radius:6px;background:transparent;color:var(--ink2);font-size:.78rem;text-align:left;cursor:pointer}
+.set-template-trigger{display:inline-flex;align-items:center;gap:5px;justify-self:start;padding:5px 11px;border:1px solid var(--line2);border-radius:9px;background:linear-gradient(180deg,var(--btn-surface-top,var(--card)),var(--btn-surface-bot,var(--paper)));color:var(--ink2);font-size:.78rem;cursor:pointer}
+.set-template-trigger:hover{border-color:var(--tactile-accent,#b85d3b);color:var(--ink)}
+.set-template-menu{position:absolute;top:34px;left:0;z-index:3;display:grid;min-width:132px;padding:5px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(180deg,var(--surface-top,var(--card)),var(--surface-bot,var(--card)));box-shadow:var(--card-shadow)}
+.set-template-menu button{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 9px;border:0;border-radius:7px;background:transparent;color:var(--ink2);font-size:.78rem;text-align:left;cursor:pointer}
 .set-template-menu button:hover{background:var(--set-group-bg)}
-.set-template-menu button.active{color:#3b82f6}
+.set-template-menu button.active{color:var(--accent-ink,var(--tactile-accent,#b85d3b));font-weight:600}
 .set-template-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.set-template-card{padding:11px 13px;border:1px solid var(--line);border-radius:10px;background:var(--set-group-bg,color-mix(in srgb,var(--paper) 62%,var(--card)))}
+.set-template-card{padding:11px 13px;border:1px solid var(--line);border-radius:14px;background:linear-gradient(180deg,var(--surface-top,var(--card)),var(--surface-bot,var(--card)));box-shadow:var(--card-shadow)}
 .set-template-head{display:flex;align-items:center;gap:8px;cursor:pointer}
 .set-template-head b{font-size:.79rem;font-weight:600;color:var(--ink)}
-.set-template-head input{width:14px;height:14px;margin:0;accent-color:#3b82f6}
+.set-template-head input{width:14px;height:14px;margin:0;accent-color:var(--tactile-accent,#b85d3b)}
 .set-template-card ul{margin:8px 0 0;padding:0;list-style:none;display:grid;gap:6px}
 .set-template-card li{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:.72rem;line-height:1.4}
 .set-template-box{flex:none;width:12px;height:12px;border:1px solid var(--line2);border-radius:3px}

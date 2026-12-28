@@ -376,4 +376,14 @@ async function removeSelected() {
 .focus-batch-select-all { border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 13px; cursor: pointer; }
 .focus-batch-delete { min-height: 32px; padding: 0 14px; border: 0; border-radius: 8px; background: transparent; color: var(--down, #e34d59); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 .focus-batch-delete:disabled { color: var(--muted); cursor: default; }
+
+.focus-batch-mask {
+  --accent: var(--tactile-accent, #b85d3b);
+  --accent-soft: var(--tactile-accent-soft, #f7eae4);
+  --accent-contrast: var(--on-accent, #ffffff);
+}
+.focus-batch-dialog {
+  background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card)));
+  box-shadow: var(--card-shadow-hover);
+}
 </style>

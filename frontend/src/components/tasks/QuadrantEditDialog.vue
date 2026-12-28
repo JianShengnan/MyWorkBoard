@@ -222,4 +222,21 @@ function reset() {
 .qe-link { padding: 4px 2px; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 13px; cursor: pointer; }
 .qe-primary { min-width: 84px; min-height: 34px; padding: 0 16px; border: 0; border-radius: 7px; background: var(--accent); color: var(--accent-contrast, #fff); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .qe-ghost { min-width: 84px; min-height: 34px; padding: 0 16px; border: 1px solid var(--line); border-radius: 7px; background: transparent; color: var(--ink2); font: inherit; font-size: 13px; cursor: pointer; }
+
+.qe-form,
+.qe-foot {
+  --accent: var(--tactile-accent, #b85d3b);
+  --accent-soft: var(--tactile-accent-soft, #f7eae4);
+  --accent-contrast: var(--on-accent, #ffffff);
+}
+.qe-primary {
+  border-radius: 10px;
+  background: linear-gradient(180deg, var(--accent-top, var(--tactile-accent, #b85d3b)), var(--accent-bot, var(--tactile-accent, #b85d3b)));
+  color: var(--on-accent, #ffffff);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 2px 0 var(--accent-lip, #7d391f);
+}
+.qe-sample {
+  background: var(--well-bg, var(--paper));
+  box-shadow: var(--well-shadow);
+}
 </style>

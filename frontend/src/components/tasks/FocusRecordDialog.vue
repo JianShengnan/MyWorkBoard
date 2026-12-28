@@ -307,4 +307,19 @@ defineExpose({ toLocalInput, reactive })
 .focus-type-ghost { min-width: 68px; min-height: 32px; border: 1px solid var(--line2); border-radius: 8px; background: transparent; color: var(--ink2); font: inherit; font-size: 12.5px; cursor: pointer; }
 .focus-type-primary { min-width: 68px; min-height: 32px; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent); color: var(--accent-contrast, #fff); font: inherit; font-size: 12.5px; cursor: pointer; }
 .focus-type-primary:disabled { opacity: .45; cursor: default; }
+
+.focus-record-mask {
+  --accent: var(--tactile-accent, #b85d3b);
+  --accent-soft: var(--tactile-accent-soft, #f7eae4);
+  --accent-contrast: var(--on-accent, #ffffff);
+}
+.focus-record-dialog {
+  background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card)));
+  box-shadow: var(--card-shadow-hover);
+}
+.focus-type-primary {
+  border-color: transparent;
+  background: linear-gradient(180deg, var(--accent-top, var(--tactile-accent, #b85d3b)), var(--accent-bot, var(--tactile-accent, #b85d3b)));
+  color: var(--on-accent, #ffffff);
+}
 </style>

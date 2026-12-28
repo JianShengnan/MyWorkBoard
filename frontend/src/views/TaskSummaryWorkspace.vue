@@ -374,34 +374,34 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.summary-workspace{display:flex;min-width:0;height:100%;flex-direction:column;overflow:hidden;background:var(--card);color:var(--ink)}
+.summary-workspace{--accent:var(--tactile-accent,#b85d3b);--accent-soft:var(--tactile-accent-soft,#f7eae4);--accent-contrast:var(--on-accent,#ffffff);display:flex;min-width:0;height:100%;flex-direction:column;overflow:hidden;background:var(--card);color:var(--ink)}
 .summary-head{display:grid;gap:12px;padding:18px 26px 12px;border-bottom:1px solid var(--line)}
 .summary-head-title{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.summary-head-title h1{margin:0;font-size:21px;font-weight:650}
+.summary-head-title h1{margin:0;font-family:"Iowan Old Style","New York",Georgia,"Songti SC","STSong",serif;font-size:22px;font-weight:700;letter-spacing:-.015em}
 .summary-head-actions{display:flex;align-items:center;gap:4px}
 .summary-icon-menu{position:relative}
-.summary-icon-menu>summary{display:grid;width:32px;height:32px;place-items:center;border-radius:6px;color:var(--ink2);list-style:none;cursor:pointer}
+.summary-icon-menu>summary{display:grid;width:32px;height:32px;place-items:center;border-radius:8px;color:var(--ink2);list-style:none;cursor:pointer}
 .summary-icon-menu>summary::-webkit-details-marker{display:none}
-.summary-icon-menu>summary:hover,.summary-icon-menu[open]>summary{background:var(--accent-soft);color:var(--accent)}
+.summary-icon-menu>summary:hover,.summary-icon-menu[open]>summary{background:var(--accent-soft);color:var(--accent-ink,var(--accent))}
 .summary-filters{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.summary-popover>summary,.summary-range{display:inline-flex;min-height:34px;align-items:center;gap:7px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink2);font-size:12px}
+.summary-popover>summary,.summary-range{display:inline-flex;min-height:34px;align-items:center;gap:7px;padding:0 11px;border:1px solid var(--line);border-radius:10px;background:var(--well-bg,var(--paper));box-shadow:var(--well-shadow);color:var(--ink2);font-size:12px}
 .summary-range{gap:6px;padding:3px 8px}.summary-range input{width:122px;border:0;background:transparent;color:var(--ink);font:inherit}.summary-range span{color:var(--muted)}
 .summary-popover{position:relative}.summary-popover>summary{list-style:none;cursor:pointer}.summary-popover>summary::-webkit-details-marker{display:none}.summary-popover[open]>summary{border-color:var(--accent)}
-.summary-menu{position:absolute;z-index:20;top:calc(100% + 5px);left:0;display:grid;min-width:190px;max-height:min(55vh,420px);gap:2px;overflow:auto;padding:6px;border:1px solid var(--line);border-radius:7px;background:var(--card);box-shadow:0 10px 28px rgb(15 23 42 / 16%)}
-.summary-menu button{display:flex;min-height:34px;align-items:center;justify-content:space-between;gap:12px;padding:6px 8px;border:0;border-radius:4px;background:transparent;color:var(--ink2);font:inherit;font-size:12px;text-align:left;cursor:pointer}.summary-menu button:hover,.summary-menu button.active{background:var(--accent-soft);color:var(--accent)}.summary-menu strong{padding:5px 8px;color:var(--muted);font-size:11px;font-weight:550}.summary-menu hr{width:100%;margin:4px 0;border:0;border-top:1px solid var(--line)}
+.summary-menu{position:absolute;z-index:20;top:calc(100% + 5px);left:0;display:grid;min-width:190px;max-height:min(55vh,420px);gap:2px;overflow:auto;padding:6px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(180deg,var(--surface-top,var(--card)),var(--surface-bot,var(--card)));box-shadow:var(--card-shadow)}
+.summary-menu button{display:flex;min-height:34px;align-items:center;justify-content:space-between;gap:12px;padding:6px 8px;border:0;border-radius:8px;background:transparent;color:var(--ink2);font:inherit;font-size:12px;text-align:left;cursor:pointer}.summary-menu button:hover,.summary-menu button.active{background:var(--accent-soft);color:var(--accent-ink,var(--accent))}.summary-menu strong{padding:5px 8px;color:var(--muted);font-size:11px;font-weight:550}.summary-menu hr{width:100%;margin:4px 0;border:0;border-top:1px solid var(--line)}
 /* 右上角图标菜单右对齐展开（需写在 .summary-menu 之后，否则被其 left:0 覆盖而超出视口右缘） */
 .summary-menu.summary-icon-panel{left:auto;right:0;min-width:190px}
 .summary-check-option{display:flex;min-height:30px;align-items:center;gap:8px;padding:4px 8px;color:var(--ink2);font-size:12px;cursor:pointer}.summary-check-option input{accent-color:var(--accent)}.summary-fields-menu{min-width:180px}
 .summary-menu-actions{display:flex;gap:8px;padding:8px 4px 2px;border-top:1px solid var(--line)}
-.summary-menu-actions button{flex:1;display:inline-flex;min-height:30px;align-items:center;justify-content:center;padding:0 12px;border:1px solid var(--line);border-radius:6px;font-size:12px;cursor:pointer}
-.summary-menu-actions .summary-apply{border-color:var(--accent);background:var(--accent);color:#fff}
+.summary-menu-actions button{flex:1;display:inline-flex;min-height:30px;align-items:center;justify-content:center;padding:0 12px;border:1px solid var(--line);border-radius:8px;font-size:12px;cursor:pointer}
+.summary-menu-actions .summary-apply{border-color:transparent;background:linear-gradient(180deg,var(--accent-top,#c96a46),var(--accent-bot,#a84f2f));color:var(--on-accent,#ffffff);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 2px 0 var(--accent-lip,#843d23)}
 .summary-menu-actions .summary-apply:disabled{opacity:.55;cursor:not-allowed}
 .summary-menu-actions .summary-dismiss{background:var(--paper);color:var(--ink2)}
-.summary-menu-actions button:hover{filter:brightness(1.05)}
-.summary-range-apply,.summary-range-cancel{flex:none;min-height:26px;padding:0 10px;border:1px solid var(--line);border-radius:5px;background:var(--paper);color:var(--ink2);font-size:12px;cursor:pointer}
-.summary-range-apply{border-color:var(--accent);background:var(--accent);color:#fff}
+.summary-menu-actions button:hover{filter:brightness(1.04)}
+.summary-range-apply,.summary-range-cancel{flex:none;min-height:26px;padding:0 10px;border:1px solid var(--line);border-radius:7px;background:var(--paper);color:var(--ink2);font-size:12px;cursor:pointer}
+.summary-range-apply{border-color:transparent;background:linear-gradient(180deg,var(--accent-top,#c96a46),var(--accent-bot,#a84f2f));color:var(--on-accent,#ffffff)}
 .summary-range-apply:disabled{opacity:.55;cursor:not-allowed}
-.summary-range-apply:hover,.summary-range-cancel:hover{filter:brightness(1.05)}
+.summary-range-apply:hover,.summary-range-cancel:hover{filter:brightness(1.04)}
 .summary-editor-area{min-height:0;flex:1;overflow:auto;padding:14px 26px}
 /* Milkdown 编辑器的结构是 [data-milkdown-root] > .milkdown > .ProseMirror，
    原先写的 .task-rich-editor / .task-rich-input 系列类名已经不存在，等于没生效 */
@@ -415,14 +415,16 @@ onBeforeUnmount(() => {
 .summary-foot{display:flex;align-items:center;justify-content:flex-end;gap:12px;padding:10px 92px 14px 26px;border-top:1px solid var(--line)}
 .summary-feedback{color:var(--muted);font-size:12px}
 .summary-foot-actions{display:flex;align-items:center;gap:10px}
-.summary-copy,.summary-save-trigger{display:inline-flex;min-height:34px;align-items:center;gap:6px;padding:0 16px;border:1px solid var(--accent);border-radius:6px;background:var(--accent);color:#fff;font:inherit;font-size:12px;cursor:pointer}
+.summary-copy,.summary-save-trigger{display:inline-flex;min-height:34px;align-items:center;gap:6px;padding:0 16px;border:1px solid transparent;border-radius:10px;background:linear-gradient(180deg,var(--accent-top,#c96a46),var(--accent-bot,#a84f2f));color:var(--on-accent,#ffffff);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 2px 0 var(--accent-lip,#843d23);font:inherit;font-size:12px;font-weight:600;cursor:pointer;transition:transform .12s ease,filter .14s ease}
 .summary-save{position:relative}
-.summary-save-trigger{border-color:var(--line);background:var(--paper);color:var(--accent)}
-.summary-copy:hover,.summary-save-trigger:hover{filter:brightness(1.06)}
-.summary-save-menu{position:absolute;z-index:30;right:0;bottom:calc(100% + 6px);display:grid;min-width:190px;gap:2px;padding:6px;border:1px solid var(--line);border-radius:7px;background:var(--card);box-shadow:0 10px 28px rgb(15 23 42 / 16%)}
-.summary-save-menu button{display:flex;min-height:32px;align-items:center;padding:6px 9px;border:0;border-radius:4px;background:transparent;color:var(--ink2);font:inherit;font-size:12px;text-align:left;cursor:pointer}
-.summary-save-menu button:hover{background:var(--accent-soft);color:var(--accent)}
+.summary-save-trigger{border-color:var(--line);background:linear-gradient(180deg,var(--btn-surface-top,var(--card)),var(--btn-surface-bot,var(--paper)));color:var(--accent-ink,var(--accent));box-shadow:inset 0 1px 0 var(--btn-top-highlight,rgba(255,255,255,.7)),0 2px 0 var(--btn-lip,var(--line2))}
+.summary-copy:hover,.summary-save-trigger:hover{filter:brightness(1.04)}
+.summary-copy:active,.summary-save-trigger:active{transform:translateY(1.5px)}
+.summary-save-menu{position:absolute;z-index:30;right:0;bottom:calc(100% + 6px);display:grid;min-width:190px;gap:2px;padding:6px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(180deg,var(--surface-top,var(--card)),var(--surface-bot,var(--card)));box-shadow:var(--card-shadow)}
+.summary-save-menu button{display:flex;min-height:32px;align-items:center;padding:6px 9px;border:0;border-radius:8px;background:transparent;color:var(--ink2);font:inherit;font-size:12px;text-align:left;cursor:pointer}
+.summary-save-menu button:hover{background:var(--accent-soft);color:var(--accent-ink,var(--accent))}
 .summary-save-empty{padding:6px 9px;color:var(--muted);font-size:12px}
 @media(max-width:760px){.summary-head{padding:16px 14px 10px}.summary-filters{gap:6px}.summary-popover>summary{min-height:32px;padding:0 8px}.summary-range{width:100%;justify-content:space-between}.summary-range input{width:min(38vw,120px)}.summary-editor-area{padding:10px 14px}.summary-foot{padding:10px 84px 12px 14px}}
+@media(prefers-reduced-motion:reduce){.summary-copy,.summary-save-trigger{transition:none}}
 @media print{.summary-head,.summary-foot{display:none}.summary-editor-area{overflow:visible;padding:0}.summary-editor-area :deep(.task-rich-toolbar){display:none}}
 </style>

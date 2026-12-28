@@ -47,13 +47,13 @@ watch(() => props.open, open => {
 </script>
 
 <style scoped>
-.sd-mask{position:fixed;inset:0;z-index:88;display:grid;place-items:center;padding:24px;background:rgba(20,24,32,.3)}
+.sd-mask{--accent:var(--tactile-accent,#b85d3b);--accent-soft:var(--tactile-accent-soft,#f7eae4);--accent-contrast:var(--on-accent,#ffffff);position:fixed;inset:0;z-index:88;display:grid;place-items:center;padding:24px;background:rgba(20,24,32,.3)}
 .sd-sheet{position:relative;display:flex;width:min(600px,100%);max-height:min(90vh,760px);flex-direction:column;padding:20px 22px 16px;border-radius:16px;background:var(--card,#fff);box-shadow:0 32px 80px rgba(15,23,42,.32)}
 .sd-dot{position:absolute;top:12px;left:14px;width:13px;height:13px;min-width:13px;min-height:13px;border:0;border-radius:50%;background:#f2645a;cursor:pointer}
 .sd-title{margin:0 0 12px;color:var(--ink,#1d1d21);font-size:17px;font-weight:600;text-align:center}
 .sd-body{flex:1;min-height:0;overflow-y:auto;padding:0 2px 6px;scrollbar-gutter:stable}
 .sd-foot{display:flex;flex:none;justify-content:center;gap:14px;padding-top:14px}
 .sd-btn{min-width:124px;height:38px;padding:0 20px;border:1px solid var(--line,#e2e4ea);border-radius:9px;background:var(--card,#fff);color:var(--ink,#1d1d21);font:inherit;font-size:14.5px;cursor:pointer}
-.sd-btn.is-primary{border-color:transparent;background:#3d8fce;color:#fff;font-weight:600}
+.sd-btn.is-primary{border-color:transparent;background:linear-gradient(180deg,var(--accent-top,#c96a46),var(--accent-bot,#a84f2f));color:var(--on-accent,#ffffff);font-weight:600;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 2px 0 var(--accent-lip,#843d23)}
 @media(max-width:520px){.sd-sheet{padding:18px 14px 12px}.sd-btn{min-width:96px}}
 </style>

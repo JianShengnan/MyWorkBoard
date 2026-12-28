@@ -243,4 +243,15 @@ watch(() => props.modelValue, () => {
 .focus-dt-popover { z-index: 220; }
 .focus-dt-time { display: flex; align-items: center; gap: 8px; padding: 6px 2px 0; color: var(--muted); }
 .focus-dt-time input { flex: 1; min-height: 32px; padding: 0 10px; border: 1px solid var(--line2); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit; font-size: 13px; }
+
+.focus-dt-trigger,
+.focus-dt-popover {
+  --accent: var(--tactile-accent, #b85d3b);
+  --accent-soft: var(--tactile-accent-soft, #f7eae4);
+  --accent-contrast: var(--on-accent, #ffffff);
+}
+.focus-dt-trigger {
+  background: var(--well-bg, var(--card));
+  box-shadow: var(--well-shadow);
+}
 </style>

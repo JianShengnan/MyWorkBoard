@@ -178,7 +178,7 @@ onBeforeUnmount(() => {
 }
 .cdc.is-light::after { display: none; }
 .cdc:hover { transform: translateY(-2px); box-shadow: 0 12px 26px rgba(17, 24, 39, .16); }
-.cdc:focus-visible { outline: 2px solid #3d8fce; outline-offset: 2px; }
+.cdc:focus-visible { outline: 2px solid var(--tactile-accent, #b85d3b); outline-offset: 2px; }
 .cdc.is-archived { opacity: .72; }
 
 .cdc-tools {
@@ -218,9 +218,13 @@ onBeforeUnmount(() => {
   z-index: 200;
   display: grid;
   padding: 6px;
-  border-radius: 12px;
-  background: var(--card, #fff);
-  box-shadow: 0 18px 44px rgba(15, 23, 42, .22);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: linear-gradient(180deg, var(--surface-top, var(--card, #fff)), var(--surface-bot, var(--card, #fff)));
+  box-shadow: var(--card-shadow, 0 18px 44px rgba(15, 23, 42, .22));
+  --accent: var(--tactile-accent, #b85d3b);
+  --accent-soft: var(--tactile-accent-soft, #f7eae4);
+  --accent-contrast: var(--on-accent, #ffffff);
 }
 .cdc-menu button {
   display: flex;
@@ -238,7 +242,7 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 .cdc-menu button:hover { background: var(--panel2, rgba(15, 23, 42, .06)); }
-.cdc-menu button.is-danger { color: #e05a4f; }
+.cdc-menu button.is-danger { color: var(--down, #c84b31); }
 /* 内置发薪日的「编辑」锁定：灰掉但仍显示，鼠标悬停给出原因 */
 .cdc-menu button.is-locked { color: var(--muted); cursor: not-allowed; }
 .cdc-menu button.is-locked:hover { background: transparent; }

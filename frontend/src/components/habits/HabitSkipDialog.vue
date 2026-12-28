@@ -85,7 +85,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
 </script>
 
 <style scoped>
-.hk-mask { position: fixed; z-index: 360; inset: 0; display: grid; place-items: center; padding: 20px; background: rgb(24 30 40 / 32%); }
+.hk-mask { --accent: var(--tactile-accent, #b85d3b); --accent-soft: var(--tactile-accent-soft, #f7eae4); --accent-contrast: var(--on-accent, #ffffff); position: fixed; z-index: 360; inset: 0; display: grid; place-items: center; padding: 20px; background: rgb(24 30 40 / 32%); }
 .hk-sheet { position: relative; display: grid; width: min(432px, calc(100vw - 24px)); gap: 12px; padding: 22px 24px 18px; border-radius: 18px; background: var(--card); box-shadow: 0 26px 62px rgb(15 23 42 / 26%); }
 .hk-dot { position: absolute; top: 14px; left: 14px; width: 10px; height: 10px; border-radius: 50%; background: #f2706a; }
 .hk-head { display: flex; align-items: center; justify-content: center; gap: 10px; }
@@ -99,23 +99,23 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
   background: transparent; color: var(--ink2); font: inherit; font-size: 12.5px; cursor: pointer;
   transition: background .12s ease, border-color .12s ease, color .12s ease;
 }
-.hk-chip:hover { border-color: color-mix(in srgb, #3d8fce 45%, var(--line2)); color: var(--ink); }
-.hk-chip.on { border-color: #3d8fce; background: color-mix(in srgb, #3d8fce 12%, transparent); color: #3d8fce; font-weight: 600; }
+.hk-chip:hover { border-color: color-mix(in srgb, var(--tactile-accent, #b85d3b) 45%, var(--line2)); color: var(--ink); }
+.hk-chip.on { border-color: var(--tactile-accent, #b85d3b); background: var(--tactile-accent-soft, #f7eae4); color: var(--accent-ink, var(--tactile-accent, #b85d3b)); font-weight: 600; }
 
 .hk-reason {
   min-height: 92px; padding: 14px 16px;
   border: 0; border-radius: 12px;
-  background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--ink);
+  background: var(--well-bg, color-mix(in srgb, var(--ink) 5%, transparent)); color: var(--ink);
   font: inherit; font-size: 14px; line-height: 1.6;
   resize: none;
 }
 .hk-reason::placeholder { color: var(--dim, var(--muted)); }
-.hk-reason:focus { outline: 2px solid rgb(61 143 206 / 26%); outline-offset: -1px; }
+.hk-reason:focus { outline: 2px solid color-mix(in srgb, var(--tactile-accent, #b85d3b) 32%, transparent); outline-offset: -1px; }
 
 .hk-hint { margin: 0; color: var(--dim, var(--muted)); font-size: 12px; text-align: center; }
 
 .hk-foot { display: flex; justify-content: flex-end; gap: 12px; padding-top: 2px; }
-.hk-btn { min-width: 104px; height: 44px; border: 1px solid var(--line2); border-radius: 10px; background: var(--card); color: var(--ink); font: inherit; font-size: 14.5px; cursor: pointer; }
-.hk-btn.is-primary { border-color: #3d8fce; background: #3d8fce; color: #fff; font-weight: 600; }
-.hk-btn.is-primary:hover { background: #3480ba; }
+.hk-btn { min-width: 104px; height: 44px; border: 1px solid var(--line2); border-radius: 10px; background: linear-gradient(180deg, var(--btn-surface-top, var(--card)), var(--btn-surface-bot, var(--paper))); color: var(--ink); font: inherit; font-size: 14.5px; cursor: pointer; }
+.hk-btn.is-primary { border-color: transparent; background: linear-gradient(180deg, var(--accent-top, #c96a46), var(--accent-bot, #a84f2f)); color: var(--on-accent, #ffffff); font-weight: 600; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 2px 0 var(--accent-lip, #843d23); }
+.hk-btn.is-primary:hover { filter: brightness(1.04); }
 </style>

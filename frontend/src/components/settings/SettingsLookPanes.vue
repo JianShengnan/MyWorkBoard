@@ -14,7 +14,7 @@
             @click="set('colorTheme', theme.key)"
           >
             <span class="set-color-swatch" :style="{ background: theme.color }">
-              <svg v-if="settings.colorTheme === theme.key" class="set-color-check" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" fill="#3b82f6" /><path d="M4.6 8.2l2.2 2.2 4.4-4.6" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              <svg v-if="settings.colorTheme === theme.key" class="set-color-check" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" fill="var(--tactile-accent, #b85d3b)" /><path d="M4.6 8.2l2.2 2.2 4.4-4.6" fill="none" stroke="var(--on-accent, #fff)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
             </span>
             <small>{{ theme.label }}</small>
           </button>
@@ -38,7 +38,7 @@
               <img v-if="item.image" :src="item.image" :alt="item.label" loading="lazy">
               <i v-else class="set-art-fallback" :style="{ background: item.art }" aria-hidden="true"></i>
               <u class="set-art-corner" aria-hidden="true"></u>
-              <svg v-if="settings[series.key] === item.key" class="set-art-check" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" fill="#3b82f6" /><path d="M4.6 8.2l2.2 2.2 4.4-4.6" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              <svg v-if="settings[series.key] === item.key" class="set-art-check" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="8" fill="var(--tactile-accent, #b85d3b)" /><path d="M4.6 8.2l2.2 2.2 4.4-4.6" fill="none" stroke="var(--on-accent, #fff)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
             </span>
             <small>{{ item.label }}</small>
           </button>
@@ -86,7 +86,7 @@ function addCustomTheme() {
 .set-color-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:14px 12px}
 .set-color-grid button{display:grid;justify-items:center;gap:7px;padding:0;border:0;background:transparent;cursor:pointer}
 .set-color-swatch{position:relative;display:block;width:100%;max-width:64px;aspect-ratio:1;border-radius:10px;box-shadow:inset 0 0 0 1px rgba(15,23,42,.08)}
-.set-color-grid button.active .set-color-swatch{box-shadow:0 0 0 2px var(--card),0 0 0 4px #3b82f6}
+.set-color-grid button.active .set-color-swatch{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--tactile-accent, #b85d3b)}
 .set-color-grid small{color:var(--muted);font-size:.7rem}
 .set-color-grid button.active small{color:var(--ink)}
 .set-color-check{position:absolute;right:-5px;bottom:-5px;width:16px;height:16px}
@@ -98,7 +98,7 @@ function addCustomTheme() {
 .set-art-check{position:absolute;right:5px;bottom:5px;width:16px;height:16px}
 .set-art small{color:var(--muted);font-size:.7rem;text-align:center}
 .set-art.active small{color:var(--ink)}
-.set-art.active .set-art-img{box-shadow:0 0 0 2px #3b82f6}
+.set-art.active .set-art-img{box-shadow:0 0 0 2px var(--tactile-accent, #b85d3b)}
 .set-art.is-custom .set-art-img{display:grid;place-items:center;border:1px dashed var(--line2);background:transparent;box-shadow:none}
 .set-art-plus{display:grid;width:26px;height:26px;place-items:center;border-radius:50%;background:color-mix(in srgb,var(--ink2) 14%,transparent);color:var(--ink2)}
 @media(max-width:640px){

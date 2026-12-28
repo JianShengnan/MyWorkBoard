@@ -300,4 +300,14 @@ function toggleGroup(key) {
 .focus-picker-when { flex: 0 0 auto; color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
 .focus-picker-check { flex: 0 0 auto; color: var(--accent); }
 .focus-picker-empty { margin: 22px 0; color: var(--muted); font-size: 12.5px; text-align: center; }
+
+.focus-picker {
+  --accent: var(--tactile-accent, #b85d3b);
+  --accent-soft: var(--tactile-accent-soft, #f7eae4);
+  --accent-contrast: var(--on-accent, #ffffff);
+}
+.focus-picker:not(.is-inline) {
+  background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card)));
+  box-shadow: var(--card-shadow-hover);
+}
 </style>

@@ -755,7 +755,7 @@ watch(() => allHabits.value.length, () => {
   overflow: hidden;
   /* 与任务域其它页（.clone-task-main 的 20px 30px）保持一致的左右边距，不再额外收窄 */
   padding: 20px 30px 0;
-  --hb-accent: #3d8fce;
+  --hb-accent: var(--tactile-accent, #b85d3b);
 }
 .hp-shell {
   display: grid;
@@ -848,7 +848,7 @@ watch(() => allHabits.value.length, () => {
 .hp-context button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--ink2); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .hp-context button:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
 .hp-context button.is-danger, .hp-context li.is-danger button { color: var(--down, #e34d59); }
-.hp-context button.on { color: #3d8fce; font-weight: 600; }
+.hp-context button.on { color: var(--accent-ink, var(--tactile-accent, #b85d3b)); font-weight: 600; }
 .hp-ctx-arrow { margin-left: auto; color: var(--dim, var(--muted)); }
 .hp-context-sub {
   position: absolute; top: -6px; left: calc(100% + 6px);
@@ -862,5 +862,31 @@ watch(() => allHabits.value.length, () => {
 @media (max-width: 1080px) {
   .hp { padding: 16px 14px 0; }
   .hp-grid.is-cards { grid-template-columns: 1fr; }
+}
+
+.hp,
+.hp-context {
+  --hb-accent: var(--tactile-accent, #b85d3b);
+  --accent: var(--tactile-accent, #b85d3b);
+  --accent-soft: var(--tactile-accent-soft, #f7eae4);
+  --accent-contrast: var(--on-accent, #ffffff);
+}
+.hp-title {
+  font-family: "Iowan Old Style", "New York", Georgia, "Songti SC", "STSong", serif;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+.hp-menu,
+.hp-context,
+.hp-context-sub {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card)));
+  box-shadow: var(--card-shadow-hover);
+}
+.hp-context button.on,
+.hp-menu button.on {
+  color: var(--accent-ink, var(--tactile-accent, #b85d3b));
 }
 </style>

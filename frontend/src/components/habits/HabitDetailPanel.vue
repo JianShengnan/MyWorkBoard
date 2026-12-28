@@ -355,8 +355,10 @@ onBeforeUnmount(() => {
 .hd-drop {
   position: absolute; z-index: 30; top: 34px; right: 0;
   display: grid; gap: 1px; min-width: 176px; padding: 6px;
-  border-radius: 14px; background: var(--card);
-  box-shadow: 0 18px 44px rgb(15 23 42 / 18%), 0 0 0 1px var(--line);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card)));
+  box-shadow: var(--card-shadow, 0 18px 44px rgb(15 23 42 / 18%));
 }
 .hd-drop > button, .hd-sub > button {
   display: flex; align-items: center; gap: 10px;
@@ -364,39 +366,42 @@ onBeforeUnmount(() => {
   background: transparent; color: var(--ink2); font: inherit; font-size: 13px; text-align: left; cursor: pointer;
 }
 .hd-drop > button:hover, .hd-sub > button:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
-.hd-drop > button.is-danger { color: var(--down, #e34d59); }
+.hd-drop > button.is-danger { color: var(--down, #c84b31); }
 .hd-arrow { margin-left: auto; color: var(--dim, var(--muted)); }
 .hd-sub { position: relative; }
 /* 详情栏贴着窗口右侧，二级菜单统一往左展开，避免超出可视区 */
 .hd-sub-list {
   position: absolute; z-index: 31; top: -6px; right: 100%;
   display: grid; gap: 1px; min-width: 150px; margin-right: 6px; padding: 6px;
-  border-radius: 14px; background: var(--card);
-  box-shadow: 0 18px 44px rgb(15 23 42 / 18%), 0 0 0 1px var(--line);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card)));
+  box-shadow: var(--card-shadow, 0 18px 44px rgb(15 23 42 / 18%));
 }
 .hd-sub-list button { padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--ink2); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .hd-sub-list button:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
-.hd-sub-list button.on { color: #3d8fce; font-weight: 600; }
+.hd-sub-list button.on { color: var(--accent-ink, var(--tactile-accent, #b85d3b)); font-weight: 600; }
 
 .hd-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .hd-stat {
   display: grid; gap: 8px; padding: 15px 16px;
-  border: 0; border-radius: 10px;
-  background: var(--card); text-align: left;
-  box-shadow: 0 1px 2px rgb(35 43 57 / 6%), 0 0 0 1px rgb(35 43 57 / 4%);
+  border: 1px solid var(--line); border-radius: 16px;
+  background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card))); text-align: left;
+  box-shadow: var(--card-shadow);
+  transition: border-color .16s ease, box-shadow .16s ease;
 }
 .hd-stat.is-toggle { cursor: pointer; }
-.hd-stat.is-toggle:hover { box-shadow: 0 4px 12px rgb(35 43 57 / 10%); }
+.hd-stat.is-toggle:hover { border-color: color-mix(in srgb, var(--tactile-accent, #b85d3b) 42%, var(--line)); }
 .hd-stat-label { display: flex; align-items: center; gap: 5px; color: var(--ink2); font-size: 12px; }
-.hd-stat-label.is-green svg { color: #2fae74; }
-.hd-stat-label.is-blue svg { color: #3d8fce; }
-.hd-stat-label.is-orange svg { color: #e8912d; }
-.hd-stat-label.is-red svg { color: #e0503f; }
+.hd-stat-label.is-green svg { color: var(--tactile-income, #2e7755); }
+.hd-stat-label.is-blue svg { color: var(--tactile-accent, #b85d3b); }
+.hd-stat-label.is-orange svg { color: var(--warn, #d97706); }
+.hd-stat-label.is-red svg { color: var(--down, #c84b31); }
 .hd-swap { margin-left: 1px; color: var(--dim, var(--muted)); }
-.hd-stat b { font-size: 22px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.hd-stat em { margin-left: 3px; color: var(--muted); font-size: 12px; font-style: normal; font-weight: 400; }
+.hd-stat b { font-family: "Iowan Old Style", "New York", Georgia, "Songti SC", "STSong", serif; font-size: 22px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.hd-stat em { margin-left: 3px; color: var(--muted); font-family: inherit; font-size: 12px; font-style: normal; font-weight: 400; }
 
-.hd-cal { padding: 12px 10px 12px; border-radius: 10px; background: var(--card); box-shadow: 0 1px 2px rgb(35 43 57 / 6%), 0 0 0 1px rgb(35 43 57 / 4%); }
+.hd-cal { padding: 14px 12px; border: 1px solid var(--line); border-radius: 16px; background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card))); box-shadow: var(--card-shadow); }
 .hd-cal-head { display: flex; align-items: center; justify-content: space-between; padding: 0 0 8px; }
 .hd-cal-month { display: flex; align-items: center; gap: 6px; }
 .hd-cal-month b { font-size: 14.5px; font-weight: 600; }
@@ -407,7 +412,7 @@ onBeforeUnmount(() => {
 .hd-cal-week span { color: var(--dim, var(--muted)); font-size: 10.5px; text-align: center; }
 .hd-cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px 0; justify-items: center; }
 
-/* 参考图：日历格子就是圆形本身（没有日期数字），完成=蓝底白勾，漏打=红叉，未来=浅灰圆 */
+/* 日历格子圆形本身，完成=暖陶土底，漏打=赤褐叉，未来=浅凹槽圆 */
 .hd-cell {
   display: grid;
   width: 30px;
@@ -429,21 +434,21 @@ onBeforeUnmount(() => {
 .hd-cell:not(:disabled):hover { transform: scale(1.08); }
 .hd-cell:disabled { cursor: default; }
 .hd-cell.is-out { opacity: .3; }
-.hd-cell.is-done { background: #3d8fce; color: #fff; }
-.hd-cell.is-done:hover { background: #3480ba; }
-.hd-cell.is-missed { background: transparent; color: #e34d59; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, #e34d59 30%, transparent); }
+.hd-cell.is-done { background: var(--tactile-accent, #b85d3b); color: var(--on-accent, #ffffff); }
+.hd-cell.is-done:hover { background: var(--accent-bot, #9d4a2b); }
+.hd-cell.is-missed { background: transparent; color: var(--down, #c84b31); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--down, #c84b31) 34%, transparent); }
 .hd-cell.is-skip { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--muted); }
 .hd-cell.is-todo { background: transparent; box-shadow: inset 0 0 0 1.5px var(--line2); }
-.hd-cell.is-today { box-shadow: inset 0 0 0 2px #3d8fce; }
-.hd-cell.is-today.is-done { box-shadow: 0 0 0 2px color-mix(in srgb, #3d8fce 28%, transparent); }
+.hd-cell.is-today { box-shadow: inset 0 0 0 2px var(--tactile-accent, #b85d3b); }
+.hd-cell.is-today.is-done { box-shadow: 0 0 0 2px color-mix(in srgb, var(--tactile-accent, #b85d3b) 28%, transparent); }
 .hd-cell.is-future, .hd-cell.is-none { background: color-mix(in srgb, var(--ink) 4%, transparent); }
-/* 选中的过去日期：外圈淡蓝，提示「当天操作」作用于它；用 outline 避免覆盖完成/漏打的 box-shadow */
-.hd-cell.is-picked { outline: 2px solid color-mix(in srgb, #3d8fce 32%, transparent); outline-offset: 1px; }
+/* 选中的过去日期：外圈暖陶土，提示「当天操作」作用于它；用 outline 避免覆盖完成/漏打的 box-shadow */
+.hd-cell.is-picked { outline: 2px solid color-mix(in srgb, var(--tactile-accent, #b85d3b) 36%, transparent); outline-offset: 1px; }
 .hd-cell-dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
 .hd-cell-emoji { font-size: 13px; }
 .hd-cell-ring {
   width: 62%; height: 62%; border-radius: 50%;
-  background: conic-gradient(#3d8fce var(--fill, 50%), var(--line) 0);
+  background: conic-gradient(var(--tactile-accent, #b85d3b) var(--fill, 50%), var(--line) 0);
   -webkit-mask: radial-gradient(circle, transparent 55%, #000 57%);
   mask: radial-gradient(circle, transparent 55%, #000 57%);
 }
@@ -458,21 +463,21 @@ onBeforeUnmount(() => {
   font: inherit; font-size: 12px; cursor: pointer;
   transition: border-color .14s ease, color .14s ease, background .14s ease;
 }
-.hd-day-actions:hover { border-color: #3d8fce; background: color-mix(in srgb, #3d8fce 7%, transparent); color: #3d8fce; }
-.hd-day-actions:focus-visible { outline: 2px solid #3d8fce; outline-offset: 1px; }
+.hd-day-actions:hover { border-color: var(--tactile-accent, #b85d3b); background: var(--tactile-accent-soft, #f7eae4); color: var(--accent-ink, var(--tactile-accent, #b85d3b)); }
+.hd-day-actions:focus-visible { outline: 2px solid var(--tactile-accent, #b85d3b); outline-offset: 1px; }
 /* 手机上按钮本来就会被全局规则抬到 36px，这里只补宽度下限，避免挤在右侧 */
 @media (max-width: 767px) { .hd-day-actions { min-width: 96px; justify-content: center; } }
 
-.hd-logs { display: grid; gap: 8px; padding: 12px 14px 14px; border-radius: 10px; background: var(--card); box-shadow: 0 1px 2px rgb(35 43 57 / 6%), 0 0 0 1px rgb(35 43 57 / 4%); }
+.hd-logs { display: grid; gap: 8px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 16px; background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card))); box-shadow: var(--card-shadow); }
 .hd-logs h3 { margin: 0; font-size: 14.5px; font-weight: 600; }
 .hd-log-scroll { max-height: 258px; overflow-y: auto; scrollbar-width: thin; }
 .hd-log-list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
 .hd-log-list li { position: relative; display: flex; gap: 10px; padding: 4px 2px 16px 0; }
-.hd-log-list li::before { content: ''; position: absolute; top: 26px; bottom: 2px; left: 9.5px; width: 1px; background: color-mix(in srgb, #3d8fce 22%, transparent); }
+.hd-log-list li::before { content: ''; position: absolute; top: 26px; bottom: 2px; left: 9.5px; width: 1px; background: color-mix(in srgb, var(--tactile-accent, #b85d3b) 24%, transparent); }
 .hd-log-list li:last-child::before { display: none; }
-.hd-log-mark { display: grid; width: 20px; height: 20px; flex: 0 0 auto; place-items: center; margin-top: 1px; border-radius: 50%; background: #3d8fce; color: #fff; }
-.hd-log-mark.is-skip { background: #8394a6; }
-.hd-log-mark.is-miss { background: #e34d59; }
+.hd-log-mark { display: grid; width: 20px; height: 20px; flex: 0 0 auto; place-items: center; margin-top: 1px; border-radius: 50%; background: var(--tactile-accent, #b85d3b); color: var(--on-accent, #ffffff); }
+.hd-log-mark.is-skip { background: var(--muted, #8394a6); color: var(--on-accent, #ffffff); }
+.hd-log-mark.is-miss { background: var(--down, #c84b31); color: var(--on-accent, #ffffff); }
 .hd-log-main { display: grid; flex: 1; min-width: 0; gap: 5px; }
 .hd-log-top { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
 .hd-log-date { color: var(--ink2); }
@@ -484,6 +489,6 @@ onBeforeUnmount(() => {
 .hd-log-text { margin: 0; color: var(--ink); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .hd-log-note { margin: 0; color: var(--ink2); font-size: 13px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
 .hd-log-note.is-skip { color: var(--muted); }
-.hd-log-note.is-miss { color: #e34d59; }
+.hd-log-note.is-miss { color: var(--down, #c84b31); }
 .hd-logs-empty { margin: 0; padding: 2px 0 4px; color: var(--dim, var(--muted)); font-size: 12px; }
 </style>

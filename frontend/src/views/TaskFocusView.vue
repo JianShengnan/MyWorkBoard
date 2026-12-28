@@ -980,8 +980,8 @@ onBeforeUnmount(() => {
 /* 需要盖掉 .focus-menu button 的通用按钮样式（min-height/padding/flex） */
 .focus-menu .focus-switch { position: relative; display: block; flex: 0 0 auto; width: 38px; height: 21px; min-height: 21px; padding: 0; border: 0; border-radius: 11px; background: var(--line2); cursor: pointer; transition: background .15s ease; }
 .focus-menu .focus-switch[aria-checked='true'] { background: var(--accent); }
-.focus-menu .focus-switch i { position: absolute; top: 2px; left: 2px; width: 17px; height: 17px; border-radius: 50%; background: #fff; transition: transform .15s ease; }
-.focus-menu .focus-switch[aria-checked='true'] i { transform: translateX(17px); }
+.focus-menu .focus-switch i { position: absolute; top: 2px; left: 2px; width: 17px; height: 17px; border-radius: 50%; background: var(--surface-top, #fff); transition: transform .15s ease; }
+.focus-menu .focus-switch[aria-checked='true'] i { transform: translateX(17px); background: var(--on-accent, #fff); }
 .focus-sound-volume { display: flex; align-items: center; gap: 8px; padding: 2px 6px 6px; color: var(--muted); font-size: 11.5px; }
 .focus-sound-volume.is-off { opacity: .45; }
 .focus-sound-volume input { flex: 1; min-width: 0; height: 3px; accent-color: var(--accent); cursor: pointer; }
@@ -1015,10 +1015,10 @@ onBeforeUnmount(() => {
 .focus-field.is-textarea textarea { flex: 1; min-width: 0; }
 .focus-field-value { flex: 1; margin: 0; color: var(--ink2); }
 .focus-field.is-switch { justify-content: space-between; }
-.focus-field.is-switch button { position: relative; width: 40px; height: 22px; border: 0; border-radius: 11px; background: var(--line2); cursor: pointer; }
+.focus-field.is-switch button { position: relative; width: 40px; height: 22px; min-height: 22px; border: 0; border-radius: 11px; background: var(--line2); cursor: pointer; }
 .focus-field.is-switch button.on { background: var(--accent); }
-.focus-field.is-switch button i { position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .15s ease; }
-.focus-field.is-switch button.on i { transform: translateX(18px); }
+.focus-field.is-switch button i { position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--surface-top, #fff); transition: transform .15s ease; }
+.focus-field.is-switch button.on i { transform: translateX(18px); background: var(--on-accent, #fff); }
 .focus-preset-icon-row { display: flex; align-items: center; gap: 10px; }
 .focus-preset-icon { display: grid; width: 40px; height: 40px; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--accent) 22%, transparent); font-size: 18px; }
 .focus-preset-icon-row .focus-input { flex: 1; }
@@ -1055,5 +1055,78 @@ onBeforeUnmount(() => {
   .focus-pane-head { gap: 6px; }
   .focus-pane-head h1 { font-size: 1rem; white-space: nowrap; }
   .focus-modes button { padding: 0 8px; white-space: nowrap; }
+}
+
+.focus-page,
+.focus-dialog-mask,
+.focus-menu {
+  --accent: var(--tactile-accent, #b85d3b);
+  --accent-soft: var(--tactile-accent-soft, #f7eae4);
+  --accent-contrast: var(--on-accent, #ffffff);
+}
+.focus-pane-head h1,
+.focus-side-title,
+.focus-records > header h2 {
+  font-family: "Iowan Old Style", "New York", Georgia, "Songti SC", "STSong", serif;
+  letter-spacing: -0.015em;
+}
+.focus-clock {
+  font-family: "Iowan Old Style", "New York", Georgia, "Songti SC", "STSong", serif;
+}
+.focus-modes {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--well-bg, var(--paper));
+  box-shadow: var(--well-shadow);
+}
+.focus-modes button.on {
+  background: linear-gradient(180deg, var(--btn-surface-top, var(--card)), var(--btn-surface-bot, var(--paper)));
+  color: var(--accent-ink, var(--tactile-accent, #b85d3b));
+  font-weight: 700;
+  box-shadow: inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, 0.72)), 0 1.5px 0 var(--btn-lip, var(--line2));
+}
+.focus-primary,
+.focus-duration-primary {
+  border-color: transparent;
+  background: linear-gradient(180deg, var(--accent-top, var(--tactile-accent, #b85d3b)), var(--accent-bot, var(--tactile-accent, #b85d3b)));
+  color: var(--on-accent, #ffffff);
+  font-weight: 700;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 3px 0 var(--accent-lip, #7d391f), 0 8px 18px -4px color-mix(in srgb, var(--tactile-accent, #b85d3b) 42%, transparent);
+  transition: transform 0.14s var(--ease-tactile, ease), filter 0.15s ease, box-shadow 0.14s ease;
+}
+.focus-primary:hover:not(:disabled),
+.focus-duration-primary:hover:not(:disabled) {
+  filter: brightness(1.04);
+  transform: translateY(-1px);
+}
+.focus-primary:active:not(:disabled),
+.focus-duration-primary:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2), 0 0.5px 0 var(--accent-lip, #7d391f);
+}
+.focus-ghost {
+  background: linear-gradient(180deg, var(--btn-surface-top, var(--card)), var(--btn-surface-bot, var(--paper)));
+  border-color: var(--line);
+  box-shadow: inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, 0.72)), 0 2px 0 var(--btn-lip, var(--line2));
+}
+.focus-card {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card)));
+  box-shadow: var(--card-shadow);
+}
+.focus-menu,
+.focus-dialog,
+.focus-duration-popover {
+  border-radius: 16px;
+  background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card)));
+  box-shadow: var(--card-shadow-hover);
+}
+@media (prefers-reduced-motion: reduce) {
+  .focus-primary,
+  .focus-duration-primary {
+    transition: none !important;
+    transform: none !important;
+  }
 }
 </style>
