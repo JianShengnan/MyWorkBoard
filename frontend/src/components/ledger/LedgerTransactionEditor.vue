@@ -1,20 +1,21 @@
 <template>
   <div class="transaction-editor-grid">
-    <label>流水类型<select v-model="model.kind" :disabled="lockKind" required @change="handleKindChange"><option v-for="item in kinds" :key="item.value" :value="item.value">{{ item.label }}</option></select></label>
+    <label>流水类型<TactileSelect v-model="model.kind" :options="kinds" :disabled="lockKind" aria-label="流水类型" @change="handleKindChange" /></label>
     <label>金额<input v-model="model.amount" class="ui-input" type="number" min="0.01" step="0.01" required></label>
     <label>日期<input v-model="model.occurredOn" class="ui-input" type="date" required></label>
-    <label>{{ model.kind === 'TRANSFER' ? '转出账户' : '账户' }}<select v-model="model.accountId" required @change="handleAccountChange"><option value="" disabled>选择账户</option><option v-for="account in preferredAccounts" :key="account.id" :value="String(account.id)">{{ account.name }}</option></select></label>
-    <label v-if="model.kind === 'TRANSFER'">转入账户<select v-model="model.targetAccountId" required><option value="" disabled>选择账户</option><option v-for="account in transferTargets" :key="account.id" :value="String(account.id)">{{ account.name }}</option></select></label>
+    <label>{{ model.kind === 'TRANSFER' ? '转出账户' : '账户' }}<TactileSelect v-model="model.accountId" :options="accountOptions" placeholder="选择账户" aria-label="账户" @change="handleAccountChange" /></label>
+    <label v-if="model.kind === 'TRANSFER'">转入账户<TactileSelect v-model="model.targetAccountId" :options="transferTargetOptions" placeholder="选择账户" aria-label="转入账户" /></label>
     <LedgerCategoryCombobox v-if="requiresCategory" v-model="model.categoryId" :kind="model.kind" :categories="categories" :usage-transactions="usageTransactions" />
-    <label>商家 / 对方<select v-model="model.payee"><option value="">未指定</option><option v-for="value in merchantOptions" :key="value" :value="value">{{ value }}</option></select></label>
-    <label>成员<select v-model="model.member"><option value="">未指定</option><option v-for="value in memberOptions" :key="value" :value="value">{{ value }}</option></select></label>
-    <label>项目<select v-model="model.project"><option value="">未指定</option><option v-for="value in projectOptions" :key="value" :value="value">{{ value }}</option></select></label>
+    <label>商家 / 对方<TactileSelect v-model="model.payee" :options="merchantSelectOptions" placeholder="未指定" aria-label="商家或对方" /></label>
+    <label>成员<TactileSelect v-model="model.member" :options="memberSelectOptions" placeholder="未指定" aria-label="成员" /></label>
+    <label>项目<TactileSelect v-model="model.project" :options="projectSelectOptions" placeholder="未指定" aria-label="项目" /></label>
     <label class="transaction-editor-note">备注<textarea v-model="model.note" class="ui-textarea" maxlength="500" rows="3"></textarea></label>
   </div>
 </template>
 
 <script setup>
 import { computed } from 'vue'
+import TactileSelect from '../ui/TactileSelect.vue'
 import LedgerCategoryCombobox from './LedgerCategoryCombobox.vue'
 import { rankLedgerOptions } from './ledgerPreferences'
 
@@ -36,6 +37,11 @@ const recentTransactions = computed(() => props.usageTransactions || [])
 const preferredAccounts = computed(() => rankLedgerOptions(props.accounts, recentTransactions.value,
   item => [item.accountId, item.targetAccountId]))
 const transferTargets = computed(() => preferredAccounts.value.filter(item => String(item.id) !== String(props.model.accountId)))
+const accountOptions = computed(() => preferredAccounts.value.map(account => ({ value: String(account.id), label: account.name })))
+const transferTargetOptions = computed(() => transferTargets.value.map(account => ({ value: String(account.id), label: account.name })))
+const merchantSelectOptions = computed(() => [{ value: '', label: '未指定' }, ...props.merchantOptions.map(value => ({ value, label: value }))])
+const memberSelectOptions = computed(() => [{ value: '', label: '未指定' }, ...props.memberOptions.map(value => ({ value, label: value }))])
+const projectSelectOptions = computed(() => [{ value: '', label: '未指定' }, ...props.projectOptions.map(value => ({ value, label: value }))])
 function handleKindChange() {
   props.model.categoryId = ''
   if (props.model.kind !== 'TRANSFER') props.model.targetAccountId = ''

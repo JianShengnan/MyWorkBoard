@@ -4,7 +4,7 @@
       <DialogOverlay class="ui-sheet-backdrop" />
       <DialogContent class="ui-sheet" :aria-describedby="undefined">
         <header class="ui-sheet-head">
-          <div><div class="label">LEDGER / EDITOR</div><DialogTitle as="h2">{{ title }}</DialogTitle></div>
+          <DialogTitle as="h2" class="editorial-serif">{{ title }}</DialogTitle>
           <DialogClose class="ui-sheet-close" aria-label="关闭">×</DialogClose>
         </header>
         <div class="ui-sheet-body"><slot /></div>

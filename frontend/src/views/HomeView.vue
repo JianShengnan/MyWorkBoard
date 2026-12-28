@@ -282,7 +282,8 @@ onMounted(async () => {
  * 高度只给「下限」，不再写死：网格行默认 stretch，同一行里最高的那张卡决定行高，
  * 其余卡片被拉伸对齐，换宽度或用户拖乱顺序都不会出现半行错位。
  */
-.home-cell.hw-key-overview { min-height: 0; }
+.home-cell.hw-key-overview,
+.home-cell.hw-key-quit { min-height: 0; }
 .home-cell.hw-key-tasks, .home-cell.hw-key-calendar, .home-cell.hw-key-ledger { min-height: 468px; }
 .home-cell.span-3 { grid-column: span 3; }
 .home-cell.span-4 { grid-column: span 4; }
@@ -305,12 +306,10 @@ onMounted(async () => {
   .hk-label-wrap { grid-template-columns: 1fr; opacity: 1; margin-left: 6px; }
 }
 @media (max-width: 1439px) {
-  /* 6 栏网格：4/3 栏卡各占半行，6 栏卡独占一行，正好两两成对 */
+  /* 6 栏网格：全部行严丝合缝，不留落单卡片 */
   .home-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .home-cell.span-12, .home-cell.span-8, .home-cell.span-6, .home-cell.span-5 { grid-column: span 6; }
   .home-cell.span-4, .home-cell.span-3 { grid-column: span 3; }
-  .home-cell.hw-key-ledger { grid-column: span 6; min-height: 330px; }
-  .home-cell.hw-key-cashflow { grid-column: span 3; }
   .home-cell.hw-key-tasks, .home-cell.hw-key-calendar { min-height: 440px; }
 }
 @media (max-width: 900px) {

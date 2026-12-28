@@ -127,8 +127,8 @@ function money(value) {
 </script>
 
 <style scoped>
-.qw-more { color: var(--accent); font-size: 11px; font-weight: 650; }
-.qw-empty { display: grid; gap: 8px; justify-items: center; padding: 18px 4px; color: var(--muted); font-size: 12px; text-align: center; }
+.qw-more { color: var(--accent-ink, var(--tactile-accent)); font-size: 11px; font-weight: 650; }
+.qw-empty { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 4px; color: var(--muted); font-size: 13px; }
 .qw-empty p { margin: 0; }
 .qw-empty .hw-btn { text-decoration: none; }
 .qw-today { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }

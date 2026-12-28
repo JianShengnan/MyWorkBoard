@@ -111,7 +111,7 @@
             <div class="flow-table-footer">
               <div class="flow-table-totals"><span>共 {{ totalCount }} 笔</span><span>收入 ¥{{ money(summary.income) }} · 支出 ¥{{ money(summary.expense) }}</span></div>
               <div v-if="totalCount" class="flow-pagination">
-                <label>每页<select v-model.number="pageSize" class="flow-page-size" @change="currentPage=1"><option v-for="size in pageSizeOptions" :key="size" :value="size">{{ size }} 条</option></select></label>
+                <div class="flow-page-size-wrap"><span>每页</span><TactileSelect v-model="pageSize" :options="pageSizeSelectOptions" size="sm" aria-label="每页显示条数" @change="currentPage=1" /></div>
                 <span>{{ pageStart + 1 }}–{{ pageEnd }} / {{ totalCount }}</span>
                 <LedgerActionIcon action="previous" label="上一页" :disabled="currentPage<=1" @click="currentPage--" />
                 <b>{{ currentPage }} / {{ totalPages }}</b>
@@ -141,6 +141,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Lock, Rank, SortDown, SortUp, Unlock } from '../icons.js'
+import TactileSelect from '../components/ui/TactileSelect.vue'
 import { message } from '../services/message.js'
 import { apiListLedgerTransactions } from '../../packages/api-client/src/index.js'
 import LedgerTransactionEditor from '../components/ledger/LedgerTransactionEditor.vue'
@@ -186,6 +187,7 @@ const accounts = ref([]), categories = ref([]), transactions = ref([]), loading 
 const serverTotal = ref(0)
 const serverSummary = ref(null)
 const pageSizeOptions = [10, 20, 50, 100]
+const pageSizeSelectOptions = pageSizeOptions.map(size => ({ value: size, label: `${size} 条` }))
 const actionsColumnWidth = 108
 const pageSize = ref(20)
 const displayMode = ref(localStorage.getItem('ledger-transactions-display-mode') === 'day' ? 'day' : 'flat')
@@ -685,6 +687,8 @@ onBeforeUnmount(() => {
 .flow-table-totals,.flow-pagination { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
 .flow-pagination { justify-content: flex-end; font-variant-numeric: tabular-nums }
 .flow-pagination label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap }
+.flow-page-size-wrap { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px }
+.flow-page-size-wrap :deep(.ts-trigger) { width: auto; min-width: 82px }
 .flow-page-size { width: auto; min-width: 76px; flex-shrink: 0; height: 30px; padding: 0 24px 0 10px; border: 1px solid var(--line); border-radius: 9px; outline: 0; color: var(--ink2); background: var(--well-bg); box-shadow: var(--well-shadow); font: inherit }
 .flow-page-size:focus { border-color: var(--tactile-accent, var(--accent)) }
 .flow-pagination button { min-width: 52px; height: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: 9px; color: var(--ink2); background: linear-gradient(180deg, var(--btn-surface-top), var(--btn-surface-bot)); box-shadow: 0 2px 0 var(--btn-lip); font: inherit; cursor: pointer }

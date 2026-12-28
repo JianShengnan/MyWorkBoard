@@ -24,7 +24,7 @@ export const HOME_WIDGETS = [
   { key: 'category', title: '支出分类', span: 4 },
   { key: 'worktime', title: '工时与加班', span: 4 },
   { key: 'dates', title: '重要日子', span: 4 },
-  { key: 'quit', title: '戒烟', span: 4 }
+  { key: 'quit', title: '戒烟', span: 12 }
 ]
 
 export const HOME_WIDGET_KEYS = HOME_WIDGETS.map(item => item.key)

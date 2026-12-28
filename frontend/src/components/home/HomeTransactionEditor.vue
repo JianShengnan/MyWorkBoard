@@ -12,12 +12,12 @@
         :project-options="projectOptions"
       />
       <div class="hte-foot">
-        <button v-if="transaction" class="hw-btn hte-delete" type="button" :disabled="saving" @click="remove">
-          <Trash2 :size="13" />删除
-        </button>
+        <Button v-if="transaction" class="hte-delete" size="sm" variant="danger" type="button" :disabled="saving" @click="remove">
+          <Trash2 :size="14" aria-hidden="true" />删除
+        </Button>
         <span v-if="error" class="hte-error">{{ error }}</span>
-        <button class="hw-btn" type="button" @click="emit('update:open', false)">取消</button>
-        <button class="hw-btn primary" type="submit" :disabled="saving">{{ saving ? '保存中…' : '保存' }}</button>
+        <Button size="sm" variant="ghost" type="button" @click="emit('update:open', false)">取消</Button>
+        <Button size="sm" variant="ink" type="submit" :disabled="saving">{{ saving ? '保存中…' : '保存' }}</Button>
       </div>
     </form>
   </Sheet>
@@ -26,6 +26,7 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import { Trash2 } from 'lucide-vue-next'
+import Button from '../ui/Button.vue'
 import Sheet from '../ui/Sheet.vue'
 import LedgerTransactionEditor from '../ledger/LedgerTransactionEditor.vue'
 import { useLedgerStore } from '../../stores/ledger.js'
@@ -146,8 +147,7 @@ async function remove() {
 
 <style scoped>
 .hte-form { display: flex; flex-direction: column; gap: 14px; }
-.hte-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.hte-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
 .hte-error { flex: 1; color: var(--down); font-size: 12px; }
-.hte-delete { margin-right: auto; color: var(--down); }
-.hte-delete:hover { border-color: var(--down); color: var(--down); }
+.hte-delete { margin-right: auto; }
 </style>
