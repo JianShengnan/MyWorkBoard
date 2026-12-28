@@ -29,11 +29,28 @@ const { preferences, storageAvailable, setPreferences } = useAgentEntryPreferenc
 </script>
 
 <style scoped>
-.agent-entry-settings { display:grid; gap:12px; padding:18px; border:1px solid var(--line); border-radius:12px; background:var(--card); color:var(--ink) }
-.agent-entry-settings h2 { margin:0; font-size:14px }
-.agent-entry-settings p,.agent-entry-settings small { margin:0; color:var(--muted); font-size:12px; line-height:1.6 }
-.agent-entry-settings label { display:flex; justify-content:space-between; align-items:center; gap:14px; font-size:13px }
-.agent-entry-settings select { min-width:130px; min-height:44px; padding:8px 12px; border:1px solid var(--line); border-radius:8px; background:var(--paper); color:var(--ink); font:inherit }
-.agent-entry-settings button { justify-self:start; min-height:44px; padding:8px 14px; border:1px solid var(--line); border-radius:8px; background:var(--accent); color:var(--accent-contrast,#fff); font:inherit; font-size:13px }
-.agent-entry-settings :is(button,select):focus-visible { outline:2px solid var(--accent); outline-offset:3px }
+.agent-entry-settings {
+  --accent: var(--tactile-accent, #b85d3b);
+  --accent-soft: var(--tactile-accent-soft, #f7eae4);
+  display: grid; gap: 12px; margin-bottom: 20px; padding: 22px 26px;
+  border: 1px solid var(--line); border-radius: var(--card-radius, 20px);
+  background: linear-gradient(180deg, var(--surface-top, var(--card)) 0%, var(--surface-bot, var(--card)) 100%);
+  box-shadow: var(--card-shadow); color: var(--ink);
+}
+.agent-entry-settings h2 { margin: 0; font-size: 16px; font-weight: 700 }
+.agent-entry-settings p, .agent-entry-settings small { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.6 }
+.agent-entry-settings label { display: flex; justify-content: space-between; align-items: center; gap: 16px; font-size: 13.5px; padding-top: 12px; border-top: 1px solid var(--line) }
+.agent-entry-settings label > span { flex: 0 0 auto; white-space: nowrap; color: var(--ink) }
+.agent-entry-settings select {
+  width: auto; min-width: 168px; max-width: 240px; min-height: 38px; padding: 6px 30px 6px 12px;
+  border: 1px solid var(--line); border-radius: 11px;
+  background-color: var(--well-bg); box-shadow: var(--well-shadow); color: var(--ink); font: inherit; font-size: 13px;
+}
+.agent-entry-settings button {
+  justify-self: start; min-height: 40px; padding: 0 16px; border: 0; border-radius: 12px;
+  background: linear-gradient(180deg, var(--accent-top, var(--tactile-accent)) 0%, var(--accent-bot, var(--tactile-accent)) 100%);
+  color: var(--on-accent, #fff); font: inherit; font-size: 13px; font-weight: 600;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 3px 0 var(--accent-lip, color-mix(in srgb, var(--tactile-accent) 68%, #000));
+}
+.agent-entry-settings :is(button, select):focus-visible { outline: 2px solid var(--tactile-accent); outline-offset: 2px }
 </style>

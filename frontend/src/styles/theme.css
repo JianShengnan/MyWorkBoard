@@ -2263,3 +2263,159 @@ html[data-theme="night"] .page-toolbar .basis-seg button.on {
   .model-list-actions { justify-content:flex-start; }
   .statistics-card-tools { flex-direction:row; align-items:center; }
 }
+
+/* ============================================================
+   R5b 轻拟物 3D 升级：设置页、Agent 对话、MCP 面板与操作卡
+   ============================================================ */
+.settings-page {
+  --accent: var(--tactile-accent, #b85d3b);
+  --accent-soft: var(--tactile-accent-soft, #f7eae4);
+  --up: var(--tactile-income, #2e7755);
+}
+.settings-page .card.set-group {
+  border-radius: var(--card-radius, 20px);
+  background: linear-gradient(180deg, var(--surface-top, var(--card)) 0%, var(--surface-bot, var(--card)) 100%);
+  box-shadow: var(--card-shadow);
+  padding: 24px 26px;
+}
+.settings-page .card.set-group > h2 { margin: 0 0 6px; font-size: 16px; font-weight: 700; color: var(--ink) }
+.settings-page .settings-module-nav {
+  border-radius: 14px;
+  background: var(--well-bg);
+  box-shadow: var(--well-shadow);
+}
+.settings-page .settings-module-nav button { border-radius: 10px; font-weight: 600 }
+.settings-page .settings-module-nav button.active {
+  background: linear-gradient(180deg, var(--btn-surface-top, var(--card)), var(--btn-surface-bot, var(--paper)));
+  color: var(--ink);
+  box-shadow: inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, .82)), 0 1px 3px rgba(0, 0, 0, .1);
+}
+.settings-page .theme-mode-seg {
+  border-radius: 10px;
+  background: var(--well-bg);
+  box-shadow: var(--well-shadow);
+}
+.settings-page .theme-mode-seg button.on {
+  background: linear-gradient(180deg, var(--btn-surface-top, var(--card)), var(--btn-surface-bot, var(--paper)));
+  color: var(--ink);
+}
+.settings-page .theme-switch span { background: var(--well-bg); border: 1px solid var(--line2); box-shadow: var(--well-shadow) }
+.settings-page .theme-switch input:checked + span { background: var(--tactile-accent); border-color: var(--tactile-accent) }
+.settings-page .theme-switch input:checked + span::after { background: var(--on-accent, #fff) }
+.settings-page .model-grid input,
+.settings-page .model-grid select,
+.settings-page .operations-filters input,
+.settings-page .operations-filters select,
+.settings-page .budget-grid input,
+.settings-page .budget-grid select,
+.settings-page .mcp-create-grid > label > input,
+.settings-page .mcp-create-grid > label > select {
+  border-color: var(--line);
+  border-radius: 10px;
+  background-color: var(--well-bg);
+  box-shadow: var(--well-shadow);
+}
+.settings-page .model-list-item,
+.settings-page .operations-subpanel {
+  border-radius: 14px;
+  background: var(--card);
+}
+.settings-page .operations-kpis > div,
+.settings-page .operations-budget-progress > div {
+  border-radius: 12px;
+  background: var(--well-bg);
+  box-shadow: var(--well-shadow);
+}
+.settings-page .mcp-diagnostic-warning {
+  border: 1px solid color-mix(in srgb, var(--warn) 38%, var(--line));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--warn) 10%, var(--card));
+}
+
+.ai-chat-home {
+  --accent: var(--tactile-accent, #b85d3b);
+  --accent-soft: var(--tactile-accent-soft, #f7eae4);
+  --up: var(--tactile-income, #2e7755);
+  background: var(--canvas-grad, var(--paper));
+}
+.ai-chat-home .chat-sidebar {
+  background: color-mix(in srgb, var(--well-bg) 82%, var(--card));
+}
+.ai-chat-home .chat-workspace { background: transparent }
+.ai-chat-home .chat-composer-wrap {
+  background: linear-gradient(transparent, color-mix(in srgb, var(--paper) 92%, transparent) 22px);
+}
+.ai-chat-home .chat-composer {
+  border-color: var(--line);
+  border-radius: 22px;
+  background: linear-gradient(180deg, var(--surface-top, var(--card)) 0%, var(--surface-bot, var(--card)) 100%);
+  box-shadow: var(--card-shadow);
+}
+.ai-chat-home .composer-send {
+  background: linear-gradient(180deg, var(--accent-top, var(--tactile-accent)) 0%, var(--accent-bot, var(--tactile-accent)) 100%);
+  color: var(--on-accent, #fff);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 2px 0 var(--accent-lip, color-mix(in srgb, var(--tactile-accent) 68%, #000));
+}
+.ai-chat-home .chat-ai-mark,
+.ai-chat-home .message-avatar {
+  background: linear-gradient(180deg, var(--accent-top, var(--tactile-accent)) 0%, var(--accent-bot, var(--tactile-accent)) 100%);
+  color: var(--on-accent, #fff);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .32), 0 2px 0 var(--accent-lip, color-mix(in srgb, var(--tactile-accent) 68%, #000));
+}
+.ai-chat-home .chat-empty-copy h1 {
+  font-family: "Iowan Old Style", "New York", Georgia, "Songti SC", "STSong", serif;
+  font-weight: 700; letter-spacing: -0.02em;
+}
+.ai-chat-home .new-chat-button,
+.ai-chat-home .conversation-create-actions > button:last-child {
+  border-color: var(--line);
+  background: linear-gradient(180deg, var(--btn-surface-top, var(--card)), var(--btn-surface-bot, var(--paper)));
+  box-shadow: inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, .82)), 0 2px 0 var(--btn-lip, var(--line2));
+}
+.ai-chat-home .chat-module-grid > button {
+  border: 1px solid var(--line);
+  background: linear-gradient(180deg, var(--surface-top, var(--card)) 0%, var(--surface-bot, var(--card)) 100%);
+  box-shadow: var(--card-shadow);
+  color: var(--ink);
+}
+.ai-chat-home .chat-module-grid > button:hover {
+  transform: none;
+  border-color: color-mix(in srgb, var(--tactile-accent) 34%, var(--line));
+  box-shadow: var(--card-shadow-hover);
+  color: var(--ink);
+}
+.ai-chat-home .chat-module-grid > button > span {
+  background: var(--tactile-accent-soft);
+  color: var(--accent-ink, var(--tactile-accent));
+}
+.ai-chat-home .chat-module-grid > button > div small { color: var(--muted) }
+.ai-chat-home .chat-module-grid > button > svg { color: var(--ink2) }
+.ai-chat-home .chat-message.user .message-content {
+  background: var(--well-bg);
+  border: 1px solid var(--line);
+  box-shadow: var(--well-shadow);
+}
+.ai-chat-home .agent-action-card {
+  border-radius: 16px;
+  background: linear-gradient(180deg, var(--surface-top, var(--card)) 0%, var(--surface-bot, var(--card)) 100%);
+  box-shadow: var(--card-shadow);
+}
+.ai-chat-home .agent-action-form input,
+.ai-chat-home .agent-action-form select,
+.ai-chat-home .agent-action-form textarea {
+  border-color: var(--line);
+  border-radius: 10px;
+  background: var(--well-bg);
+  box-shadow: var(--well-shadow);
+}
+.ai-chat-home .agent-action-form footer .primary,
+.ai-chat-home .agent-confirmation-summary footer .primary,
+.ai-chat-home .agent-action-batch button.primary {
+  border-color: transparent;
+  background: linear-gradient(180deg, var(--accent-top, var(--tactile-accent)) 0%, var(--accent-bot, var(--tactile-accent)) 100%);
+  color: var(--on-accent, #fff);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 2px 0 var(--accent-lip, color-mix(in srgb, var(--tactile-accent) 68%, #000));
+}
+.ai-chat-home .chat-icon-button.recording { color: var(--down); background: var(--expense-soft) }
+.ai-chat-home .recording-label { color: var(--down) }
+.ai-chat-home .recording-label i { background: var(--down) }

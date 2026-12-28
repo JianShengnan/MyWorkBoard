@@ -1,8 +1,7 @@
 <template>
-  <section>
+  <section class="settings-page">
     <div class="page-heading">
-      <div class="label">MODULE / SYSTEM.CONFIG</div>
-      <h1>设置 <span style="font-size:13px;color:var(--dim);font-weight:500">// SETTINGS</span></h1>
+      <h1 class="editorial-serif">设置</h1>
     </div>
     <nav class="settings-module-nav" aria-label="设置模块">
       <button v-for="item in settingModules" :key="item.key" type="button" :class="{ active: activeModule === item.key }" @click="activeModule = item.key">{{ item.label }}</button>

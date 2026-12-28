@@ -432,21 +432,22 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.calendar-feed .hint { margin: 0 0 12px; color: var(--muted); font-size: 11.5px; line-height: 1.7; }
+.calendar-feed .hint { margin: 0 0 12px; color: var(--muted); font-size: 12px; line-height: 1.7; }
 .feed-url {
   display: flex;
   align-items: center;
   gap: 10px;
   margin: 4px 0 10px;
-  padding: 9px 10px;
+  padding: 10px 12px;
   border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--paper);
+  border-radius: 11px;
+  background: var(--well-bg);
+  box-shadow: var(--well-shadow);
 }
 .feed-url code {
   flex: 1;
   min-width: 0;
-  font-size: 11px;
+  font-size: 11.5px;
   line-height: 1.5;
   word-break: break-all;
   color: var(--ink);
@@ -455,13 +456,13 @@ onMounted(() => {
   margin: 12px 0 10px;
   padding-left: 18px;
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.9;
 }
 .caldav-url { display: inline-block; max-width: 100%; overflow-wrap: anywhere; font-size: 12px; }
 .feed-steps b { color: var(--ink); font-weight: 600; }
-.feishu-calendar .hint { margin: 0 0 12px; color: var(--muted); font-size: 11.5px; line-height: 1.7; }
-.feishu-calendar .hint.error { color: var(--danger, #d64545); }
+.feishu-calendar .hint { margin: 0 0 12px; color: var(--muted); font-size: 12px; line-height: 1.7; }
+.feishu-calendar .hint.error { color: var(--down); }
 @media (max-width: 900px) {
   .feed-url { flex-direction: column; align-items: stretch; }
   .feed-url :deep(button) { min-height: 36px; }
