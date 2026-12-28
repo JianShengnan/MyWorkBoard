@@ -1,5 +1,16 @@
 # 部署说明
 
+## 2026-12-28 首页浮窗/曲线、红入绿出、负债统计、分类图标库与统一日期时间选择器发布（2ae597e）
+
+- 提交 `2ae597e` 已推送至远程 `origin/main`（`1074388..2ae597e`）。本轮包含前端体验升级（首页总览平滑曲线与悬浮详情浮窗、全站收入红/支出绿配色、负债账户与借入应付款统计修复、报表卡片统一排行条重构、64 个 Lucide 分类图标库与中文搜索、工时与账本统一的 `TactileDatePicker` 和半小时 `TactileTimePicker`、移动端任务详情复选框与标签删除按钮比例修复）及后端 1 处图标名校验放宽（`LedgerBookService.java` 支持合法 kebab-case 图标名）；无数据库 schema / Flyway 变更。
+- 发布前逻辑备份：`/home/ubuntu/salary-tracker/backups/salary-before-2ae597e-20261228-180454.sql.gz`（17 MB，`gzip -t` 校验通过）；`salary-mysql`（`mysql:8.0`，Up 6 weeks healthy）容器与数据卷全程未动。
+- 生产镜像（`linux/amd64`）：
+  - `salary-backend:2ae597e`：由本地 Maven 构建产物 `salary-tracker-backend.jar` 上传至 `/home/ubuntu/salary-tracker/releases/2ae597e/` 后在服务器本机构建，镜像 ID `sha256:b7ba5c5ca723ef0a9d13eb553928bfc88fc79e1bf4cee16bf5f0eeb01199f267`（177,035,609 字节）；
+  - `salary-frontend:2ae597e`：由 `deploy/Dockerfile.frontend.runtime` 与本地 `npm run build` 产物构建并流式上传，镜像 ID `sha256:71ca6dd3d4d7729dde042731b207f9a38dca2ed34c259521eea445c401f40cd5`（69,723,871 字节），入口产物 `/assets/index-DY_sSYLb.js` 与 `/assets/index-C-1uwaiv.css`。
+- 回滚物资：旧运行镜像保留为 `salary-backend:pre-2ae597e`（原 `e1823bb`，`sha256:d8dd78bcac8a731afe6b410c0fdaf70be8b1c853898eba35e4adbccef7ae4722`）与 `salary-frontend:pre-2ae597e`（原 `ecea347`，`sha256:234c834e8a6a35fada060508f9e297be0e384df7133a3b691a5f96acf926546a`）；编排备份为 `docker-compose.prod.yml.bak.2ae597e`；`DEPLOYED_RELEASE` 已更新为 `2ae597e`。
+- 执行 `docker compose -f docker-compose.prod.yml up -d --no-deps backend frontend` 切换应用容器（约 18 秒就绪），运行镜像 ID 与构建加载一致。
+- 验收（服务器本机 `https://127.0.0.1` 与公网 `https://jsn1024.cn` 一致）：`/api/health` 返回 `{"ok":true}`；`/`、`/login`、`/ledger`、`/ledger/reports`、`/punch`、`/tasks/today`、`/assets/index-DY_sSYLb.js` 均返回 HTTP 200；`/index.html` 响应头含 `cache-control: no-cache, must-revalidate` 且首页入口已切换为新 bundle。
+
 ## 2026-12-28 全站前端轻拟物重设计发布（ecea347）
 
 - `redesign/frontend` 已 fast-forward 合回 `main` 并推送至远程 `origin/main`（`41a09e6..ecea347`）。本轮改动全部在前端表现层与相关文档/测试：涵盖全站轻拟物视觉体系（暖石膏/陶瓷白与深色模式）、首页方案 B 顶部总览指挥台与三合一重要日子卡片、登录页重做与纯图标明暗键帽、账本/工时/任务/日历/工具箱/设置与 Agent 页面改造，以及 `TactileSelect` 自定义下拉与 `MonthPicker` 月份选择器修复。`git diff 41a09e6..ecea347 -- backend` 为空，无后端源码或数据库 schema 变更。
