@@ -6,7 +6,7 @@
       </div>
       <div class="punch-date-nav">
         <Button variant="icon" size="sm" @click="shiftPunch(-1)">‹</Button>
-        <Input v-model="punchDate" aria-label="打卡日期" type="date" @change="onDateChange" />
+        <TactileDatePicker v-model="punchDate" aria-label="打卡日期" size="sm" @change="onDateChange" />
         <Button variant="icon" size="sm" @click="shiftPunch(1)">›</Button>
         <Button size="sm" variant="ghost" @click="goToday">今天</Button>
       </div>
@@ -40,12 +40,12 @@
         <div class="punch-times">
           <div class="time-entry">
             <div class="label">实际上班</div>
-            <Input v-model="recStart" aria-label="实际上班时间" type="time" />
+            <TactileTimePicker v-model="recStart" aria-label="实际上班时间" />
             <button class="now-btn" type="button" @click="nowStart">记录现在 →</button>
           </div>
           <div class="time-entry">
             <div class="label">实际下班</div>
-            <Input v-model="recEnd" aria-label="实际下班时间" type="time" />
+            <TactileTimePicker v-model="recEnd" aria-label="实际下班时间" />
             <button class="now-btn" type="button" @click="nowEnd">记录现在 →</button>
           </div>
         </div>
@@ -100,6 +100,8 @@ import { ref, computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import Button from '../components/ui/Button.vue'
 import Input from '../components/ui/Input.vue'
+import TactileDatePicker from '../components/ui/TactileDatePicker.vue'
+import TactileTimePicker from '../components/ui/TactileTimePicker.vue'
 import { useAppStore } from '../stores/app'
 import { useWorktimeStore } from '../stores/worktime.js'
 import { CALC } from '../utils/calc'

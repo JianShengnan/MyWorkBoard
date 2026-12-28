@@ -34,9 +34,9 @@
 
     <Transition name="wt-punch">
       <form v-if="punchOpen" class="wt-punch" @submit.prevent="savePunch">
-        <label>日期<input v-model="punch.date" type="date" required @change="loadPunch" /></label>
-        <label>上班<input v-model="punch.start" type="time" required /></label>
-        <label>下班<input v-model="punch.end" type="time" required /></label>
+        <label class="wt-date-field">日期<TactileDatePicker v-model="punch.date" size="sm" aria-label="打卡日期" @change="loadPunch" /></label>
+        <label class="wt-time-field">上班<TactileTimePicker v-model="punch.start" size="sm" aria-label="上班时间" /></label>
+        <label class="wt-time-field">下班<TactileTimePicker v-model="punch.end" size="sm" aria-label="下班时间" /></label>
         <label>休息<input v-model="punch.rest" type="number" min="0" max="600" step="5" /><small>分钟</small></label>
         <span v-if="punchError" class="wt-error">{{ punchError }}</span>
         <button class="hw-btn" type="button" @click="punchOpen = false">取消</button>
@@ -56,6 +56,8 @@ import { computed, reactive, ref } from 'vue'
 import { Timer } from 'lucide-vue-next'
 import HomeWidgetFrame from './HomeWidgetFrame.vue'
 import LedgerReportChart from '../ledger/LedgerReportChart.vue'
+import TactileDatePicker from '../ui/TactileDatePicker.vue'
+import TactileTimePicker from '../ui/TactileTimePicker.vue'
 import { useWorktimeStore } from '../../stores/worktime.js'
 import { useAppStore } from '../../stores/app.js'
 import { message } from '../../services/message.js'

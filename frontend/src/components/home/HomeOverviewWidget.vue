@@ -1,7 +1,7 @@
 <template>
   <section class="ov-card" aria-label="工作台总览">
     <div class="ov-grid">
-      <!-- 左侧：本月收支脉搏 + 近 14 日趋势微图（整区可点击跳转账本报表） -->
+      <!-- 左侧：本月收支脉搏 + 近 14 日平滑曲线微图（整区可点击跳转账本报表） -->
       <router-link class="ov-hero" to="/ledger/reports">
         <div class="ov-hero-top">
           <div class="ov-hero-head">
@@ -10,12 +10,12 @@
               {{ savingRateLabel }}
             </span>
           </div>
-          <div class="ov-net editorial-serif num" :class="{ 'is-neg': monthSummary.net < 0 }">
+          <div class="ov-net editorial-serif num" :class="monthSummary.net < 0 ? 'is-expense' : 'is-income'">
             {{ signedMoney(monthSummary.net) }}
           </div>
           <div class="ov-hero-meta num">
-            <span class="is-pos">收入 ¥{{ compact(monthSummary.income) }}</span>
-            <span class="is-neg">支出 ¥{{ compact(monthSummary.expense) }}</span>
+            <span class="is-income">收入 ¥{{ compact(monthSummary.income) }}</span>
+            <span class="is-expense">支出 ¥{{ compact(monthSummary.expense) }}</span>
             <span class="is-muted">今日 {{ todayNetLabel }}</span>
           </div>
         </div>
@@ -24,117 +24,206 @@
           <svg viewBox="0 0 260 64" class="ov-spark" aria-hidden="true">
             <defs>
               <linearGradient :id="gradId" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="var(--anchor-pos)" stop-opacity="0.34" />
-                <stop offset="100%" stop-color="var(--anchor-pos)" stop-opacity="0" />
+                <stop offset="0%" stop-color="var(--anchor-income, #f28b7d)" stop-opacity="0.34" />
+                <stop offset="100%" stop-color="var(--anchor-income, #f28b7d)" stop-opacity="0" />
+              </linearGradient>
+              <linearGradient :id="expGradId" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="var(--anchor-expense, #78d4a6)" stop-opacity="0.18" />
+                <stop offset="100%" stop-color="var(--anchor-expense, #78d4a6)" stop-opacity="0" />
               </linearGradient>
             </defs>
+            <path :d="sparkPaths.expenseArea" :fill="`url(#${expGradId})`" />
             <path :d="sparkPaths.incomeArea" :fill="`url(#${gradId})`" />
-            <path :d="sparkPaths.incomeLine" fill="none" stroke="var(--anchor-pos)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
-            <path :d="sparkPaths.expenseLine" fill="none" stroke="var(--anchor-accent)" stroke-width="1.8" stroke-dasharray="3 3" stroke-linecap="round" stroke-linejoin="round" />
+            <path :d="sparkPaths.expenseLine" fill="none" stroke="var(--anchor-expense, #78d4a6)" stroke-width="1.9" stroke-dasharray="4 3" stroke-linecap="round" stroke-linejoin="round" />
+            <path :d="sparkPaths.incomeLine" fill="none" stroke="var(--anchor-income, #f28b7d)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
           <div class="ov-chart-foot">
             <span>{{ sparkRange.start }}</span>
-            <span>近 14 日收支趋势 · 查看报表 →</span>
+            <span>近 14 日收支曲线 · 查看报表 →</span>
             <span>今日</span>
           </div>
         </div>
       </router-link>
 
-      <!-- 右侧：2×2 深色内凹微仪表，每格独立可点击跳转 -->
+      <!-- 右侧：2×2 深色内凹微仪表，每格独立可点击跳转 + 悬浮详情浮窗 -->
       <div class="ov-tiles">
         <!-- 1. 今日任务 -->
-        <router-link class="ov-tile ov-tile-row" to="/tasks/today">
-          <svg width="50" height="50" viewBox="0 0 50 50" class="ov-ring" aria-hidden="true">
-            <circle cx="25" cy="25" r="20" fill="none" stroke="rgba(255,248,236,0.12)" stroke-width="5" />
-            <circle
-              cx="25" cy="25" r="20" fill="none" stroke="var(--anchor-accent)" stroke-width="5" stroke-linecap="round"
-              :stroke-dasharray="ringCircumference"
-              :stroke-dashoffset="taskRingOffset"
-              transform="rotate(-90 25 25)"
-            />
-            <text x="25" y="29" text-anchor="middle" font-size="12" font-weight="700" fill="var(--anchor-ink)" class="num">
-              {{ taskSummary.done }}/{{ taskSummary.total }}
-            </text>
-          </svg>
-          <div class="ov-tile-copy">
-            <div class="ov-tile-label"><span>今日任务</span><span class="ov-arrow" aria-hidden="true">→</span></div>
-            <div class="ov-tile-main">
-              <template v-if="taskSummary.remaining > 0">剩 {{ taskSummary.remaining }} 项</template>
-              <template v-else>今日已清零</template>
-              <em v-if="taskSummary.overdue > 0" class="is-neg"> · {{ taskSummary.overdue }} 逾期</em>
+        <div
+          class="ov-tile-wrap"
+          @mouseenter="openPopover('tasks')"
+          @mouseleave="scheduleClose('tasks')"
+          @focusin="openPopover('tasks')"
+          @focusout="scheduleClose('tasks')"
+        >
+          <router-link class="ov-tile ov-tile-row" to="/tasks/today">
+            <svg width="50" height="50" viewBox="0 0 50 50" class="ov-ring" aria-hidden="true">
+              <circle cx="25" cy="25" r="20" fill="none" stroke="rgba(255,248,236,0.12)" stroke-width="5" />
+              <circle
+                cx="25" cy="25" r="20" fill="none" stroke="var(--anchor-accent)" stroke-width="5" stroke-linecap="round"
+                :stroke-dasharray="ringCircumference"
+                :stroke-dashoffset="taskRingOffset"
+                transform="rotate(-90 25 25)"
+              />
+              <text x="25" y="29" text-anchor="middle" font-size="12" font-weight="700" fill="var(--anchor-ink)" class="num">
+                {{ taskSummary.done }}/{{ taskSummary.total }}
+              </text>
+            </svg>
+            <div class="ov-tile-copy">
+              <div class="ov-tile-label"><span>今日任务</span><span class="ov-arrow" aria-hidden="true">→</span></div>
+              <div class="ov-tile-main">
+                <template v-if="taskSummary.remaining > 0">剩 {{ taskSummary.remaining }} 项</template>
+                <template v-else>今日已清零</template>
+                <em v-if="taskSummary.overdue > 0" class="is-warn"> · {{ taskSummary.overdue }} 逾期</em>
+              </div>
+              <div class="ov-tile-sub">
+                {{ habitSummary.total > 0 ? `习惯打卡 ${habitSummary.done}/${habitSummary.total}` : '点击进入今日清单' }}
+              </div>
             </div>
-            <div class="ov-tile-sub">
-              {{ habitSummary.total > 0 ? `习惯打卡 ${habitSummary.done}/${habitSummary.total}` : '点击进入今日清单' }}
+          </router-link>
+
+          <Transition name="ov-pop">
+            <div v-if="activePopover === 'tasks'" class="ov-popover" role="tooltip">
+              <div class="ov-pop-head">
+                <b>今日任务</b>
+                <span class="num">{{ taskSummary.done }}/{{ taskSummary.total }} 已完成</span>
+              </div>
+              <ul v-if="todayTaskPreview.length" class="ov-pop-list">
+                <li v-for="t in todayTaskPreview" :key="t.id" :class="{ 'is-done': t.done }">
+                  <i class="ov-pop-dot" :class="t.done ? 'is-done' : t.overdue ? 'is-warn' : 'is-active'"></i>
+                  <span class="ov-pop-title">{{ t.title }}</span>
+                  <small v-if="t.overdue && !t.done" class="is-warn">逾期</small>
+                  <small v-else-if="t.done" class="ov-muted">完成</small>
+                </li>
+              </ul>
+              <p v-else class="ov-pop-empty">今日暂无待办任务</p>
+              <div v-if="taskSummary.total > todayTaskPreview.length" class="ov-pop-more">
+                还有 {{ taskSummary.total - todayTaskPreview.length }} 项 · 点击卡片查看全部
+              </div>
             </div>
-          </div>
-        </router-link>
+          </Transition>
+        </div>
 
         <!-- 2. 月度预算 -->
-        <router-link class="ov-tile ov-tile-col" to="/ledger">
-          <div class="ov-tile-label">
-            <span>预算执行</span>
-            <span class="ov-em num" :class="budgetTone">{{ budgetPercentLabel }}</span>
-          </div>
-          <div class="ov-bar-track">
-            <div class="ov-bar-fill" :class="budgetTone" :style="{ width: `${budgetWidth}%` }"></div>
-          </div>
-          <div class="ov-tile-foot num">
-            <template v-if="budgetMain">
-              <span>{{ budgetMain.remaining >= 0 ? `剩 ¥${compact(budgetMain.remaining)}` : `超支 ¥${compact(Math.abs(budgetMain.remaining))}` }}</span>
-              <span class="ov-muted">日均 ¥{{ compact(dailyBudgetAllowance) }}</span>
-            </template>
-            <template v-else>
-              <span class="ov-muted">本月未设预算</span>
-              <span class="ov-em">去设定 →</span>
-            </template>
-          </div>
-        </router-link>
+        <div class="ov-tile-wrap">
+          <router-link class="ov-tile ov-tile-col" to="/ledger">
+            <div class="ov-tile-label">
+              <span>预算执行</span>
+              <span class="ov-em num" :class="budgetTone">{{ budgetPercentLabel }}</span>
+            </div>
+            <div class="ov-bar-track">
+              <div class="ov-bar-fill" :class="budgetTone" :style="{ width: `${budgetWidth}%` }"></div>
+            </div>
+            <div class="ov-tile-foot num">
+              <template v-if="budgetMain">
+                <span>{{ budgetMain.remaining >= 0 ? `剩 ¥${compact(budgetMain.remaining)}` : `超支 ¥${compact(Math.abs(budgetMain.remaining))}` }}</span>
+                <span class="ov-muted">日均 ¥{{ compact(dailyBudgetAllowance) }}</span>
+              </template>
+              <template v-else>
+                <span class="ov-muted">本月未设预算</span>
+                <span class="ov-em">去设定 →</span>
+              </template>
+            </div>
+          </router-link>
+        </div>
 
         <!-- 3. 本周工时 -->
-        <router-link class="ov-tile ov-tile-col" to="/punch">
-          <div class="ov-tile-label">
-            <span>本周工时</span>
-            <span class="ov-em num" :class="{ 'is-pos': todayWorkHours > 0 }">
-              {{ todayWorkHours > 0 ? `今日 ${todayWorkHours}h` : '今日未打卡' }}
-            </span>
-          </div>
-          <div class="ov-bars" aria-hidden="true">
-            <div
-              v-for="bar in weekBars"
-              :key="bar.key"
-              class="ov-bar-col"
-              :class="{ 'is-today': bar.isToday, 'is-ot': bar.overtime, 'is-empty': bar.minutes === 0 }"
-              :style="{ height: `${bar.height}%` }"
-            ></div>
-          </div>
-          <div class="ov-tile-foot num">
-            <span class="ov-muted">累计 {{ weekHoursLabel }}h</span>
-            <span :class="weekStats.overtimeMin > 0 ? 'ov-em' : 'ov-muted'">
-              {{ weekStats.overtimeMin > 0 ? `加班 +${hoursLabel(weekStats.overtimeMin)}h` : '正常节奏' }}
-            </span>
-          </div>
-        </router-link>
+        <div
+          class="ov-tile-wrap"
+          @mouseenter="openPopover('worktime')"
+          @mouseleave="scheduleClose('worktime')"
+          @focusin="openPopover('worktime')"
+          @focusout="scheduleClose('worktime')"
+        >
+          <router-link class="ov-tile ov-tile-col" to="/punch">
+            <div class="ov-tile-label">
+              <span>本周工时</span>
+              <span class="ov-em num" :class="{ 'is-pos': todayWorkHours > 0 }">
+                {{ todayWorkHours > 0 ? `今日 ${todayWorkHours}h` : '今日未打卡' }}
+              </span>
+            </div>
+            <div class="ov-bars" aria-hidden="true">
+              <div
+                v-for="bar in weekBars"
+                :key="bar.key"
+                class="ov-bar-col"
+                :class="{ 'is-today': bar.isToday, 'is-ot': bar.overtime, 'is-empty': bar.minutes === 0 }"
+                :style="{ height: `${bar.height}%` }"
+              ></div>
+            </div>
+            <div class="ov-tile-foot num">
+              <span class="ov-muted">累计 {{ weekHoursLabel }}h</span>
+              <span :class="weekStats.overtimeMin > 0 ? 'ov-em' : 'ov-muted'">
+                {{ weekStats.overtimeMin > 0 ? `加班 +${hoursLabel(weekStats.overtimeMin)}h` : '正常节奏' }}
+              </span>
+            </div>
+          </router-link>
+
+          <Transition name="ov-pop">
+            <div v-if="activePopover === 'worktime'" class="ov-popover ov-popover-top" role="tooltip">
+              <div class="ov-pop-head">
+                <b>本周工时</b>
+                <span class="num">累计 {{ weekHoursLabel }}h</span>
+              </div>
+              <ul class="ov-pop-list ov-pop-week">
+                <li v-for="bar in weekBars" :key="bar.key" :class="{ 'is-today': bar.isToday }">
+                  <span class="ov-pop-day">{{ bar.weekday }} <small>{{ bar.shortDate }}</small></span>
+                  <span class="ov-pop-val num" :class="{ 'is-ot': bar.overtime, 'ov-muted': bar.minutes === 0 }">
+                    {{ bar.minutes > 0 ? `${bar.hoursText}h` : '未打卡' }}
+                    <em v-if="bar.overtimeMin > 0" class="ov-pop-ot">+{{ hoursLabel(bar.overtimeMin) }}h</em>
+                  </span>
+                </li>
+              </ul>
+            </div>
+          </Transition>
+        </div>
 
         <!-- 4. 今日流水 -->
-        <router-link class="ov-tile ov-tile-col" to="/ledger/transactions">
-          <div class="ov-tile-label">
-            <span>今日流水</span>
-            <span class="ov-muted num">{{ todayTx.count }} 笔</span>
-          </div>
-          <div class="ov-tx-val num" :class="todayTx.expense > 0 ? 'is-neg' : todayTx.income > 0 ? 'is-pos' : ''">
-            {{ todayTxHeadline }}
-          </div>
-          <div class="ov-tile-sub ov-truncate">
-            {{ todayTxSub }}
-          </div>
-        </router-link>
+        <div
+          class="ov-tile-wrap"
+          @mouseenter="openPopover('tx')"
+          @mouseleave="scheduleClose('tx')"
+          @focusin="openPopover('tx')"
+          @focusout="scheduleClose('tx')"
+        >
+          <router-link class="ov-tile ov-tile-col" to="/ledger/transactions">
+            <div class="ov-tile-label">
+              <span>今日流水</span>
+              <span class="ov-muted num">{{ todayTx.count }} 笔</span>
+            </div>
+            <div class="ov-tx-val num" :class="todayTx.expense > 0 ? 'is-expense' : todayTx.income > 0 ? 'is-income' : ''">
+              {{ todayTxHeadline }}
+            </div>
+            <div class="ov-tile-sub ov-truncate">
+              {{ todayTxSub }}
+            </div>
+          </router-link>
+
+          <Transition name="ov-pop">
+            <div v-if="activePopover === 'tx'" class="ov-popover ov-popover-top ov-popover-right" role="tooltip">
+              <div class="ov-pop-head">
+                <b>今日流水</b>
+                <span class="num">{{ todayTx.count }} 笔</span>
+              </div>
+              <ul v-if="todayTxPreview.length" class="ov-pop-list">
+                <li v-for="row in todayTxPreview" :key="row.id">
+                  <span class="ov-pop-title">{{ row.label }}</span>
+                  <strong class="ov-pop-amt num" :class="row.tone">{{ row.amountText }}</strong>
+                </li>
+              </ul>
+              <p v-else class="ov-pop-empty">今日暂无记账流水</p>
+              <div v-if="todayTx.rows.length > todayTxPreview.length" class="ov-pop-more">
+                还有 {{ todayTx.rows.length - todayTxPreview.length }} 笔 · 点击卡片查看全部
+              </div>
+            </div>
+          </Transition>
+        </div>
       </div>
     </div>
   </section>
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { useAppStore } from '../../stores/app.js'
 import { useLedgerStore } from '../../stores/ledger.js'
 import { useTasksStore } from '../../stores/tasks.js'
@@ -154,10 +243,57 @@ const tasksStore = useTasksStore()
 const worktimeStore = useWorktimeStore()
 
 const gradId = `ov-grad-${Math.random().toString(36).slice(2, 8)}`
+const expGradId = `ov-exp-grad-${Math.random().toString(36).slice(2, 8)}`
 const today = new Date()
 const todayKey = dateKeyOf(today)
 const monthKey = monthKeyOf(today)
 const monthLabel = `${today.getMonth() + 1} 月`
+const WEEKDAY_NAMES = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
+
+// 悬浮浮窗状态（桌面悬停/键盘聚焦展示，延迟 120ms 防抖关闭）
+const activePopover = ref('')
+let closeTimer = null
+
+function openPopover(key) {
+  if (closeTimer) {
+    clearTimeout(closeTimer)
+    closeTimer = null
+  }
+  activePopover.value = key
+}
+
+function scheduleClose(key) {
+  if (closeTimer) clearTimeout(closeTimer)
+  closeTimer = setTimeout(() => {
+    if (activePopover.value === key) activePopover.value = ''
+    closeTimer = null
+  }, 120)
+}
+
+onBeforeUnmount(() => {
+  if (closeTimer) clearTimeout(closeTimer)
+})
+
+// 单调平滑三次贝塞尔路径（防止 0 基线处下凹过冲）
+function smoothCurvePath(points, minY = 6, maxY = 58) {
+  if (!points.length) return ''
+  if (points.length === 1) return `M${points[0].x.toFixed(1)},${points[0].y.toFixed(1)}`
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
+  let d = `M${points[0].x.toFixed(1)},${points[0].y.toFixed(1)}`
+  for (let i = 0; i < points.length - 1; i += 1) {
+    const p0 = points[Math.max(0, i - 1)]
+    const p1 = points[i]
+    const p2 = points[i + 1]
+    const p3 = points[Math.min(points.length - 1, i + 2)]
+    const tension = 0.22
+    const cp1x = p1.x + (p2.x - p0.x) * tension
+    const cp1y = clamp(p1.y + (p2.y - p0.y) * tension, minY, maxY)
+    const cp2x = p2.x - (p3.x - p1.x) * tension
+    const cp2y = clamp(p2.y - (p3.y - p1.y) * tension, minY, maxY)
+    d += ` C${cp1x.toFixed(1)},${cp1y.toFixed(1)} ${cp2x.toFixed(1)},${cp2y.toFixed(1)} ${p2.x.toFixed(1)},${p2.y.toFixed(1)}`
+  }
+  return d
+}
 
 // 1. 本月收支 & 近 14 日趋势
 const monthSummary = computed(() => periodSummary(ledgerStore.transactions, `${monthKey}-01`, `${monthKey}-31`))
@@ -190,15 +326,18 @@ const sparkPaths = computed(() => {
   const rows = recent14.value
   const maxVal = Math.max(1, ...rows.map(r => Math.max(r.income, r.expense)))
   const w = 252
-  const h = 48
+  const h = 46
+  const baseY = 56
   const xAt = i => 4 + (rows.length > 1 ? (i / (rows.length - 1)) * w : w)
-  const yAt = v => 56 - Math.round((v / maxVal) * h)
-  const incPts = rows.map((r, i) => `${xAt(i).toFixed(1)},${yAt(r.income)}`)
-  const expPts = rows.map((r, i) => `${xAt(i).toFixed(1)},${yAt(r.expense)}`)
-  const incomeLine = `M${incPts.join(' L')}`
-  const expenseLine = `M${expPts.join(' L')}`
-  const incomeArea = `${incomeLine} L${xAt(rows.length - 1).toFixed(1)},60 L4,60 Z`
-  return { incomeLine, expenseLine, incomeArea }
+  const yAt = v => baseY - (v / maxVal) * h
+  const incPts = rows.map((r, i) => ({ x: xAt(i), y: yAt(r.income) }))
+  const expPts = rows.map((r, i) => ({ x: xAt(i), y: yAt(r.expense) }))
+  const incomeLine = smoothCurvePath(incPts, 8, baseY)
+  const expenseLine = smoothCurvePath(expPts, 8, baseY)
+  const endX = xAt(rows.length - 1).toFixed(1)
+  const incomeArea = `${incomeLine} L${endX},60 L4,60 Z`
+  const expenseArea = `${expenseLine} L${endX},60 L4,60 Z`
+  return { incomeLine, expenseLine, incomeArea, expenseArea }
 })
 
 // 2. 今日流水
@@ -209,15 +348,28 @@ const todayTx = computed(() => {
   let top = null
   for (const row of rows) {
     const amt = Number(row.amount) || 0
-    if (row.kind === 'INCOME') income += amt
-    else if (row.kind === 'EXPENSE') {
+    if (row.kind === 'INCOME' || row.kind === 'BORROW_IN' || row.kind === 'COLLECT_DEBT') income += amt
+    else if (row.kind === 'EXPENSE' || row.kind === 'LEND_OUT' || row.kind === 'REPAY_DEBT') {
       expense += amt
       if (!top || amt > Number(top.amount || 0)) top = row
     }
   }
   if (!top && rows.length) top = rows[0]
-  return { count: rows.length, income, expense, top }
+  return { count: rows.length, income, expense, top, rows }
 })
+
+const todayTxPreview = computed(() => todayTx.value.rows.slice(0, 6).map(row => {
+  const isIn = ['INCOME', 'BORROW_IN', 'COLLECT_DEBT'].includes(row.kind)
+  const isOut = ['EXPENSE', 'LEND_OUT', 'REPAY_DEBT'].includes(row.kind)
+  const label = row.note || row.categoryName || row.payee || (isIn ? '收入' : isOut ? '支出' : '转账')
+  const sign = isIn ? '+' : isOut ? '−' : ''
+  return {
+    id: row.id || `${row.occurredOn}-${row.amount}-${label}`,
+    label,
+    tone: isIn ? 'is-income' : isOut ? 'is-expense' : 'ov-muted',
+    amountText: `${sign}¥${exactMoney(row.amount)}`
+  }
+}))
 
 const todayNetLabel = computed(() => {
   const { income, expense } = todayTx.value
@@ -244,13 +396,37 @@ const todayTxSub = computed(() => {
 const ringCircumference = 2 * Math.PI * 20
 const taskSummary = computed(() => {
   const buckets = taskBuckets(tasksStore.tasks, today)
-  const completedToday = (tasksStore.tasks || []).filter(t => {
+  const completedTodayList = (tasksStore.tasks || []).filter(t => {
     if (!t || t.deleted || t.status !== 'COMPLETED') return false
     return String(t.completedAt || t.updatedAt || '').slice(0, 10) === todayKey
-  }).length
+  })
   const remaining = buckets.today.length
-  const total = remaining + completedToday
-  return { done: completedToday, remaining, total, overdue: buckets.overdue.length }
+  const total = remaining + completedTodayList.length
+  return {
+    done: completedTodayList.length,
+    remaining,
+    total,
+    overdue: buckets.overdue.length,
+    pendingList: buckets.today,
+    overdueSet: new Set(buckets.overdue.map(t => t.id)),
+    completedList: completedTodayList
+  }
+})
+
+const todayTaskPreview = computed(() => {
+  const pending = taskSummary.value.pendingList.map(t => ({
+    id: t.id,
+    title: t.title || '未命名任务',
+    done: false,
+    overdue: taskSummary.value.overdueSet.has(t.id)
+  }))
+  const done = taskSummary.value.completedList.map(t => ({
+    id: t.id,
+    title: t.title || '未命名任务',
+    done: true,
+    overdue: false
+  }))
+  return [...pending, ...done].slice(0, 6)
 })
 
 const taskRingOffset = computed(() => {
@@ -302,7 +478,6 @@ const weekHoursLabel = computed(() => hoursLabel(weekStats.value.totalMin))
 
 const weekBars = computed(() => {
   const keys = CALC.weekKeysTo(today)
-  // 补齐一周 7 天（周一到周日）
   const start = new Date(`${keys[0]}T00:00:00`)
   const full7 = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(start)
@@ -318,7 +493,11 @@ const weekBars = computed(() => {
     const minutes = mins[idx]
     return {
       key,
+      weekday: WEEKDAY_NAMES[idx] || '',
+      shortDate: key.slice(5).replace('-', '/'),
       minutes,
+      hoursText: minutes > 0 ? Number((minutes / 60).toFixed(1)) : '0',
+      overtimeMin: Math.max(0, minutes - std),
       isToday: key === todayKey,
       overtime: minutes > std,
       height: minutes > 0 ? Math.max(20, Math.round((minutes / maxMin) * 100)) : 16
@@ -345,6 +524,7 @@ function signedMoney(value) {
 <style scoped>
 .ov-card {
   position: relative;
+  z-index: 6;
   padding: 22px 24px;
   border: 1px solid rgba(255, 245, 232, 0.11);
   border-radius: var(--card-radius, 20px);
@@ -391,14 +571,14 @@ function signedMoney(value) {
 .ov-badge {
   padding: 2px 9px;
   border-radius: 999px;
-  background: rgba(130, 212, 168, 0.16);
-  color: var(--anchor-pos, #82d4a8);
+  background: rgba(242, 139, 125, 0.16);
+  color: var(--anchor-income, #f28b7d);
   font-size: 11px;
   font-weight: 650;
 }
 .ov-badge.is-neg {
-  background: rgba(235, 138, 122, 0.18);
-  color: #ef9282;
+  background: rgba(120, 212, 166, 0.16);
+  color: var(--anchor-expense, #78d4a6);
 }
 .ov-net {
   margin-top: 8px;
@@ -408,7 +588,8 @@ function signedMoney(value) {
   letter-spacing: -0.02em;
   color: var(--anchor-ink, #faf7f2);
 }
-.ov-net.is-neg { color: #ef9282; }
+.ov-net.is-income { color: var(--anchor-ink, #faf7f2); }
+.ov-net.is-expense { color: var(--anchor-expense, #78d4a6); }
 .ov-hero-meta {
   display: flex;
   flex-wrap: wrap;
@@ -416,8 +597,8 @@ function signedMoney(value) {
   margin-top: 8px;
   font-size: 12px;
 }
-.ov-hero-meta .is-pos { color: var(--anchor-pos, #82d4a8); }
-.ov-hero-meta .is-neg { color: #ef9282; }
+.ov-hero-meta .is-income { color: var(--anchor-income, #f28b7d); }
+.ov-hero-meta .is-expense { color: var(--anchor-expense, #78d4a6); }
 .ov-hero-meta .is-muted { color: var(--anchor-muted, #b6aea2); }
 
 .ov-chart-well {
@@ -443,7 +624,13 @@ function signedMoney(value) {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
+.ov-tile-wrap {
+  position: relative;
+  min-width: 0;
+  display: flex;
+}
 .ov-tile {
+  flex: 1;
   min-width: 0;
   padding: 14px 15px;
   border: 1px solid rgba(255, 245, 232, 0.09);
@@ -478,13 +665,15 @@ function signedMoney(value) {
 .ov-arrow { opacity: 0.7; }
 .ov-tile-main { font-size: 14px; font-weight: 700; color: var(--anchor-ink, #faf7f2); }
 .ov-tile-main em { font-style: normal; }
-.ov-tile-main .is-neg,
-.ov-tx-val.is-neg,
+.ov-tile-main .is-warn,
+.ov-em.is-warn { color: #e9c077; }
 .ov-em.is-neg { color: #ef9282; }
-.ov-tx-val.is-pos,
 .ov-em.is-pos { color: var(--anchor-pos, #82d4a8); }
 .ov-em { color: var(--anchor-accent, #e89a7a); font-weight: 650; }
-.ov-em.is-warn { color: #e9c077; }
+.ov-tx-val.is-income,
+.ov-pop-amt.is-income { color: var(--anchor-income, #f28b7d); }
+.ov-tx-val.is-expense,
+.ov-pop-amt.is-expense { color: var(--anchor-expense, #78d4a6); }
 .ov-em.is-muted,
 .ov-muted,
 .ov-tile-sub { color: var(--anchor-muted, #b6aea2); font-size: 11.5px; }
@@ -499,7 +688,7 @@ function signedMoney(value) {
 .ov-bar-fill {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--anchor-pos, #82d4a8), var(--anchor-accent, #e89a7a));
+  background: linear-gradient(90deg, var(--anchor-expense, #78d4a6), var(--anchor-accent, #e89a7a));
 }
 .ov-bar-fill.is-warn { background: linear-gradient(90deg, #e9c077, var(--anchor-accent, #e89a7a)); }
 .ov-bar-fill.is-neg { background: #ef9282; }
@@ -533,6 +722,134 @@ function signedMoney(value) {
   font-size: 11.5px;
 }
 
+/* 悬浮详情浮窗 */
+.ov-popover {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 10px);
+  left: 0;
+  width: min(292px, calc(100vw - 36px));
+  padding: 13px 14px;
+  border: 1px solid rgba(255, 245, 232, 0.16);
+  border-radius: 14px;
+  background: rgba(30, 26, 22, 0.96);
+  backdrop-filter: blur(14px);
+  color: var(--anchor-ink, #faf7f2);
+  box-shadow: 0 18px 42px -12px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(255, 248, 236, 0.12);
+  pointer-events: none;
+}
+.ov-popover-top {
+  top: auto;
+  bottom: calc(100% + 10px);
+}
+.ov-popover-right {
+  left: auto;
+  right: 0;
+}
+.ov-pop-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 245, 232, 0.10);
+  font-size: 12px;
+}
+.ov-pop-head b { font-size: 12.5px; color: var(--anchor-ink, #faf7f2); }
+.ov-pop-head span { font-size: 11px; color: var(--anchor-muted, #b6aea2); }
+.ov-pop-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.ov-pop-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.ov-pop-list li.is-done .ov-pop-title {
+  text-decoration: line-through;
+  color: var(--anchor-muted, #b6aea2);
+}
+.ov-pop-list li.is-today {
+  padding: 3px 6px;
+  margin: -3px -6px;
+  border-radius: 7px;
+  background: rgba(255, 248, 236, 0.08);
+}
+.ov-pop-dot {
+  flex: 0 0 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.ov-pop-dot.is-active { background: var(--anchor-accent, #e89a7a); }
+.ov-pop-dot.is-done { background: var(--anchor-pos, #82d4a8); }
+.ov-pop-dot.is-warn { background: #e9c077; }
+.ov-pop-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--anchor-ink, #faf7f2);
+}
+.ov-pop-day {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--anchor-ink, #faf7f2);
+}
+.ov-pop-day small {
+  color: var(--anchor-muted, #b6aea2);
+  font-size: 11px;
+}
+.ov-pop-val {
+  font-weight: 650;
+  color: var(--anchor-ink, #faf7f2);
+}
+.ov-pop-val.is-ot { color: var(--anchor-accent, #e89a7a); }
+.ov-pop-ot {
+  margin-left: 5px;
+  font-style: normal;
+  font-size: 11px;
+  color: var(--anchor-accent, #e89a7a);
+}
+.ov-pop-amt {
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 650;
+}
+.ov-pop-empty {
+  margin: 4px 0 2px;
+  font-size: 12px;
+  color: var(--anchor-muted, #b6aea2);
+}
+.ov-pop-more {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px dashed rgba(255, 245, 232, 0.10);
+  font-size: 11px;
+  color: var(--anchor-muted, #b6aea2);
+}
+
+.ov-pop-enter-active,
+.ov-pop-leave-active {
+  transition: opacity 0.14s ease, transform 0.14s var(--ease-tactile, ease);
+}
+.ov-pop-enter-from,
+.ov-pop-leave-to {
+  opacity: 0;
+  transform: translateY(4px);
+}
+
 @media (max-width: 1024px) {
   .ov-grid { grid-template-columns: 1fr; gap: 16px; }
   .ov-hero { padding: 0 0 14px; border-right: 0; border-bottom: 1px solid rgba(255, 245, 232, 0.10); border-radius: 0; }
@@ -540,5 +857,6 @@ function signedMoney(value) {
 @media (max-width: 640px) {
   .ov-card { padding: 18px 16px; }
   .ov-tiles { grid-template-columns: 1fr; gap: 10px; }
+  .ov-popover { display: none; }
 }
 </style>

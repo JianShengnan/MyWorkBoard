@@ -19,10 +19,16 @@ const props = defineProps({
   type: { type: String, default: 'other' },
   color: { type: String, default: '' },
   title: { type: String, default: '' },
+  name: { type: String, default: '' },
   compact: Boolean
 })
 
-const component = computed(() => ledgerIconComponent(props.icon, ledgerIconFallback(props.type), props.type))
+const component = computed(() => ledgerIconComponent(
+  props.icon,
+  ledgerIconFallback(props.type),
+  props.type,
+  props.name || props.title
+))
 const resolvedColor = computed(() => props.color || '')
 const colorMix = computed(() => resolvedColor.value ? `color-mix(in srgb, ${resolvedColor.value} 35%, var(--line))` : '')
 </script>

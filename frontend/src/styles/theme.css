@@ -1493,18 +1493,18 @@ html.dark[data-theme][data-palette="indigo"] {
 :root,
 html[data-theme="sun"] {
   --chart-axis:#5f6775; --chart-grid:#e2e6ee; --chart-axis-line:#d3d9e4;
-  --income:#176149; --expense:#9b3042;
+  --income:#c84034; --expense:#2b7d59;
 }
 html[data-theme="ocean"] { --chart-axis:#42616a; --chart-grid:#dcebed; --chart-axis-line:#c9dfe2; }
 html[data-theme="forest"] { --chart-axis:#4a6252; --chart-grid:#e0e9e2; --chart-axis-line:#ceddd1; }
 html[data-theme="berry"] { --chart-axis:#6b5560; --chart-grid:#eee0e7; --chart-axis-line:#e0ccd6; }
 html[data-theme="night"] {
   --chart-axis:#b9c0cc; --chart-grid:#3a4350; --chart-axis-line:#4a5464;
-  --income:#65d2a6; --expense:#ff8b9c;
+  --income:#f08275; --expense:#68c698;
 }
 html.dark {
   --chart-axis:#b9c0cc; --chart-grid:#3a4350; --chart-axis-line:#4a5464;
-  --income:#65d2a6; --expense:#ff8b9c;
+  --income:#f08275; --expense:#68c698;
 }
 body { background:var(--canvas-grad, var(--paper)); color:var(--ink); }
 .app-shell { display:block; min-height:100vh; background:transparent; }
@@ -1669,8 +1669,8 @@ body { background:var(--canvas-grad, var(--paper)); color:var(--ink); }
 .ledger-summary-grid > .card { position:relative; min-height:146px; padding:22px 26px 22px 28px !important; border:1px solid var(--line) !important; border-radius:var(--card-radius,20px) !important; background:linear-gradient(180deg,var(--surface-top),var(--surface-bot)) !important; box-shadow:var(--card-shadow) !important; transition:box-shadow .22s var(--ease-tactile), border-color .22s var(--ease-tactile); }
 .ledger-summary-grid > .card:hover { transform:none; border-color:var(--line2) !important; box-shadow:var(--card-shadow-hover) !important; }
 .ledger-summary-grid > .card::before { content:''; position:absolute; left:0; top:18px; bottom:18px; width:4.5px; border-radius:0 4px 4px 0; }
-.ledger-summary-grid > .card:nth-child(1)::before { background:var(--tactile-income,#2e7755); }
-.ledger-summary-grid > .card:nth-child(2)::before { background:var(--down,#b94a39); }
+.ledger-summary-grid > .card:nth-child(1)::before { background:var(--income,#c84034); }
+.ledger-summary-grid > .card:nth-child(2)::before { background:var(--expense,#2b7d59); }
 .ledger-summary-grid > .card:nth-child(3)::before { background:var(--cat-3-fg,#44698c); }
 .ledger-summary-grid > .card::after { display:none; }
 .summary-value { margin-top:12px; font-size:32px; letter-spacing:-.02em; }.summary-meta { margin-top:8px; }
@@ -2228,10 +2228,10 @@ html[data-theme="night"] .page-toolbar .basis-seg button.on {
 
 .ledger-summary-grid > .card .summary-label,
 .ledger-summary-grid > .card .summary-meta { color:var(--muted); }
-.ledger-summary-grid > .card:nth-child(1) .summary-value { color:var(--tactile-income,#2e7755); }
-.ledger-summary-grid > .card:nth-child(2) .summary-value { color:var(--down,#b94a39); }
-.ledger-summary-grid > .card:nth-child(3) .summary-value.income { color:var(--tactile-income,#2e7755); }
-.ledger-summary-grid > .card:nth-child(3) .summary-value.expense { color:var(--down,#b94a39); }
+.ledger-summary-grid > .card:nth-child(1) .summary-value { color:var(--income,#c84034); }
+.ledger-summary-grid > .card:nth-child(2) .summary-value { color:var(--expense,#2b7d59); }
+.ledger-summary-grid > .card:nth-child(3) .summary-value.income { color:var(--income,#c84034); }
+.ledger-summary-grid > .card:nth-child(3) .summary-value.expense { color:var(--expense,#2b7d59); }
 
 .agent-action-form footer .primary,
 .agent-confirmation-summary footer .primary,

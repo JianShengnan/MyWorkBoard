@@ -3,8 +3,8 @@
     <div class="flow-filter-section">
       <div class="flow-filter-heading"><span>日期范围</span><button type="button" @click="emit('reset-period')">全部</button></div>
       <div class="flow-date-grid">
-        <label>开始<input :value="model.from" class="ui-input" type="date" @input="set('from', $event.target.value)"></label>
-        <label>结束<input :value="model.to" class="ui-input" type="date" @input="set('to', $event.target.value)"></label>
+        <label>开始<TactileDatePicker :model-value="model.from" :max="model.to" size="sm" clearable aria-label="开始日期" @update:model-value="set('from', $event)" /></label>
+        <label>结束<TactileDatePicker :model-value="model.to" :min="model.from" size="sm" clearable aria-label="结束日期" @update:model-value="set('to', $event)" /></label>
       </div>
       <div class="flow-quick-periods">
         <button type="button" @click="emit('quick-period', 'month')">本月</button>
@@ -33,6 +33,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import Button from '../ui/Button.vue'
+import TactileDatePicker from '../ui/TactileDatePicker.vue'
 import { exactLedgerSecondaryCategory, filterLedgerPrimaryCategories, filterLedgerSecondaryCategories, ledgerCategoryParent } from './ledgerCategoryMatcher'
 
 const props = defineProps({

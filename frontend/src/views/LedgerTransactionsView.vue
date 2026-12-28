@@ -72,7 +72,7 @@
                   <td v-for="column in visibleColumns" :key="column.key" :class="columnClass(column)" :style="columnStickyStyle(column)">
                     <template v-if="column.key==='date'"><span class="flow-date">{{ formatDate(item.occurredOn) }}</span></template>
                     <template v-else-if="column.key==='kind'"><span class="flow-kind" :class="`tone-${kindMeta(item.kind).tone}`">{{ kindMeta(item.kind).label }}</span></template>
-                    <template v-else-if="column.key==='category'"><span class="flow-resource"><LedgerResourceIcon :icon="item.categoryIcon || item.parentCategoryIcon" type="category" :color="item.categoryColor || item.parentCategoryColor" compact /><span><b class="flow-category">{{ item.parentCategoryName || item.categoryName || (item.kind==='TRANSFER'?'账户互转':'未分类') }}</b><small v-if="item.parentCategoryName && item.categoryName">{{ item.categoryName }}</small></span></span></template>
+                    <template v-else-if="column.key==='category'"><span class="flow-resource"><LedgerResourceIcon :icon="item.categoryIcon || item.parentCategoryIcon" type="category" :name="item.categoryName || item.parentCategoryName || ''" :color="item.categoryColor || item.parentCategoryColor" compact /><span><b class="flow-category">{{ item.parentCategoryName || item.categoryName || (item.kind==='TRANSFER'?'账户互转':'未分类') }}</b><small v-if="item.parentCategoryName && item.categoryName">{{ item.categoryName }}</small></span></span></template>
                     <template v-else-if="column.key==='account'"><span>{{ item.accountName }}</span></template>
                     <template v-else-if="column.key==='targetAccount'"><span>{{ item.targetAccountName||'—' }}</span></template>
                     <template v-else-if="column.key==='payee'"><span>{{ item.payee||'—' }}</span></template>
@@ -87,7 +87,7 @@
                   <td v-for="column in visibleColumns" :key="column.key" :class="columnClass(column)" :style="columnStickyStyle(column)">
                     <template v-if="column.key==='date'"><span class="flow-date">{{ formatDate(item.occurredOn) }}</span></template>
                     <template v-else-if="column.key==='kind'"><span class="flow-kind" :class="`tone-${kindMeta(item.kind).tone}`">{{ kindMeta(item.kind).label }}</span></template>
-                    <template v-else-if="column.key==='category'"><span class="flow-resource"><LedgerResourceIcon :icon="item.categoryIcon || item.parentCategoryIcon" type="category" :color="item.categoryColor || item.parentCategoryColor" compact /><span><b class="flow-category">{{ item.parentCategoryName || item.categoryName || (item.kind==='TRANSFER'?'账户互转':'未分类') }}</b><small v-if="item.parentCategoryName && item.categoryName">{{ item.categoryName }}</small></span></span></template>
+                    <template v-else-if="column.key==='category'"><span class="flow-resource"><LedgerResourceIcon :icon="item.categoryIcon || item.parentCategoryIcon" type="category" :name="item.categoryName || item.parentCategoryName || ''" :color="item.categoryColor || item.parentCategoryColor" compact /><span><b class="flow-category">{{ item.parentCategoryName || item.categoryName || (item.kind==='TRANSFER'?'账户互转':'未分类') }}</b><small v-if="item.parentCategoryName && item.categoryName">{{ item.categoryName }}</small></span></span></template>
                     <template v-else-if="column.key==='account'"><span>{{ item.accountName }}</span></template><template v-else-if="column.key==='targetAccount'"><span>{{ item.targetAccountName||'—' }}</span></template><template v-else-if="column.key==='payee'"><span>{{ item.payee||'—' }}</span></template><template v-else-if="column.key==='member'"><span>{{ item.member||'—' }}</span></template><template v-else-if="column.key==='project'"><span v-if="item.project" class="flow-resource"><LedgerResourceIcon :icon="item.projectIcon" type="project" :color="item.projectColor" compact /><span>{{ item.project }}</span></span><span v-else>—</span></template><template v-else-if="column.key==='note'"><span class="flow-note" :title="item.note||''">{{ item.note||'—' }}</span></template><template v-else-if="column.key==='amount'"><b :class="amountClass(item)">{{ amountPrefix(item) }}¥{{ money(item.amount) }}</b></template>
                   </td><td class="flow-row-actions fixed-actions"><span class="flow-row-actions-inner"><LedgerActionIcon v-if="canWriteOwn" action="copy" label="复制流水" @click="openCopy(item)" /><LedgerActionIcon v-if="canWrite(item)" action="edit" label="编辑流水" @click="openEdit(item)" /><LedgerActionIcon v-if="canWrite(item)" action="delete" label="删除流水" @click="deleteTarget=item" /></span></td>
                 </tr></template></tbody>
@@ -609,8 +609,8 @@ onBeforeUnmount(() => {
 .flow-summary-list { display: flex; flex-direction: column; gap: 10px; padding: 14px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line) }
 .flow-summary-list div { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--muted); font-size: 12px }
 .flow-summary-list b { font-size: 13px; font-variant-numeric: tabular-nums }
-.flow-income { color: var(--tactile-income, #2e7755) !important }
-.flow-expense { color: var(--down, #b94a39) !important }
+.flow-income { color: var(--income, #c84034) !important }
+.flow-expense { color: var(--expense, #2b7d59) !important }
 .flow-transfer { color: var(--ink2) !important }
 .flow-kind-summary { display: flex; flex-direction: column; gap: 2px; padding-top: 12px }
 .flow-kind-summary button { display: flex; align-items: center; justify-content: space-between; height: 34px; padding: 0 10px; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--ink2); font-size: 12px; transition: background .15s ease, color .15s ease, border-color .15s ease }
@@ -618,7 +618,7 @@ onBeforeUnmount(() => {
 .flow-kind-summary button.active { background: var(--tactile-accent-soft, var(--accent-soft)); border-color: color-mix(in srgb, var(--tactile-accent, var(--accent)) 28%, transparent); color: var(--ink); font-weight: 600 }
 .flow-kind-summary button span { display: inline-flex; align-items: center; gap: 8px }
 .flow-kind-summary i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted) }
-.flow-kind-summary i.tone-in { background: var(--tactile-income, #2e7755) }.flow-kind-summary i.tone-out { background: var(--down, #b94a39) }.flow-kind-summary i.tone-transfer { background: var(--ink2) }
+.flow-kind-summary i.tone-in { background: var(--income, #c84034) }.flow-kind-summary i.tone-out { background: var(--expense, #2b7d59) }.flow-kind-summary i.tone-transfer { background: var(--ink2) }
 .flow-card-title { display: flex; align-items: center; justify-content: space-between; margin-bottom: 17px; color: var(--ink); font-size: 13px; font-weight: 700 }
 .flow-card-title small { color: var(--muted); font-size: 12px; font-weight: 500 }
 .flow-main { min-width: 0 }
@@ -670,8 +670,8 @@ onBeforeUnmount(() => {
 .flow-resource { display: inline-flex; min-width: 0; align-items: center; gap: 7px; vertical-align: middle }
 .flow-resource>span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .flow-kind { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 9px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink2); background: var(--well-bg); font-size: 11px; font-weight: 600 }
-.flow-kind.tone-in { color: var(--tactile-income, #2e7755); border-color: color-mix(in srgb, var(--tactile-income, #2e7755) 26%, transparent); background: var(--income-soft, color-mix(in srgb, var(--tactile-income, #2e7755) 10%, var(--card))) }
-.flow-kind.tone-out { color: var(--down, #b94a39); border-color: color-mix(in srgb, var(--down, #b94a39) 24%, transparent); background: var(--expense-soft, color-mix(in srgb, var(--down, #b94a39) 10%, var(--card))) }
+.flow-kind.tone-in { color: var(--income, #c84034); border-color: color-mix(in srgb, var(--income, #c84034) 26%, transparent); background: var(--income-soft, color-mix(in srgb, var(--income, #c84034) 10%, var(--card))) }
+.flow-kind.tone-out { color: var(--expense, #2b7d59); border-color: color-mix(in srgb, var(--expense, #2b7d59) 24%, transparent); background: var(--expense-soft, color-mix(in srgb, var(--expense, #2b7d59) 10%, var(--card))) }
 .flow-kind.tone-transfer { color: var(--ink2) }
 .flow-date { font-variant-numeric: tabular-nums }
 .note-column { width: 120px; max-width: 120px }

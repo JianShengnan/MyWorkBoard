@@ -1458,7 +1458,9 @@ public class LedgerBookService {
 
     private String icon(Object value, String fallback) {
         String result = textOr(value, fallback).toLowerCase(Locale.ROOT);
-        if (!RESOURCE_ICONS.contains(result)) throw new IllegalArgumentException("图标类型不正确");
+        if (!RESOURCE_ICONS.contains(result) && !result.matches("[a-z0-9][a-z0-9-]{0,39}")) {
+            throw new IllegalArgumentException("图标类型不正确");
+        }
         return result;
     }
 

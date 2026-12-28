@@ -25,8 +25,8 @@
 
     <Dialog v-model:open="customDlg" title="自定义统计范围">
       <div class="custom-dates">
-        <label>开始日期<Input v-model="customStart" type="date" /></label>
-        <label>结束日期<Input v-model="customEnd" type="date" /></label>
+        <label>开始日期<TactileDatePicker v-model="customStart" :max="customEnd" aria-label="开始日期" /></label>
+        <label>结束日期<TactileDatePicker v-model="customEnd" :min="customStart" aria-label="结束日期" /></label>
       </div>
       <template #footer>
         <Button variant="ghost" @click="customDlg = false">取消</Button>
@@ -99,6 +99,7 @@ import Input from '../components/ui/Input.vue'
 import Dialog from '../components/ui/Dialog.vue'
 import LedgerReportChart from '../components/ledger/LedgerReportChart.vue'
 import TactileSelect from '../components/ui/TactileSelect.vue'
+import TactileDatePicker from '../components/ui/TactileDatePicker.vue'
 import { useAppStore } from '../stores/app'
 import { useWorktimeStore } from '../stores/worktime.js'
 import { CALC } from '../utils/calc'

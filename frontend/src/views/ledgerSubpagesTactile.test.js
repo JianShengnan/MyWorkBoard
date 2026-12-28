@@ -21,9 +21,9 @@ test('LedgerReportsView replaces neon/yellow banners with dark 3D anchor surface
   assert.match(reportsView, /\.flow-summary-banner[\s\S]*var\(--anchor-bg\)/)
   assert.match(reportsView, /\.account-summary-banner[\s\S]*var\(--anchor-bg\)/)
   assert.match(reportsView, /\.month-summary-banner[\s\S]*var\(--anchor-bg\)/)
-  // Green = income, Coral/Red = expense
-  assert.match(reportsView, /\.income\s*\{\s*color:\s*var\(--tactile-income/)
-  assert.match(reportsView, /\.expense\s*\{\s*color:\s*var\(--down/)
+  // Red = income (--income), Green = expense (--expense)
+  assert.match(reportsView, /\.income[\s\S]*color:\s*var\(--income/)
+  assert.match(reportsView, /\.expense[\s\S]*color:\s*var\(--expense/)
   assert.doesNotMatch(reportsView, /\.income\s*\{\s*color:\s*var\(--down\)\s*!important/)
   assert.doesNotMatch(reportsView, /\.expense\s*\{\s*color:\s*var\(--up\)\s*!important/)
   // ECharts uses $tactile-accent instead of inline-yellow-clashing $accent

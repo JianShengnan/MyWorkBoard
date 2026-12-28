@@ -2,7 +2,7 @@
   <div class="transaction-editor-grid">
     <label>流水类型<TactileSelect v-model="model.kind" :options="kinds" :disabled="lockKind" aria-label="流水类型" @change="handleKindChange" /></label>
     <label>金额<input v-model="model.amount" class="ui-input" type="number" min="0.01" step="0.01" required></label>
-    <label>日期<input v-model="model.occurredOn" class="ui-input" type="date" required></label>
+    <label>日期<TactileDatePicker v-model="model.occurredOn" aria-label="交易日期" /></label>
     <label>{{ model.kind === 'TRANSFER' ? '转出账户' : '账户' }}<TactileSelect v-model="model.accountId" :options="accountOptions" placeholder="选择账户" aria-label="账户" @change="handleAccountChange" /></label>
     <label v-if="model.kind === 'TRANSFER'">转入账户<TactileSelect v-model="model.targetAccountId" :options="transferTargetOptions" placeholder="选择账户" aria-label="转入账户" /></label>
     <LedgerCategoryCombobox v-if="requiresCategory" v-model="model.categoryId" :kind="model.kind" :categories="categories" :usage-transactions="usageTransactions" />
@@ -16,6 +16,7 @@
 <script setup>
 import { computed } from 'vue'
 import TactileSelect from '../ui/TactileSelect.vue'
+import TactileDatePicker from '../ui/TactileDatePicker.vue'
 import LedgerCategoryCombobox from './LedgerCategoryCombobox.vue'
 import { rankLedgerOptions } from './ledgerPreferences'
 

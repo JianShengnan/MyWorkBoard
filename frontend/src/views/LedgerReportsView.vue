@@ -74,9 +74,9 @@
           </div>
           <template v-if="pickerMode === 'custom'">
             <div class="custom-date-range">
-              <label>开始日期<input v-model="draftCustomFrom" type="date" /></label>
+              <label>开始日期<TactileDatePicker v-model="draftCustomFrom" :max="draftCustomTo" size="sm" aria-label="开始日期" /></label>
               <span aria-hidden="true">—</span>
-              <label>结束日期<input v-model="draftCustomTo" type="date" /></label>
+              <label>结束日期<TactileDatePicker v-model="draftCustomTo" :min="draftCustomFrom" size="sm" aria-label="结束日期" /></label>
             </div>
             <div class="custom-date-actions">
               <button type="button" @click="cancelCustomRange">取消</button>
@@ -616,9 +616,13 @@
       <div class="project-category-dashboard-grid">
         <div class="statistics-column">
           <Card class="project-balance-card">
-            <LedgerResourceIcon icon="folder" type="project" color="#6d55c4" />
-            <b>按项目分类看结余</b>
-            <span>结余 <strong :class="projectSummary.net >= 0 ? 'income' : 'expense'">¥{{ money(projectSummary.net) }}</strong></span>
+            <div class="project-balance-inner">
+              <div class="project-balance-title">
+                <LedgerResourceIcon icon="folder" type="project" color="#6d55c4" />
+                <b>按项目分类看结余</b>
+              </div>
+              <span class="project-balance-amount">结余 <strong :class="projectSummary.net >= 0 ? 'income' : 'expense'">¥{{ money(projectSummary.net) }}</strong></span>
+            </div>
           </Card>
 
           <Card class="statistics-distribution-card">
@@ -662,9 +666,13 @@
       <div class="project-dashboard-grid">
         <div class="statistics-column">
           <Card class="project-balance-card">
-            <LedgerResourceIcon icon="folder" type="project" color="#6d55c4" />
-            <b>总毛利</b>
-            <span>结余 <strong :class="projectSummary.net >= 0 ? 'income' : 'expense'">¥{{ money(projectSummary.net) }}</strong></span>
+            <div class="project-balance-inner">
+              <div class="project-balance-title">
+                <LedgerResourceIcon icon="folder" type="project" color="#6d55c4" />
+                <b>总毛利</b>
+              </div>
+              <span class="project-balance-amount">结余 <strong :class="projectSummary.net >= 0 ? 'income' : 'expense'">¥{{ money(projectSummary.net) }}</strong></span>
+            </div>
           </Card>
 
           <Card class="project-ranking-card">
@@ -711,12 +719,13 @@ import html2canvas from 'html2canvas'
 import Card from '../components/ui/Card.vue'
 import Empty from '../components/ui/Empty.vue'
 import Table from '../components/ui/Table.vue'
+import TactileDatePicker from '../components/ui/TactileDatePicker.vue'
 import LedgerReportChart from '../components/ledger/LedgerReportChart.vue'
 import LedgerResourceIcon from '../components/ledger/LedgerResourceIcon.vue'
 import LedgerActionIcon from '../components/ledger/LedgerActionIcon.vue'
 import LoadingOverlay from '../components/ledger/LoadingOverlay.vue'
 import { categoryColor, categorySeries, resourceSeries, stableResourceColor } from '../components/ledger/chartPalette'
-import { accountBalancesAt, totalLedgerAssets } from '../components/ledger/ledgerAccounting'
+import { accountBalancesAt, liabilityEntries, totalLedgerAssets, totalLedgerLiabilities } from '../components/ledger/ledgerAccounting'
 import { apiLedgerMonthlyAnalysis, apiListLedgerBudgets } from '../../packages/api-client/src/index.js'
 import { useLedgerStore } from '../stores/ledger'
 
@@ -1020,10 +1029,10 @@ const reportRows = computed(() => ledger.transactions.filter(item =>
   !item.deleted && String(item.occurredOn || '') >= rangeDates.value.from && String(item.occurredOn || '') <= rangeDates.value.to))
 const summary = computed(() => summarize(reportRows.value))
 const totalAssets = computed(() => totalLedgerAssets(activeAccounts.value, ledger.transactions))
-const totalLiabilities = computed(() => liabilityAccounts.value.reduce((total, item) => total + Math.abs(Number(item.balance || 0)), 0))
+const totalLiabilities = computed(() => totalLedgerLiabilities(activeAccounts.value, ledger.transactions))
 const periodAccountBalances = computed(() => accountBalancesAt(activeAccounts.value, ledger.transactions, rangeDates.value.to))
-const periodAssetAccounts = computed(() => accountRankingRows(periodAccountBalances.value.filter(item => !item.liability)))
-const periodLiabilityAccounts = computed(() => accountRankingRows(periodAccountBalances.value.filter(item => item.liability)))
+const periodAssetAccounts = computed(() => accountRankingRows(periodAccountBalances.value.filter(item => !item.liability && Number(item.balance || 0) > 0)))
+const periodLiabilityAccounts = computed(() => accountRankingRows(liabilityEntries(periodAccountBalances.value, ledger.transactions, rangeDates.value.to)))
 const periodTotalAssets = computed(() => totalLedgerAssets(periodAccountBalances.value, ledger.transactions, rangeDates.value.to))
 const periodTotalLiabilities = computed(() => periodLiabilityAccounts.value.reduce((total, item) => total + item.amount, 0))
 const periodNetAssets = computed(() => periodTotalAssets.value - periodTotalLiabilities.value)
@@ -1033,9 +1042,10 @@ const netAssetTrendRows = computed(() => {
   }
   return Array.from({ length: 12 }, (_, index) => {
     const month = `${period.value}-${String(index + 1).padStart(2, '0')}`
-    const balances = accountBalancesAt(activeAccounts.value, ledger.transactions, endOfMonth(month))
-    const assets = totalLedgerAssets(balances, ledger.transactions, endOfMonth(month))
-    const liabilities = balances.filter(item => item.liability).reduce((total, item) => total + Math.abs(item.balance), 0)
+    const cutoff = endOfMonth(month)
+    const balances = accountBalancesAt(activeAccounts.value, ledger.transactions, cutoff)
+    const assets = totalLedgerAssets(balances, ledger.transactions, cutoff)
+    const liabilities = totalLedgerLiabilities(balances, ledger.transactions, cutoff)
     return { key: month, value: assets - liabilities }
   })
 })
@@ -1432,7 +1442,7 @@ const ResourceRanking = defineComponent({
             }),
             rankingDetails(
               item, Math.max(3, Math.abs(value) / maxAmount * 100),
-              item.color || (positive ? 'var(--tactile-income, #2e7755)' : 'var(--down, #b94a39)'),
+              item.color || (positive ? 'var(--income, #c84034)' : 'var(--expense, #2b7d59)'),
               `${positive ? '' : '−'}${money(Math.abs(value))}`,
               valueLabelTone(item, positive)
             )
@@ -1459,26 +1469,38 @@ const CashflowCompare = defineComponent({
     return () => {
       if (!props.rows.length) return h(Empty, { description: props.type === 'project' ? '当前没有项目数据' : '当前没有成员数据' })
       const maxValue = Math.max(...props.rows.flatMap(item => [Number(item.income || 0), Number(item.expense || 0)]), 1)
-      return h('div', { class: 'cashflow-compare' }, props.rows.slice(0, 12).map(item => {
+      return h('div', { class: 'cashflow-compare' }, props.rows.slice(0, 12).map((item, index) => {
         const entityId = props.type === 'project' ? item.projectId : item.memberId
         const clickable = Boolean(entityId)
         const rowTag = clickable ? 'button' : 'div'
+        const incPct = item.income ? Math.max(3, Number(item.income || 0) / maxValue * 100) : 0
+        const expPct = item.expense ? Math.max(3, Number(item.expense || 0) / maxValue * 100) : 0
         return h(rowTag, {
           class: ['cashflow-compare-row', { clickable }],
           key: `${props.type}-${entityId || item.name}`,
           type: rowTag === 'button' ? 'button' : undefined,
           onClick: clickable ? () => emit('select', item) : undefined
         }, [
+          h('span', { class: 'cashflow-rank' }, String(index + 1)),
           h(LedgerResourceIcon, { icon: item.icon, type: props.type, color: item.color, title: item.name }),
           h('div', { class: 'cashflow-compare-main' }, [
-            h('div', { class: 'cashflow-compare-name' }, [h('b', { title: item.name }, item.name), h('span', `${item.count} 笔`)]),
-            h('div', { class: 'cashflow-compare-bars' }, [
-              h('span', { class: 'cashflow-bar income-bar', style: { width: `${Math.max(item.income ? 4 : 0, Number(item.income || 0) / maxValue * 100)}%` } }),
-              h('span', { class: 'cashflow-bar expense-bar', style: { width: `${Math.max(item.expense ? 4 : 0, Number(item.expense || 0) / maxValue * 100)}%` } })
+            h('div', { class: 'cashflow-compare-name' }, [
+              h('div', { class: 'cashflow-compare-identity' }, [
+                h('b', { title: item.name }, item.name),
+                h('small', `${item.count} 笔`)
+              ]),
+              h('div', { class: 'cashflow-compare-values num' }, [
+                h('span', { class: 'income' }, [h('i', { class: 'income-dot' }), `收入 ¥${money(item.income)}`]),
+                h('span', { class: 'expense' }, [h('i', { class: 'expense-dot' }), `支出 ¥${money(item.expense)}`])
+              ])
             ]),
-            h('div', { class: 'cashflow-compare-values' }, [
-              h('span', [h('i', { class: 'income-dot' }), `总收入 ${money(item.income)}`]),
-              h('span', [h('i', { class: 'expense-dot' }), `总支出 ${money(item.expense)}`])
+            h('div', { class: 'cashflow-compare-bars' }, [
+              h('div', { class: 'cashflow-track' }, [
+                h('span', { class: 'cashflow-bar income-bar', style: { width: `${incPct}%` } })
+              ]),
+              h('div', { class: 'cashflow-track' }, [
+                h('span', { class: 'cashflow-bar expense-bar', style: { width: `${expPct}%` } })
+              ])
             ])
           ])
         ])
@@ -1506,42 +1528,68 @@ const TransactionSpotlight = defineComponent({
   },
   emits: ['select-entity'],
   setup(props, { emit }) {
-    return () => props.rows.length
-      ? h('div', { class: 'transaction-spotlight-list' }, props.rows.map(item => h('div', { class: 'transaction-spotlight-row', key: item.id }, [
+    return () => {
+      if (!props.rows.length) {
+        return h(Empty, { description: props.kind === 'income' ? '本期没有收入流水' : '本期没有支出流水' })
+      }
+      const maxAmount = Math.max(...props.rows.map(item => Number(item.amount || 0)), 1)
+      return h('div', { class: 'transaction-spotlight-list' }, props.rows.map((item, index) => {
+        const catName = categoryDisplayName(item)
+        const barColor = item.categoryColor || item.parentCategoryColor || (props.kind === 'income' ? 'var(--income, #c84034)' : 'var(--expense, #2b7d59)')
+        const widthPct = Math.max(4, (Number(item.amount || 0) / maxAmount) * 100)
+        return h('div', { class: 'transaction-spotlight-row', key: item.id }, [
+          h('span', { class: 'spotlight-rank' }, String(index + 1)),
           h(LedgerResourceIcon, {
             icon: item.categoryIcon || item.parentCategoryIcon,
             type: 'category',
+            name: catName,
+            title: catName,
             color: item.categoryColor || item.parentCategoryColor
           }),
           h('div', { class: 'transaction-spotlight-main' }, [
-            h('button', {
-              type: 'button',
-              onClick: () => emit('select-entity', {
-                type: 'category',
-                item: {
-                  categoryId: item.categoryId,
-                  primaryCategoryId: item.parentCategoryId,
-                  name: categoryDisplayName(item)
-                }
-              })
-            }, categoryDisplayName(item)),
-            h('span', [
-              h('button', {
-                type: 'button',
-                onClick: () => emit('select-entity', { type: 'account', item: { id: item.accountId, name: item.accountName } })
-              }, item.accountName || '未知账户'),
-              item.merchantId
-                ? h('button', {
+            h('div', { class: 'transaction-spotlight-top' }, [
+              h('div', { class: 'transaction-spotlight-meta' }, [
+                h('button', {
+                  type: 'button',
+                  class: 'spotlight-cat-btn',
+                  onClick: () => emit('select-entity', {
+                    type: 'category',
+                    item: {
+                      categoryId: item.categoryId,
+                      primaryCategoryId: item.parentCategoryId,
+                      name: catName
+                    }
+                  })
+                }, catName),
+                h('span', { class: 'spotlight-sub' }, [
+                  h('button', {
                     type: 'button',
-                    onClick: () => emit('select-entity', { type: 'merchant', item: { merchantId: item.merchantId, name: item.merchantName || item.payee } })
-                  }, item.merchantName || item.payee || '')
-                : null,
-              h('small', String(item.occurredOn || '').slice(5).replace('-', '/'))
+                    class: 'spotlight-sub-btn',
+                    onClick: () => emit('select-entity', { type: 'account', item: { id: item.accountId, name: item.accountName } })
+                  }, item.accountName || '未知账户'),
+                  item.merchantId
+                    ? h('i', { class: 'spotlight-sep', 'aria-hidden': 'true' })
+                    : null,
+                  item.merchantId
+                    ? h('button', {
+                        type: 'button',
+                        class: 'spotlight-sub-btn',
+                        onClick: () => emit('select-entity', { type: 'merchant', item: { merchantId: item.merchantId, name: item.merchantName || item.payee } })
+                      }, item.merchantName || item.payee || '')
+                    : null,
+                  h('i', { class: 'spotlight-sep', 'aria-hidden': 'true' }),
+                  h('small', String(item.occurredOn || '').slice(5).replace('-', '/'))
+                ])
+              ]),
+              h('strong', { class: ['spotlight-amount', 'num', props.kind === 'income' ? 'income' : 'expense'] }, `¥${money(item.amount)}`)
+            ]),
+            h('div', { class: 'spotlight-track' }, [
+              h('span', { style: { width: `${widthPct}%`, background: barColor } })
             ])
-          ]),
-          h('strong', { class: props.kind === 'income' ? 'income' : 'expense' }, `¥${money(item.amount)}`)
-        ])))
-      : h(Empty, { description: props.kind === 'income' ? '本期没有收入流水' : '本期没有支出流水' })
+          ])
+        ])
+      }))
+    }
   }
 })
 const RankingTable = defineComponent({
@@ -1569,7 +1617,7 @@ const TransactionTable = defineComponent({
           h('tr', { class: 'report-table-header' }, [h('th', '日期'), h('th', '分类'), h('th', '账户'), h('th', '备注'), h('th', '金额')]),
           ...props.rows.map(item => h('tr', { key: item.id }, [
             h('td', String(item.occurredOn || '').replaceAll('-', '/')),
-            h('td', [h(LedgerResourceIcon, { icon: item.categoryIcon || item.parentCategoryIcon, type: 'category', color: item.categoryColor || item.parentCategoryColor, compact: true }), h('span', categoryDisplayName(item))]),
+            h('td', [h(LedgerResourceIcon, { icon: item.categoryIcon || item.parentCategoryIcon, type: 'category', name: categoryDisplayName(item), title: categoryDisplayName(item), color: item.categoryColor || item.parentCategoryColor, compact: true }), h('span', categoryDisplayName(item))]),
             h('td', item.accountName || '—'),
             h('td', { title: item.note || item.payee || '' }, item.note || item.payee || '—'),
             h('td', { class: isIncome(item) ? 'income' : isExpense(item) ? 'expense' : '' }, `${isIncome(item) ? '+' : isExpense(item) ? '−' : ''}¥${money(item.amount)}`)
@@ -1747,7 +1795,13 @@ function openEntityTransactions(type, item) {
   } else if (type === 'account') {
     const id = String(item.accountId || item.id || '')
     if (!id) return
-    query.accountId = id
+    if (item.syntheticPayable || id === '__payable__') {
+      delete query.from
+      delete query.to
+      query.kind = 'BORROW_IN'
+    } else {
+      query.accountId = id
+    }
   } else if (type === 'merchant') {
     const id = String(item.merchantId || item.id || '')
     if (id) query.merchantId = id
@@ -3169,8 +3223,8 @@ onBeforeUnmount(() => {
 .month-summary-values { display: flex; align-items: center; gap: 16px; margin-top: 22px; color: var(--anchor-muted); font-size:12px; }
 .month-summary-values span { display: flex; align-items: baseline; gap: 6px; }
 .month-summary-values b { color: var(--anchor-ink) !important; font-size: 14px; }
-.month-summary-values b.income { color: var(--anchor-pos, #82d4a8) !important; }
-.month-summary-values b.expense { color: var(--anchor-accent, #e89a7a) !important; }
+.month-summary-values b.income { color: var(--anchor-income, #f28b7d) !important; }
+.month-summary-values b.expense { color: var(--anchor-expense, #78d4a6) !important; }
 .month-summary-values i { width: 1px; height: 16px; background: rgba(255,255,255,.18); }
 .month-narrative { min-height: 198px; padding: 28px 30px; }
 .month-narrative h3 { margin: 0 0 20px; font: 700 16px/1.4 Georgia, "Songti SC", serif; }
@@ -3281,15 +3335,16 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 14px;
+  flex-wrap: wrap;
+  gap: 8px 14px;
   margin-bottom: 8px;
 }
-.statistics-card-head h2 { margin: 0; font: 700 20px/1.2 Georgia, "Songti SC", serif; }
-.statistics-card-head > span { flex: 0 0 auto; color: var(--muted); font-size:12px; }
+.statistics-card-head h2 { margin: 0; flex: 0 0 auto; white-space: nowrap; font: 700 20px/1.2 Georgia, "Songti SC", serif; }
+.statistics-card-head > span { flex: 0 1 auto; display: inline-flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 4px 12px; color: var(--muted); font-size:12px; }
 .statistics-card-head strong,
-.statistics-card-head b { margin-left: 5px; color: var(--ink2); font-size: 15px; font-variant-numeric: tabular-nums; }
-.statistics-card-head strong.income { color: var(--tactile-income, #2e7755) !important; }
-.statistics-card-head strong.expense { color: var(--down, #b94a39) !important; }
+.statistics-card-head b { margin-left: 4px; color: var(--ink2); font-size: 15px; font-variant-numeric: tabular-nums; }
+.statistics-card-head strong.income { color: var(--income, #c84034) !important; }
+.statistics-card-head strong.expense { color: var(--expense, #2b7d59) !important; }
 .statistics-count-card { min-height: 320px; }
 .statistics-count-card :deep(.ledger-report-chart) { margin-top: 10px; }
 .statistics-distribution-card :deep(.resource-ranking),
@@ -3300,47 +3355,120 @@ onBeforeUnmount(() => {
 .statistics-debt-row small { color: var(--muted); font-size:12px; }
 .statistics-debt-row strong { color: var(--ink2); font-size: 14px; font-variant-numeric: tabular-nums; }
 .project-balance-card {
+  min-height: 88px;
+  padding: 20px 26px;
+  border-radius: 16px;
+}
+.project-balance-inner {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 104px;
-  padding: 22px 28px;
-  border-radius: 10px;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
 }
-.project-balance-card b { font: 700 20px/1.2 Georgia, "Songti SC", serif; }
-.project-balance-card > span { display: flex; align-items: baseline; gap: 7px; margin-left: auto; color: var(--muted); font-size:12px; }
-.project-balance-card strong { font: 650 16px Georgia, serif; font-variant-numeric: tabular-nums; }
-.cashflow-compare-card { min-height: 260px; }
+.project-balance-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.project-balance-title b {
+  font: 700 18px/1.25 Georgia, "Songti SC", serif;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.project-balance-amount {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.project-balance-amount strong {
+  font: 700 20px/1.1 Georgia, serif;
+  font-variant-numeric: tabular-nums;
+}
+.cashflow-compare-card { min-height: 220px; }
 .cashflow-compare-card > header { margin-bottom: 15px; }
 .cashflow-compare-card h2 { margin: 0; font: 700 20px/1.2 Georgia, "Songti SC", serif; }
-.cashflow-compare { display: flex; flex-direction: column; gap: 22px; }
-.cashflow-compare-row {
+.ledger-reports :deep(.cashflow-compare) { display: flex; flex-direction: column; gap: 18px; }
+.ledger-reports :deep(.cashflow-compare-row) {
   display: grid;
-  grid-template-columns: 34px minmax(0, 1fr);
+  grid-template-columns: 20px 32px minmax(0, 1fr);
   align-items: center;
   gap: 11px;
   width: 100%;
+  padding: 8px 10px;
+  margin: -8px -10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  transition: background .14s ease;
+}
+.ledger-reports :deep(.cashflow-compare-row.clickable) { cursor: pointer; }
+.ledger-reports :deep(.cashflow-compare-row.clickable:hover) { background: var(--tactile-accent-soft, var(--accent-soft)); }
+.ledger-reports :deep(.cashflow-rank) { color: var(--muted); font: 500 14px Georgia, serif; text-align: center; }
+.ledger-reports :deep(.cashflow-compare-main) { min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+.ledger-reports :deep(.cashflow-compare-name) { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; }
+.ledger-reports :deep(.cashflow-compare-identity) { display: inline-flex; align-items: baseline; gap: 8px; min-width: 0; }
+.ledger-reports :deep(.cashflow-compare-identity b) { overflow: hidden; font-size: 14px; font-weight: 650; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
+.ledger-reports :deep(.cashflow-compare-identity small) { flex: 0 0 auto; color: var(--muted); font-size: 12px; }
+.ledger-reports :deep(.cashflow-compare-values) { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 12px; font-weight: 600; }
+.ledger-reports :deep(.cashflow-compare-values span) { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.ledger-reports :deep(.cashflow-compare-values i) { display: inline-block; width: 6px; height: 6px; border-radius: 50%; flex: none; }
+.ledger-reports :deep(.cashflow-compare-values .income-dot) { background: var(--income, #c84034); }
+.ledger-reports :deep(.cashflow-compare-values .expense-dot) { background: var(--expense, #2b7d59); }
+.ledger-reports :deep(.cashflow-compare-bars) { display: flex; flex-direction: column; gap: 4px; }
+.ledger-reports :deep(.cashflow-track) { height: 5px; width: 100%; border-radius: 999px; background: var(--line); overflow: hidden; }
+.ledger-reports :deep(.cashflow-bar) { display: block; height: 100%; min-width: 0; border-radius: inherit; transition: width .22s ease; }
+.ledger-reports :deep(.cashflow-bar.income-bar) { background: var(--income, #c84034); }
+.ledger-reports :deep(.cashflow-bar.expense-bar) { background: var(--expense, #2b7d59); }
+/* 最大的 3 笔支出/收入（统一图 4 排行条样式） */
+.ledger-reports :deep(.transaction-spotlight-list) { display: flex; flex-direction: column; gap: 18px; margin-top: 14px; }
+.ledger-reports :deep(.transaction-spotlight-row) {
+  display: grid;
+  grid-template-columns: 20px 32px minmax(0, 1fr);
+  align-items: center;
+  gap: 11px;
+}
+.ledger-reports :deep(.spotlight-rank) { color: var(--muted); font: 500 14px Georgia, serif; text-align: center; }
+.ledger-reports :deep(.transaction-spotlight-main) { min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+.ledger-reports :deep(.transaction-spotlight-top) { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.ledger-reports :deep(.transaction-spotlight-meta) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
+.ledger-reports :deep(.spotlight-cat-btn) {
   padding: 0;
   border: 0;
   background: transparent;
   color: var(--ink);
+  font-size: 14px;
+  font-weight: 650;
+  cursor: pointer;
   text-align: left;
 }
-.cashflow-compare-row.clickable { cursor: pointer; }
-.cashflow-compare-row.clickable:hover { border-radius: 10px; background: var(--tactile-accent-soft, var(--accent-soft)); }
-.cashflow-compare-main { min-width: 0; }
-.cashflow-compare-name { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 7px; }
-.cashflow-compare-name b { overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
-.cashflow-compare-name span { flex: 0 0 auto; color: var(--muted); font-size:12px; }
-.cashflow-compare-bars { display: flex; flex-direction: column; gap: 4px; }
-.cashflow-bar { display: block; height: 5px; min-width: 0; border-radius: 5px; }
-.cashflow-bar.income-bar { background: var(--tactile-income, #2e7755); }
-.cashflow-bar.expense-bar { background: var(--down, #b94a39); }
-.cashflow-compare-values { display: flex; flex-wrap: wrap; gap: 7px 16px; margin-top: 7px; color: var(--muted); font-size:12px; }
-.cashflow-compare-values span { display: inline-flex; align-items: center; gap: 5px; }
-.cashflow-compare-values i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; }
-.cashflow-compare-values .income-dot { background: var(--tactile-income, #2e7755); }
-.cashflow-compare-values .expense-dot { background: var(--down, #b94a39); }
+.ledger-reports :deep(.spotlight-cat-btn:hover) { color: var(--accent-ink, var(--tactile-accent, var(--accent))); text-decoration: underline; }
+.ledger-reports :deep(.spotlight-sub) { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+.ledger-reports :deep(.spotlight-sub-btn) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+.ledger-reports :deep(.spotlight-sub-btn:hover) { color: var(--ink); text-decoration: underline; }
+.ledger-reports :deep(.spotlight-sep) { width: 3px; height: 3px; border-radius: 50%; background: var(--line2); display: inline-block; }
+.ledger-reports :deep(.spotlight-amount) { flex: 0 0 auto; font-size: 14px; font-weight: 700; }
+.ledger-reports :deep(.spotlight-track) { height: 5px; width: 100%; border-radius: 999px; background: var(--line); overflow: hidden; }
+.ledger-reports :deep(.spotlight-track span) { display: block; height: 100%; border-radius: inherit; }
+.ledger-reports :deep(.account-overview-row) { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 76px; padding: 12px 6px; border-bottom: 1px solid var(--line); }
+.ledger-reports :deep(.account-overview-row:last-child) { border-bottom: 0; }
+.ledger-reports :deep(.account-overview-row > b) { font-size: 15px; color: var(--ink); }
+.ledger-reports :deep(.account-overview-row > span) { display: flex; align-items: baseline; gap: 6px; }
+.ledger-reports :deep(.account-overview-row small) { color: var(--muted); font-size: 12px; }
+.ledger-reports :deep(.account-overview-row strong) { font: 650 15px Georgia, serif; font-variant-numeric: tabular-nums; }
 .resource-ranking { display: flex; flex-direction: column; gap: 20px; }
 .resource-ranking-list { display: flex; flex-direction: column; gap: 20px; }
 .resource-ranking-row {
@@ -3420,8 +3548,8 @@ onBeforeUnmount(() => {
 .flow-summary-values { display: flex; align-items: center; gap: 16px; margin-top: 22px; color: var(--anchor-muted); font-size:12px; }
 .flow-summary-values span { display: flex; align-items: baseline; gap: 7px; }
 .flow-summary-values b { color: var(--anchor-ink) !important; font-size: 14px; }
-.flow-summary-values b.income { color: var(--anchor-pos, #82d4a8) !important; }
-.flow-summary-values b.expense { color: var(--anchor-accent, #e89a7a) !important; }
+.flow-summary-values b.income { color: var(--anchor-income, #f28b7d) !important; }
+.flow-summary-values b.expense { color: var(--anchor-expense, #78d4a6) !important; }
 .flow-summary-values i { width: 1px; height: 16px; background: rgba(255,255,255,.18); }
 .milestone-row {
   display: grid;
@@ -3511,8 +3639,10 @@ onBeforeUnmount(() => {
 .summary-value,
 .milestone-value { display: block; margin: 8px 0 11px; overflow: hidden; font: 700 clamp(24px, 3vw, 34px)/1 Georgia, serif; text-overflow: ellipsis; white-space: nowrap; }
 .summary-meta { display: block; color: var(--muted); font-size:12px; }
-.income { color: var(--tactile-income, #2e7755) !important; }
-.expense { color: var(--down, #b94a39) !important; }
+.income,
+.ledger-reports :deep(.income) { color: var(--income, #c84034) !important; }
+.expense,
+.ledger-reports :deep(.expense) { color: var(--expense, #2b7d59) !important; }
 .report-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
 .report-card { overflow: hidden; padding: 24px 28px; border-radius: 10px; }
 .report-wide { grid-column: 1 / -1; }

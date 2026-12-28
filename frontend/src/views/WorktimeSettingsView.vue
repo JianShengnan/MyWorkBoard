@@ -8,11 +8,11 @@
       <h2>标准工作时间</h2>
       <div class="row">
         <div class="lbl">标准上班时间<small>每日开始计时的时刻</small></div>
-        <div class="ctl"><Input type="time" aria-label="标准上班时间" :model-value="settings.workStart" @change="value => set('workStart', value || DEFAULTS.workStart)" /></div>
+        <div class="ctl"><TactileTimePicker aria-label="标准上班时间" :model-value="settings.workStart" @change="value => set('workStart', value || DEFAULTS.workStart)" /></div>
       </div>
       <div class="row">
         <div class="lbl">标准下班时间<small>每日结束计时的时刻</small></div>
-        <div class="ctl"><Input type="time" aria-label="标准下班时间" :model-value="settings.workEnd" @change="value => set('workEnd', value || DEFAULTS.workEnd)" /></div>
+        <div class="ctl"><TactileTimePicker aria-label="标准下班时间" :model-value="settings.workEnd" @change="value => set('workEnd', value || DEFAULTS.workEnd)" /></div>
       </div>
       <div class="row">
         <div class="lbl">午休等扣除时长<small>不计入工时的分钟数</small></div>
@@ -26,7 +26,7 @@
         <label><input v-model="lunchScope" type="radio" value="NONE" /> 仅修改设置，不重算已有记录</label>
         <label><input v-model="lunchScope" type="radio" value="ALL" /> 重算全部已有记录</label>
         <label><input v-model="lunchScope" type="radio" value="FROM_DATE" /> 从指定日期开始重算</label>
-        <Input v-if="lunchScope === 'FROM_DATE'" v-model="lunchFromDate" aria-label="历史重算起始日期" type="date" />
+        <TactileDatePicker v-if="lunchScope === 'FROM_DATE'" v-model="lunchFromDate" aria-label="历史重算起始日期" />
         <small>重算会更新对应记录的午休快照、工时、加班时长和实际时薪；未选中的历史记录保持原计算口径。</small>
       </div>
       <template #footer>
@@ -69,6 +69,8 @@ import { computed, ref } from 'vue'
 import Button from '../components/ui/Button.vue'
 import Dialog from '../components/ui/Dialog.vue'
 import Input from '../components/ui/Input.vue'
+import TactileDatePicker from '../components/ui/TactileDatePicker.vue'
+import TactileTimePicker from '../components/ui/TactileTimePicker.vue'
 import Textarea from '../components/ui/Textarea.vue'
 import Toggle from '../components/ui/Toggle.vue'
 import { message } from '../services/message.js'

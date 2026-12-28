@@ -9818,10 +9818,14 @@ const SidebarSection = {
   height: 20px;
   min-width: 20px;
   max-width: 20px;
+  min-height: 20px;
+  max-height: 20px;
   flex: 0 0 20px;
+  align-self: center;
   padding: 0;
   border: 1.5px solid var(--muted);
   border-radius: 5px;
+  box-sizing: border-box;
 }
 .clone-detail-pane > header.clone-detail-toolbar .clone-detail-status-tool.completed { border-color: var(--accent); background: var(--accent); }
 .clone-detail-pane > header.clone-detail-toolbar .clone-toolbar-popover button {
@@ -10361,15 +10365,32 @@ const SidebarSection = {
   background: var(--accent);
   transition: width 180ms ease;
 }
-.clone-detail-tags-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 0; border-top: 1px solid var(--line); color: var(--muted); }
-.clone-detail-tag { position: relative; display: inline-flex; width: fit-content; max-width: 100%; align-items: center; padding: 2px 7px; border-radius: 8px; background: color-mix(in srgb, var(--task-tag-color, var(--accent)) 16%, transparent); color: color-mix(in srgb, var(--task-tag-color, var(--accent)) 76%, var(--ink)); font-size: 10px; line-height: 1.55; }
-.clone-detail-tag-remove { position: absolute; top: -5px; right: -5px; display: grid; width: 13px; height: 13px; place-items: center; padding: 0; border: 1px solid color-mix(in srgb, var(--task-tag-color, var(--accent)) 42%, var(--line)); border-radius: 50%; background: var(--card); color: color-mix(in srgb, var(--task-tag-color, var(--accent)) 82%, var(--ink)); opacity: .7; cursor: pointer; transition: opacity 120ms ease; }
-.clone-detail-tag:hover .clone-detail-tag-remove { opacity: 1; }
-.clone-detail-tag-remove:hover { background: var(--down); border-color: var(--down); color: #fff; }
-.clone-detail-tag-name { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.clone-detail-tags-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 10px 0; border-top: 1px solid var(--line); color: var(--muted); }
+.clone-detail-tag { position: relative; display: inline-flex; width: fit-content; max-width: 100%; align-items: center; gap: 4px; padding: 3px 6px 3px 9px; border-radius: 999px; background: color-mix(in srgb, var(--task-tag-color, var(--accent)) 14%, transparent); color: color-mix(in srgb, var(--task-tag-color, var(--accent)) 80%, var(--ink)); font-size: 12px; line-height: 1.35; }
+.clone-detail-tag-name { min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .clone-detail-tag-name:hover { text-decoration: underline; }
-.clone-detail-tag-remove { display: grid; place-items: center; width: 15px; height: 15px; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--ink) 16%, transparent); color: var(--card); opacity: 0; cursor: pointer; }
+.clone-detail-tag-remove {
+  position: static;
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  min-width: 16px;
+  max-width: 16px;
+  min-height: 16px;
+  max-height: 16px;
+  flex: 0 0 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--task-tag-color, var(--accent)) 18%, transparent);
+  color: inherit;
+  opacity: 0.72;
+  cursor: pointer;
+  transition: opacity 120ms ease, background-color 120ms ease, color 120ms ease;
+}
 .clone-detail-tag:hover .clone-detail-tag-remove { opacity: 1; }
+.clone-detail-tag-remove:hover { background: var(--down); color: #fff; opacity: 1; }
 .clone-detail-secondary { display: grid; gap: 16px; padding-top: 12px; }
 .clone-detail-footer { position: absolute; right: 0; bottom: 0; left: 0; z-index: 4; display: flex; min-height: 48px; align-items: center; justify-content: space-between; gap: 12px; padding: 0 16px; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--card) 98%, var(--paper)); }
 .clone-detail-footer-actions { position: relative; }

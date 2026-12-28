@@ -178,7 +178,7 @@ function onFocusOut(event) {
 .lg-ico.tone-cat-3 { background: var(--cat-3-bg); color: var(--cat-3-fg); }
 .lg-ico.tone-cat-4 { background: var(--cat-4-bg); color: var(--cat-4-fg); }
 .lg-ico.tone-cat-5 { background: var(--cat-5-bg); color: var(--cat-5-fg); }
-.lg-ico.tone-income { background: var(--income-soft); color: var(--tactile-income, var(--up)); }
+.lg-ico.tone-income { background: var(--income-soft); color: var(--income, #c84034); }
 
 .lg-title {
   min-width: 0;
@@ -207,7 +207,8 @@ function onFocusOut(event) {
   color: var(--ink);
   transition: opacity 150ms ease, transform 180ms var(--ease-tactile, ease);
 }
-.lg-amount.is-in { color: var(--tactile-income, var(--up)); }
+.lg-amount.is-in { color: var(--income, #c84034); }
+.lg-amount.is-out { color: var(--expense, #2b7d59); }
 .lg-amount.is-move { color: var(--muted); }
 
 .lg-hover-actions {

@@ -75,9 +75,9 @@
   --on-accent: #ffffff;
 
   --up: #2e7755;
-  --income-soft: #e5f2ec;
+  --income-soft: #faeae7;
   --down: #b94a39;
-  --expense-soft: #faebe8;
+  --expense-soft: #e5f3ec;
   --warn: #a87122;
 
   --anchor-bg: #2b2722;
@@ -88,6 +88,8 @@
   --anchor-muted: #b6aea2;
   --anchor-accent: #e89a7a;
   --anchor-pos: #82d4a8;
+  --anchor-income: #f28b7d;
+  --anchor-expense: #78d4a6;
 
   --cat-1-bg: #f8ece6; --cat-1-fg: #b85d3b;
   --cat-2-bg: #e7f1ec; --cat-2-fg: #347054;
@@ -157,9 +159,9 @@ html[data-theme="night"] {
   --on-accent: #1f0e08;
 
   --up: #63ba8f;
-  --income-soft: rgba(99, 186, 143, 0.16);
+  --income-soft: rgba(240, 130, 117, 0.16);
   --down: #e27d6d;
-  --expense-soft: rgba(226, 125, 109, 0.16);
+  --expense-soft: rgba(104, 198, 152, 0.16);
   --warn: #e9c077;
 
   --anchor-bg: #362923;
@@ -170,6 +172,8 @@ html[data-theme="night"] {
   --anchor-muted: #c4b6ac;
   --anchor-accent: #eea588;
   --anchor-pos: #80d6aa;
+  --anchor-income: #f49588;
+  --anchor-expense: #7cd8aa;
 
   --cat-1-bg: rgba(220, 134, 101, 0.17); --cat-1-fg: #eea487;
   --cat-2-bg: rgba(99, 186, 143, 0.16);  --cat-2-fg: #82cea2;
