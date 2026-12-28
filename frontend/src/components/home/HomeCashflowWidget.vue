@@ -90,5 +90,5 @@ function money(value) {
 .cf-chart { display: flex; min-height: 90px; flex: 1; flex-direction: column; }
 .cf-chart :deep(.ledger-report-chart-wrap) { display: flex; min-height: 0; flex: 1; flex-direction: column; }
 .cf-chart :deep(.ledger-report-chart) { flex: 1; min-height: 0; }
-.cf-more { color: var(--accent); font-weight: 650; }
+.cf-more { color: var(--accent-ink, var(--tactile-accent)); font-weight: 650; }
 </style>

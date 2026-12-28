@@ -71,5 +71,5 @@ function money(value) {
 .ct-amount small { margin-left: 5px; color: var(--muted); font-size: 10px; font-weight: 500; }
 .ct-track { height: 4px; margin-top: 4px; overflow: hidden; border-radius: 999px; background: var(--paper); }
 .ct-track i { display: block; height: 100%; border-radius: inherit; }
-.ct-more { color: var(--accent); font-weight: 650; }
+.ct-more { color: var(--accent-ink, var(--tactile-accent)); font-weight: 650; }
 </style>

@@ -456,7 +456,7 @@ watch(selectedKey, () => { editingTaskId.value = '' })
 .hc-legend { display: inline-flex; align-items: center; gap: 5px; }
 .hc-legend .hc-dot { margin-left: 5px; }
 .hc-legend .hc-dot:first-child { margin-left: 0; }
-.hc-more { color: var(--accent); font-weight: 650; }
+.hc-more { color: var(--accent-ink, var(--tactile-accent)); font-weight: 650; }
 
 @media (max-width: 900px) {
   .hc-view { min-height: 340px; }

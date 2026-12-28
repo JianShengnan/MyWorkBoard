@@ -194,7 +194,7 @@ function money(value) {
 .bd-editor .hw-btn { margin-left: auto; }
 .bd-editor .hw-btn + .hw-btn { margin-left: 0; }
 .bd-error { flex-basis: 100%; margin: 0; color: var(--down); font-size: 11px; }
-.bd-more { color: var(--accent); font-weight: 650; }
+.bd-more { color: var(--accent-ink, var(--tactile-accent)); font-weight: 650; }
 @media (max-width: 767px) {
   .bd-value { padding: 4px 6px; }
 }

@@ -16,7 +16,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 #app { min-height: 100vh; max-width: 100%; overflow-x: clip }
-a { color: var(--accent); text-decoration: none }
+a { color: var(--accent-ink, var(--tactile-accent, var(--accent))); text-decoration: none }
 .sr-only {
   position: absolute !important;
   width: 1px !important;
@@ -1439,7 +1439,7 @@ html[data-theme="berry"] {
   --accent:#a94771; --accent-soft:#f7dce8; --tactile-accent:#a94771; --tactile-accent-soft:#f7dce8; --tactile-income:#2e7755;
 }
 html[data-theme="night"] {
-  --ink:#f2efe9; --ink2:#b7b1a6; --muted:#847e74; --dim:#726c63; --line:rgba(255,248,236,.09); --line2:rgba(255,248,236,.16);
+  --ink:#f2efe9; --ink2:#b7b1a6; --muted:#968f84; --dim:#7c766d; --line:rgba(255,248,236,.09); --line2:rgba(255,248,236,.16);
   --paper:#131412; --card:#1f201d; --workspace-bg:#131412; --workspace-surface:#1f201d; --workspace-line:rgba(255,248,236,.09);
   --yellow:#e5bb39; --cream:#373224; --cyan:#24413f; --pink:#402c38; --peach:#3d3227; --violet:#302d43;
   --workspace-yellow:#373224; --workspace-cyan:#24413f; --workspace-pink:#402c38; --workspace-peach:#3d3227;
@@ -1450,10 +1450,10 @@ html[data-theme="night"] {
 html.dark {
   --paper:#131412; --card:#1f201d; --workspace-bg:#131412; --workspace-surface:#1f201d;
   --line:rgba(255,248,236,.09); --line2:rgba(255,248,236,.16);
-  --ink:#f2efe9; --ink2:#b7b1a6; --muted:#847e74;
+  --ink:#f2efe9; --ink2:#b7b1a6; --muted:#968f84;
   --tactile-accent:#dc8665; --tactile-accent-soft:rgba(220,134,101,.17); --tactile-income:#63ba8f;
 }
-html.dark[data-theme="night"] { --paper:#131412; --card:#1f201d; --workspace-bg:#131412; --workspace-surface:#1f201d; --ink:#f2efe9; --ink2:#b7b1a6; --muted:#847e74; }
+html.dark[data-theme="night"] { --paper:#131412; --card:#1f201d; --workspace-bg:#131412; --workspace-surface:#1f201d; --ink:#f2efe9; --ink2:#b7b1a6; --muted:#968f84; }
 html[data-palette="celadon"],
 html[data-theme][data-palette="celadon"] {
   --paper:#e6ebe4; --card:#fafcf9; --workspace-bg:#e6ebe4; --workspace-surface:#fafcf9;

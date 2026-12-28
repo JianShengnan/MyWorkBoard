@@ -219,7 +219,7 @@ function removeSession(id) {
 .ai-thread { display: flex; max-height: 236px; min-height: 118px; flex-direction: column; gap: 8px; overflow-y: auto; padding-right: 2px; }
 .ai-thread.is-empty { justify-content: center; }
 .ai-hint { display: grid; gap: 6px; justify-items: center; padding: 4px 8px; text-align: center; }
-.ai-mark { display: grid; width: 26px; height: 26px; place-items: center; border-radius: 9px; background: var(--accent-soft); color: var(--accent); }
+.ai-mark { display: grid; width: 26px; height: 26px; place-items: center; border-radius: 9px; background: var(--tactile-accent-soft); color: var(--accent-ink, var(--tactile-accent)); }
 .ai-mark.small { flex: 0 0 20px; width: 20px; height: 20px; border-radius: 7px; }
 .ai-hint p { margin: 0; color: var(--ink2); font-size: 11.5px; line-height: 1.6; }
 .ai-hint small { color: var(--muted); font-size: 10.5px; line-height: 1.55; }
