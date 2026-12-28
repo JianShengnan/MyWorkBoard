@@ -13,13 +13,8 @@
           <p class="muted">按任意时间段查看工时、加班、工资与时薪</p>
         </div>
         <div class="stats-filter-controls">
-          <select :value="activeQuick" class="ui-select range-select" aria-label="选择统计范围" @change="onSelectRange($event.target.value)">
-            <option v-for="item in rangeOptions" :key="item.key" :value="item.key">{{ item.label }}</option>
-          </select>
-          <select v-model="granularity" class="ui-select range-select" aria-label="选择分组粒度">
-            <option value="day">按日</option>
-            <option value="month">按月</option>
-          </select>
+          <TactileSelect :model-value="activeQuick" class="range-select" :options="rangeSelectOptions" aria-label="选择统计范围" @update:model-value="onSelectRange" />
+          <TactileSelect v-model="granularity" class="range-select" :options="granularityOptions" aria-label="选择分组粒度" />
         </div>
       </div>
       <div class="stats-filter-range">
@@ -103,6 +98,7 @@ import Button from '../components/ui/Button.vue'
 import Input from '../components/ui/Input.vue'
 import Dialog from '../components/ui/Dialog.vue'
 import LedgerReportChart from '../components/ledger/LedgerReportChart.vue'
+import TactileSelect from '../components/ui/TactileSelect.vue'
 import { useAppStore } from '../stores/app'
 import { useWorktimeStore } from '../stores/worktime.js'
 import { CALC } from '../utils/calc'
@@ -131,6 +127,11 @@ const rangeOptions = [
   { key: 'lastMonth', label: '上月' },
   { key: 'lastYear', label: '去年' },
   { key: 'custom', label: '自定义范围…' }
+]
+const rangeSelectOptions = rangeOptions.map(item => ({ value: item.key, label: item.label }))
+const granularityOptions = [
+  { value: 'day', label: '按日' },
+  { value: 'month', label: '按月' }
 ]
 
 const customDlg = ref(false)
