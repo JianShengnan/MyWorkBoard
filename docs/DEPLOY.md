@@ -1,5 +1,14 @@
 # 部署说明
 
+## 2026-12-28 全站前端轻拟物重设计发布（ecea347）
+
+- `redesign/frontend` 已 fast-forward 合回 `main` 并推送至远程 `origin/main`（`41a09e6..ecea347`）。本轮改动全部在前端表现层与相关文档/测试：涵盖全站轻拟物视觉体系（暖石膏/陶瓷白与深色模式）、首页方案 B 顶部总览指挥台与三合一重要日子卡片、登录页重做与纯图标明暗键帽、账本/工时/任务/日历/工具箱/设置与 Agent 页面改造，以及 `TactileSelect` 自定义下拉与 `MonthPicker` 月份选择器修复。`git diff 41a09e6..ecea347 -- backend` 为空，无后端源码或数据库 schema 变更。
+- 本次为纯前端发布：仅构建并替换 `salary-frontend` 容器，`salary-backend`（`salary-backend:e1823bb`，Up 4 weeks）与 `salary-mysql`（`mysql:8.0`，Up 6 weeks healthy）全程未重建、数据卷未动。
+- 前端镜像 `salary-frontend:ecea347`（`linux/amd64`，服务器加载后镜像 ID `sha256:234c834e8a6a35fada060508f9e297be0e384df7133a3b691a5f96acf926546a`，69,657,823 字节）由 `deploy/Dockerfile.frontend.runtime` 与本地 `npm run build` 产物构建，经 `docker save | gzip -1 | ssh 'gunzip | docker load'` 流式上传，入口资源为 `/assets/index-CJkkXp3b.js` 与 `/assets/index-BOUfrXX4.css`。
+- 回滚物资：原前端镜像 `salary-frontend:41a09e6` 保留为 `salary-frontend:pre-ecea347`（ID `sha256:761bd7608019a6e5211694d607001a0f3911faaead45b163d2843ee4968bfd48`）；编排备份为 `docker-compose.prod.yml.bak.ecea347`；`DEPLOYED_RELEASE` 已更新为 `ecea347`。
+- 使用 `docker compose -f docker-compose.prod.yml up -d --no-deps frontend` 切换容器（耗时约 20 秒），实际运行镜像 ID 与加载镜像一致。
+- 验收（服务器本机 `https://127.0.0.1` 与公网 `https://jsn1024.cn` 一致）：`/api/health` 返回 `{"ok":true}`；`/`、`/login`、`/ledger`、`/stats`、`/tasks/today`、`/assets/index-CJkkXp3b.js`、`/assets/index-BOUfrXX4.css` 均返回 HTTP 200；`/index.html` 响应头含 `cache-control: no-cache, must-revalidate` 且首页入口已切换为新 bundle。
+
 ## 2026-11-12 工具箱前端发布（bfd41d0）
 
 - 提交 `bfd41d0` 已推送至远程 `main`（`cee8c4f..bfd41d0`）。本轮改动全部在前端：新增独立「工具箱」模块（`/tools/:tool`）、顶栏入口与底栏五个工具图标，以及房贷/个税/日期/戒烟/抖音五个面板与对应纯函数单测。`git diff cee8c4f..bfd41d0 -- backend` 为空，后端源码与线上运行版本完全一致。
