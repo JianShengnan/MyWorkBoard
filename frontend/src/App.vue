@@ -32,7 +32,7 @@
         <div class="page-content"><router-view v-slot="{ Component }"><transition name="page" mode="out-in"><component :is="Component" :key="routerViewKey" /></transition></router-view></div>
       </main>
       <BottomNav v-if="!isHome && !isExternalFlow" ref="bottomNavRef" />
-      <FloatingAgentAssistant v-if="!isHome && store.authUser && !store.offlineSession" />
+      <FloatingAgentAssistant v-if="!isAgentRoute && store.authUser && !store.offlineSession" />
       <TaskSearchDialog />
     </template>
   </div>
@@ -67,8 +67,9 @@ const taskInbox = useTaskInboxStore()
 const focus = useTaskFocusStore()
 const tasks = useTasksStore()
 const route = useRoute()
-// 首页画布与独立的 AI 对话页都按整屏无内边距渲染，且不显示底部导航与悬浮助手。
+// 首页画布与独立的 AI 对话页都按整屏无内边距渲染且不显示底部导航；角落悬浮 AI 仅在独立 AI 对话页隐藏。
 const isHome = computed(() => route.path === '/' || route.path.startsWith('/agent/'))
+const isAgentRoute = computed(() => route.path.startsWith('/agent/'))
 const taskWorkspaceRoutes = new Set(['tasks-inbox', 'tasks-today', 'tasks-tomorrow', 'tasks-next7', 'tasks-board', 'tasks-timeline', 'tasks-filter', 'tasks-shortcut', 'tasks-all', 'tasks-completed', 'tasks-abandoned', 'tasks-trash', 'tasks-list', 'tasks-group', 'tasks-tag', 'tasks-search'])
 // 任务域里切换清单/智能视图时，key 必须保持不变。
 // 之前用 route.path 做 key，点一次侧栏就会把整个工作区（含 36 个清单的侧栏、日历、详情面板）

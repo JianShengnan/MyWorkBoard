@@ -51,6 +51,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { MessagesSquare, SlidersHorizontal } from 'lucide-vue-next'
+import HomeOverviewWidget from '../components/home/HomeOverviewWidget.vue'
 import HomeTasksWidget from '../components/home/HomeTasksWidget.vue'
 import HomeCalendarWidget from '../components/home/HomeCalendarWidget.vue'
 import HomeLedgerWidget from '../components/home/HomeLedgerWidget.vue'
@@ -59,11 +60,8 @@ import HomeCashflowWidget from '../components/home/HomeCashflowWidget.vue'
 import HomeBudgetWidget from '../components/home/HomeBudgetWidget.vue'
 import HomeCategoryWidget from '../components/home/HomeCategoryWidget.vue'
 import HomeWorktimeWidget from '../components/home/HomeWorktimeWidget.vue'
-import HomeAiWidget from '../components/home/HomeAiWidget.vue'
+import HomeDatesWidget from '../components/home/HomeDatesWidget.vue'
 import HomeQuitSmokingWidget from '../components/home/HomeQuitSmokingWidget.vue'
-import HomeCountdownWidget from '../components/home/HomeCountdownWidget.vue'
-import HomePaydayWidget from '../components/home/HomePaydayWidget.vue'
-import HomeHolidayWidget from '../components/home/HomeHolidayWidget.vue'
 import {
   defaultLayout, HOME_WIDGETS, layoutStorageKey, moveWidget, normalizeLayout, readLayout,
   toggleWidget, visibleWidgets, widgetSpan, writeLayout
@@ -78,6 +76,7 @@ import { useQuitSmokingStore } from '../stores/quitSmoking.js'
 import { useDayClock } from '../utils/dayClock.js'
 
 const widgetMap = {
+  overview: HomeOverviewWidget,
   tasks: HomeTasksWidget,
   calendar: HomeCalendarWidget,
   ledger: HomeLedgerWidget,
@@ -86,11 +85,8 @@ const widgetMap = {
   budget: HomeBudgetWidget,
   category: HomeCategoryWidget,
   worktime: HomeWorktimeWidget,
-  ai: HomeAiWidget,
-  quit: HomeQuitSmokingWidget,
-  countdown: HomeCountdownWidget,
-  payday: HomePaydayWidget,
-  holiday: HomeHolidayWidget
+  dates: HomeDatesWidget,
+  quit: HomeQuitSmokingWidget
 }
 
 const store = useAppStore()
@@ -286,12 +282,14 @@ onMounted(async () => {
  * 高度只给「下限」，不再写死：网格行默认 stretch，同一行里最高的那张卡决定行高，
  * 其余卡片被拉伸对齐，换宽度或用户拖乱顺序都不会出现半行错位。
  */
+.home-cell.hw-key-overview { min-height: 0; }
 .home-cell.hw-key-tasks, .home-cell.hw-key-calendar, .home-cell.hw-key-ledger { min-height: 468px; }
 .home-cell.span-3 { grid-column: span 3; }
 .home-cell.span-4 { grid-column: span 4; }
 .home-cell.span-5 { grid-column: span 5; }
 .home-cell.span-6 { grid-column: span 6; }
 .home-cell.span-8 { grid-column: span 8; }
+.home-cell.span-12 { grid-column: span 12; }
 .home-cell.is-editing { cursor: grab; }
 .home-cell.is-editing:active { cursor: grabbing; }
 .home-cell.is-dragging { opacity: .45; }
@@ -309,7 +307,7 @@ onMounted(async () => {
 @media (max-width: 1439px) {
   /* 6 栏网格：4/3 栏卡各占半行，6 栏卡独占一行，正好两两成对 */
   .home-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-  .home-cell.span-8, .home-cell.span-6, .home-cell.span-5 { grid-column: span 6; }
+  .home-cell.span-12, .home-cell.span-8, .home-cell.span-6, .home-cell.span-5 { grid-column: span 6; }
   .home-cell.span-4, .home-cell.span-3 { grid-column: span 3; }
   .home-cell.hw-key-ledger { grid-column: span 6; min-height: 330px; }
   .home-cell.hw-key-cashflow { grid-column: span 3; }
@@ -322,7 +320,7 @@ onMounted(async () => {
   .home-head { align-items: flex-start; flex-direction: column; gap: 12px; }
   .home-sub { white-space: normal; }
   .home-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-  .home-cell.span-8, .home-cell.span-6, .home-cell.span-5, .home-cell.span-4, .home-cell.span-3 { grid-column: span 1; }
+  .home-cell.span-12, .home-cell.span-8, .home-cell.span-6, .home-cell.span-5, .home-cell.span-4, .home-cell.span-3 { grid-column: span 1; }
   .home-edit-bar { flex-direction: column; align-items: flex-start; gap: 6px; }
 }
 @media (prefers-reduced-motion: reduce) {

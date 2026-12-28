@@ -14,6 +14,7 @@
  * 账户资产与工时按内容量收窄（4→3、8→4），把宽度让给收支趋势与支出分类。
  */
 export const HOME_WIDGETS = [
+  { key: 'overview', title: '工作台总览', span: 12 },
   { key: 'tasks', title: '任务与习惯', span: 4 },
   { key: 'calendar', title: '日历', span: 4 },
   { key: 'ledger', title: '最近流水', span: 4 },
@@ -22,12 +23,8 @@ export const HOME_WIDGETS = [
   { key: 'budget', title: '预算执行', span: 3 },
   { key: 'category', title: '支出分类', span: 4 },
   { key: 'worktime', title: '工时与加班', span: 4 },
-  { key: 'ai', title: 'AI 助手', span: 4 },
-  // 下面四张固定 span 3，默认排成完整一行（4 × 3 = 12 栏）
-  { key: 'quit', title: '戒烟', span: 3 },
-  { key: 'countdown', title: '倒数纪念日', span: 3 },
-  { key: 'payday', title: '发薪日', span: 3 },
-  { key: 'holiday', title: '下一个节假日', span: 3 }
+  { key: 'dates', title: '重要日子', span: 4 },
+  { key: 'quit', title: '戒烟', span: 4 }
 ]
 
 export const HOME_WIDGET_KEYS = HOME_WIDGETS.map(item => item.key)
@@ -39,7 +36,7 @@ export function defaultLayout() {
 /**
  * 把存档整理成「全部已知卡片各一条」的布局：
  * - 未知 key（旧版本删掉的卡片）直接丢弃；
- * - 存档里缺的卡片补在末尾，避免新增卡片因为旧存档而不显示；
+ * - 存档里缺的新卡片补齐（overview 置顶，其余补在末尾），避免老存档不显示新卡片；
  * - 重复 key 只保留第一次出现的位置。
  */
 export function normalizeLayout(saved) {
@@ -52,7 +49,11 @@ export function normalizeLayout(saved) {
     seen.add(key)
     layout.push({ key, hidden: Boolean(typeof row === 'object' && row?.hidden) })
   }
-  for (const key of HOME_WIDGET_KEYS) if (!seen.has(key)) layout.push({ key, hidden: false })
+  for (const key of HOME_WIDGET_KEYS) {
+    if (seen.has(key)) continue
+    if (key === 'overview') layout.unshift({ key, hidden: false })
+    else layout.push({ key, hidden: false })
+  }
   return layout
 }
 

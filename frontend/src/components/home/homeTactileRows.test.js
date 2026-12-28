@@ -3,11 +3,19 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 
 const assets = await readFile(new URL('./HomeAssetsWidget.vue', import.meta.url), 'utf8')
+const overview = await readFile(new URL('./HomeOverviewWidget.vue', import.meta.url), 'utf8')
+const dates = await readFile(new URL('./HomeDatesWidget.vue', import.meta.url), 'utf8')
 const tasks = await readFile(new URL('./HomeTasksWidget.vue', import.meta.url), 'utf8')
 const ledger = await readFile(new URL('./HomeLedgerWidget.vue', import.meta.url), 'utf8')
 
-test('HomeAssetsWidget uses anchor variant with fixed 58px zero-jump flip slot', () => {
-  assert.match(assets, /variant="anchor"/)
+test('HomeOverviewWidget serves as top dark anchor deck with clickable routes; HomeAssetsWidget uses ceramic card with 58px flip slot', () => {
+  assert.match(overview, /--anchor-bg/)
+  assert.match(overview, /to="\/ledger\/reports"/)
+  assert.match(overview, /to="\/tasks\/today"/)
+  assert.match(overview, /to="\/ledger"/)
+  assert.match(overview, /to="\/punch"/)
+  assert.match(overview, /to="\/ledger\/transactions"/)
+  assert.match(assets, /variant="card"/)
   assert.match(assets, /\.as-flip-slot\s*\{[\s\S]*height:\s*58px/)
   assert.match(assets, /editorial-serif/)
 })
@@ -41,8 +49,11 @@ test('HomeView uses editorial-serif greeting, 18px grid gap, and tactile keycap 
 })
 
 test('Lifestyle widgets use tear variant on HomeWidgetFrame', async () => {
-  for (const file of ['HomePaydayWidget.vue', 'HomeHolidayWidget.vue', 'HomeCountdownWidget.vue', 'HomeQuitSmokingWidget.vue']) {
+  for (const file of ['HomeDatesWidget.vue', 'HomePaydayWidget.vue', 'HomeHolidayWidget.vue', 'HomeCountdownWidget.vue', 'HomeQuitSmokingWidget.vue']) {
     const src = await readFile(new URL(`./${file}`, import.meta.url), 'utf8')
     assert.match(src, /variant="tear"/, `${file} should use variant="tear"`)
   }
+  assert.match(dates, /to:\s*'\/calendar'/)
+  assert.match(dates, /to:\s*'\/worktime\/settings'/)
+  assert.match(dates, /to:\s*'\/tasks\/countdowns'/)
 })

@@ -26,18 +26,22 @@ test('layout keeps every known widget once and appends new ones', () => {
     { key: 'cashflow', hidden: true }
   ])
   assert.equal(layout.length, HOME_WIDGET_KEYS.length)
-  assert.deepEqual(layout.slice(0, 2), [{ key: 'cashflow', hidden: false }, { key: 'tasks', hidden: true }])
+  assert.deepEqual(layout.slice(0, 3), [
+    { key: 'overview', hidden: false },
+    { key: 'cashflow', hidden: false },
+    { key: 'tasks', hidden: true }
+  ])
   assert.deepEqual(new Set(layout.map(item => item.key)), new Set(HOME_WIDGET_KEYS))
   assert.deepEqual(defaultLayout().map(item => item.key), HOME_WIDGET_KEYS)
 })
 
 test('drag reorder moves the widget to the target slot and keeps the rest stable', () => {
   const layout = defaultLayout()
-  const moved = moveWidget(layout, 'ai', 'tasks')
-  assert.deepEqual(moved.slice(0, 3).map(item => item.key), ['ai', 'tasks', 'calendar'])
+  const moved = moveWidget(layout, 'dates', 'tasks')
+  assert.deepEqual(moved.slice(0, 4).map(item => item.key), ['overview', 'dates', 'tasks', 'calendar'])
   assert.equal(moved.length, layout.length)
   // 越界/自身不改变顺序，避免拖拽误触发后顺序发散
-  assert.deepEqual(moveWidget(layout, 'ai', 'missing').map(item => item.key), layout.map(item => item.key))
+  assert.deepEqual(moveWidget(layout, 'dates', 'missing').map(item => item.key), layout.map(item => item.key))
   assert.deepEqual(moveWidget(layout, 'tasks', 'tasks').map(item => item.key), layout.map(item => item.key))
 })
 
@@ -52,10 +56,11 @@ test('layout survives a broken storage payload and is scoped per account', () =>
   const storage = memoryStorage({ 'home_widget_layout_v1:u1': '{not-json' })
   assert.deepEqual(readLayout(layoutStorageKey('u1'), storage).map(item => item.key), HOME_WIDGET_KEYS)
   const key = layoutStorageKey('u1')
-  writeLayout(key, toggleWidget(defaultLayout(), 'ai'), storage)
-  assert.deepEqual(readLayout(key, storage).filter(item => item.hidden).map(item => item.key), ['ai'])
+  writeLayout(key, toggleWidget(defaultLayout(), 'dates'), storage)
+  assert.deepEqual(readLayout(key, storage).filter(item => item.hidden).map(item => item.key), ['dates'])
   assert.deepEqual(readLayout(layoutStorageKey('u2'), storage).map(item => item.key), HOME_WIDGET_KEYS)
-  // cashflow 与 assets 各占半行，凑成完整 12 栏
+  // overview 独占首行 12 栏；cashflow 与 assets/budget 凑成完整 12 栏
+  assert.equal(widgetSpan('overview'), 12)
   assert.equal(widgetSpan('cashflow'), 6)
   assert.equal(widgetSpan('assets'), 3)
   assert.equal(widgetSpan('worktime'), 4)
