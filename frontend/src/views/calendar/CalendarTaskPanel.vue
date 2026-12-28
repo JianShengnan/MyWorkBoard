@@ -301,4 +301,24 @@ function startDrag(task, event) {
     box-shadow: -12px 0 32px rgba(15, 23, 42, .18);
   }
 }
+
+.cal-plan {
+  background: color-mix(in srgb, var(--paper) 46%, var(--surface-top, var(--card)));
+}
+.cal-plan-controls select {
+  border-radius: 9px;
+  background: var(--well-bg, var(--paper));
+  box-shadow: var(--well-shadow);
+}
+.cal-plan-chip.on {
+  border-color: color-mix(in srgb, var(--tactile-accent, #b85d3b) 42%, var(--line));
+  background: var(--tactile-accent-soft, var(--accent-soft));
+  color: var(--accent-ink, var(--tactile-accent, #b85d3b));
+}
+.cal-plan-row {
+  border-radius: 8px;
+}
+.cal-plan-row:hover {
+  background: var(--well-bg, var(--paper));
+}
 </style>

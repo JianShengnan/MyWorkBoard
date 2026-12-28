@@ -467,4 +467,29 @@ function applyColor(color) {
   color: #fff;
   font-size: 10.5px;
 }
+
+.cal-settings-mask,
+.cal-palette {
+  --accent: var(--tactile-accent, #b85d3b);
+  --accent-soft: var(--tactile-accent-soft, #f7eae4);
+  --accent-contrast: var(--on-accent, #ffffff);
+}
+.cal-settings,
+.cal-palette {
+  border-radius: 16px;
+  background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card)));
+  box-shadow: var(--card-shadow-hover);
+}
+.cal-setting-row select,
+.cal-palette-custom input {
+  border-radius: 9px;
+  background: var(--well-bg, var(--paper));
+  box-shadow: var(--well-shadow);
+}
+.cal-palette-custom button {
+  border-color: transparent;
+  border-radius: 8px;
+  background: linear-gradient(180deg, var(--accent-top, var(--tactile-accent, #b85d3b)), var(--accent-bot, var(--tactile-accent, #b85d3b)));
+  color: var(--on-accent, #ffffff);
+}
 </style>

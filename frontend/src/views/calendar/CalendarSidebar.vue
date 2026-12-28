@@ -421,4 +421,42 @@ function selectFilter(filterId) {
 .cal-sidebar.is-drawer .cal-scope-row {
   min-height: 38px;
 }
+
+.cal-sidebar {
+  --accent: var(--tactile-accent, #b85d3b);
+  --accent-soft: var(--tactile-accent-soft, #f7eae4);
+  --accent-contrast: var(--on-accent, #ffffff);
+  background: color-mix(in srgb, var(--paper) 46%, var(--surface-top, var(--card)));
+}
+.cal-mini-head strong {
+  font-family: "Iowan Old Style", "New York", Georgia, "Songti SC", "STSong", serif;
+  font-size: 14.5px;
+  font-weight: 700;
+}
+.cal-mini-day:hover,
+.cal-scope-row:hover,
+.cal-scope-head:hover {
+  background: var(--well-bg, var(--paper));
+}
+.cal-mini-day.today b {
+  background: var(--tactile-accent, #b85d3b);
+  color: var(--on-accent, #ffffff);
+}
+.cal-mini-day.selected:not(.today) {
+  background: var(--tactile-accent-soft, var(--accent-soft));
+}
+.cal-mini-day.selected:not(.today) b,
+.cal-scope-row.active .cal-scope-name {
+  color: var(--accent-ink, var(--tactile-accent, #b85d3b));
+}
+.cal-scope-row.active {
+  background: var(--tactile-accent-soft, var(--accent-soft));
+}
+.cal-check.on::after {
+  border-right-color: var(--on-accent, #ffffff);
+  border-bottom-color: var(--on-accent, #ffffff);
+}
+.cal-check.mid::after {
+  background: var(--on-accent, #ffffff);
+}
 </style>

@@ -423,4 +423,18 @@ onBeforeUnmount(() => {
   .tsd-body { min-height: 0; }
   .tsd-row-tail { display: none; }
 }
+
+.tsd-backdrop {
+  --accent: var(--tactile-accent, #b85d3b);
+  --accent-soft: var(--tactile-accent-soft, #f7eae4);
+  --accent-contrast: var(--on-accent, #ffffff);
+}
+.tsd {
+  border-radius: 18px;
+  background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card)));
+  box-shadow: var(--card-shadow-hover);
+}
+.tsd-row-check.done {
+  color: var(--on-accent, #ffffff);
+}
 </style>

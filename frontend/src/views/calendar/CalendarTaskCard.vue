@@ -1167,4 +1167,25 @@ function applyDate() {
   width: 28px;
   height: 28px;
 }
+
+.ctc,
+.ctc-date-popover {
+  --accent: var(--tactile-accent, #b85d3b);
+  --accent-soft: var(--tactile-accent-soft, #f7eae4);
+  --accent-contrast: var(--on-accent, #ffffff);
+}
+.ctc {
+  border-radius: 16px;
+  background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card)));
+  box-shadow: var(--card-shadow-hover);
+}
+.ctc-note-input {
+  border-radius: 10px;
+  background: var(--well-bg, var(--paper));
+  box-shadow: var(--well-shadow);
+}
+.ctc-status.done,
+.ctc-ci.done {
+  color: var(--on-accent, #ffffff);
+}
 </style>

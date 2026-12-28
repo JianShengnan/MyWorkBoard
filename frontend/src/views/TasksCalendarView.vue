@@ -2144,4 +2144,73 @@ onBeforeUnmount(() => {
     overflow: visible;
   }
 }
+
+/* R4a: C1 Tactile Editorial Desk calendar visual polish (preserves full-height layout & interactions) */
+.cal-shell,
+.cal-day-popover {
+  --accent: var(--tactile-accent, #b85d3b);
+  --accent-soft: var(--tactile-accent-soft, #f7eae4);
+  --accent-contrast: var(--on-accent, #ffffff);
+}
+.cal-shell {
+  background: var(--surface-bot, var(--card));
+}
+.cal-head {
+  background: var(--surface-top, var(--card));
+}
+.cal-title {
+  font-family: "Iowan Old Style", "New York", Georgia, "Songti SC", "STSong", serif;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+@media (max-width: 1023px) {
+  .cal-title { font-size: 15px; }
+}
+.cal-text-btn {
+  border-radius: 10px;
+  background: linear-gradient(180deg, var(--btn-surface-top, var(--card)), var(--btn-surface-bot, var(--paper)));
+  box-shadow: inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, 0.72)), 0 1.5px 0 var(--btn-lip, var(--line2));
+  transition: transform 0.14s var(--ease-tactile, ease), filter 0.15s ease, box-shadow 0.14s ease;
+}
+.cal-text-btn:hover {
+  background: linear-gradient(180deg, var(--btn-surface-top, var(--card)), var(--btn-surface-bot, var(--paper)));
+  filter: brightness(1.02);
+}
+.cal-text-btn:active {
+  transform: translateY(1.5px);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.14), 0 0.5px 0 var(--btn-lip, var(--line2));
+}
+.cal-nav {
+  border-radius: 10px;
+  background: linear-gradient(180deg, var(--btn-surface-top, var(--card)), var(--btn-surface-bot, var(--paper)));
+  box-shadow: inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, 0.72)), 0 1.5px 0 var(--btn-lip, var(--line2));
+}
+.cal-nav button:focus-visible {
+  outline: 2px solid var(--tactile-accent, var(--accent));
+  outline-offset: -2px;
+  box-shadow: none;
+}
+.cal-icon-btn {
+  border-radius: 9px;
+}
+.cal-icon-btn:hover {
+  background: var(--well-bg, var(--paper));
+}
+.cal-menu,
+.cal-day-popover {
+  border-radius: 14px;
+  background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card)));
+  box-shadow: var(--card-shadow-hover);
+}
+.cal-filter-badge {
+  background: var(--tactile-accent, #b85d3b);
+  color: var(--on-accent, #ffffff);
+}
+@media (prefers-reduced-motion: reduce) {
+  .cal-text-btn {
+    transition: none !important;
+    transform: none !important;
+  }
+}
 </style>

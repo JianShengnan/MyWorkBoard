@@ -178,4 +178,26 @@ function pickRangeDay(key) {
 .task-date-time-footer { position: sticky; bottom: -12px; z-index: 1; display: flex; justify-content: space-between; gap: 8px; margin: 0 -12px -12px; padding: 8px 12px 12px; border-top: 1px solid var(--line); background: var(--card); }
 .task-date-time-footer button { min-height: 30px; padding: 5px 12px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; }
 .task-date-time-footer .task-date-time-apply { background: var(--accent); color: var(--accent-contrast, #fff); }
+
+.task-date-time-popover {
+  --accent: var(--tactile-accent, #b85d3b);
+  --accent-soft: var(--tactile-accent-soft, #f7eae4);
+  --accent-contrast: var(--on-accent, #ffffff);
+  border-radius: 14px;
+  background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card)));
+  box-shadow: var(--card-shadow-hover);
+}
+.task-date-time-tabs {
+  border-radius: 10px;
+  background: var(--well-bg, var(--paper));
+  box-shadow: var(--well-shadow);
+}
+.task-date-time-footer {
+  background: var(--surface-bot, var(--card));
+}
+.task-date-time-footer .task-date-time-apply {
+  border-radius: 9px;
+  background: linear-gradient(180deg, var(--accent-top, var(--tactile-accent, #b85d3b)), var(--accent-bot, var(--tactile-accent, #b85d3b)));
+  color: var(--on-accent, #ffffff);
+}
 </style>

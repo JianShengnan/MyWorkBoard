@@ -660,4 +660,30 @@ function confirmDate() {
     animation: none;
   }
 }
+
+.cal-quick,
+.cal-quick-date-popover {
+  --accent: var(--tactile-accent, #b85d3b);
+  --accent-soft: var(--tactile-accent-soft, #f7eae4);
+  --accent-contrast: var(--on-accent, #ffffff);
+}
+.cal-quick {
+  border-radius: 16px;
+  background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card)));
+  box-shadow: var(--card-shadow-hover);
+}
+.cal-quick-check-box.done {
+  color: var(--on-accent, #ffffff);
+}
+.cal-quick-date {
+  color: var(--accent-ink, var(--tactile-accent, #b85d3b));
+}
+.cal-quick-save,
+.cal-quick-panel-actions button.is-primary {
+  border-color: transparent;
+  border-radius: 10px;
+  background: linear-gradient(180deg, var(--accent-top, var(--tactile-accent, #b85d3b)), var(--accent-bot, var(--tactile-accent, #b85d3b)));
+  color: var(--on-accent, #ffffff);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 2px 0 var(--accent-lip, #7d391f);
+}
 </style>

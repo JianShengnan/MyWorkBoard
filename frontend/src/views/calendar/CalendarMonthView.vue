@@ -616,4 +616,25 @@ function eventTitle(event) {
     font-size: 9.5px;
   }
 }
+
+.cal-month {
+  background: var(--surface-top, var(--card));
+}
+.cal-day.today .cal-day-num {
+  background: var(--tactile-accent, #b85d3b);
+  color: var(--on-accent, #ffffff);
+}
+.cal-day-today {
+  color: var(--accent-ink, var(--tactile-accent, #b85d3b));
+}
+.cal-day:hover {
+  background: color-mix(in srgb, var(--well-bg, var(--paper)) 72%, transparent);
+}
+.cal-lane,
+.cal-event {
+  border-radius: 6px;
+}
+@media (max-width: 1023px) {
+  .cal-event { border-radius: 3px; }
+}
 </style>

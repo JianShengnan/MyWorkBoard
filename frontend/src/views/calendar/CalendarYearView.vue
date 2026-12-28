@@ -217,4 +217,20 @@ const yearTotal = computed(() => props.months.reduce((sum, month) => sum + month
     padding: 12px;
   }
 }
+
+.cal-year-month header button {
+  font-family: "Iowan Old Style", "New York", Georgia, "Songti SC", "STSong", serif;
+  font-weight: 700;
+}
+.cal-year-day.today {
+  box-shadow: inset 0 0 0 1.5px var(--tactile-accent, #b85d3b);
+  color: var(--accent-ink, var(--tactile-accent, #b85d3b));
+}
+.cal-year-day.is-l4 {
+  background: var(--tactile-accent, #b85d3b);
+  color: var(--on-accent, #ffffff);
+}
+.cal-year-legend i.is-l4 {
+  background: var(--tactile-accent, #b85d3b);
+}
 </style>

@@ -1,5 +1,5 @@
 export const DEFAULT_TASK_COLOR = '#4d96ff'
-export const THEME_COLOR = 'var(--accent)'
+export const THEME_COLOR = 'var(--tactile-accent, var(--accent))'
 
 export const PRIORITY_COLORS = { HIGH: '#e34d59', MEDIUM: '#e69b2d', LOW: '#4d78db', NONE: '#8b92a3' }
 

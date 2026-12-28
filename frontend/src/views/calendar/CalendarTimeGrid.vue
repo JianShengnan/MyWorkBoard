@@ -979,4 +979,23 @@ onBeforeUnmount(() => {
     font-size: 9px;
   }
 }
+
+.cal-time {
+  background: var(--surface-top, var(--card));
+}
+.cal-time-dow.today b {
+  background: var(--tactile-accent, #b85d3b);
+  color: var(--on-accent, #ffffff);
+}
+.cal-time-dow.today span {
+  color: var(--accent-ink, var(--tactile-accent, #b85d3b));
+}
+.cal-allday-lane,
+.cal-allday-item,
+.cal-block {
+  border-radius: 6px;
+}
+.cal-ev-mark {
+  color: var(--on-accent, #ffffff);
+}
 </style>

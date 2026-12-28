@@ -391,4 +391,22 @@ onBeforeUnmount(() => {
   font-size: 12px;
   text-align: center;
 }
+
+.cal-agenda {
+  background: var(--surface-top, var(--card));
+}
+.cal-agenda-head.today b {
+  background: var(--tactile-accent, #b85d3b);
+  color: var(--on-accent, #ffffff);
+}
+.cal-agenda-head.today span,
+.cal-agenda-head.today em {
+  color: var(--accent-ink, var(--tactile-accent, #b85d3b));
+}
+.cal-agenda-row {
+  border-radius: 8px;
+}
+.cal-agenda-mark {
+  color: var(--on-accent, #ffffff);
+}
 </style>

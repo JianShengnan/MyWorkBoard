@@ -818,4 +818,23 @@ onBeforeUnmount(() => {
 .clone-quick-repeat-check { display: inline-flex; align-items: center; gap: 6px; color: var(--ink2); font-size: 12px; }
 .clone-quick-date-apply { min-height: 28px; padding: 4px 12px; border: 0; border-radius: 5px; background: var(--accent); color: var(--accent-contrast, #fff); font: inherit; font-size: 12px; cursor: pointer; }
 .clone-error { margin: 0; color: var(--danger, #dc2626); font-size: 12px; }
+
+.clone-date-panel,
+.clone-quick-flyout,
+.clone-quick-repeat-menu {
+  --accent: var(--tactile-accent, #b85d3b);
+  --accent-soft: var(--tactile-accent-soft, #f7eae4);
+  --accent-contrast: var(--on-accent, #ffffff);
+}
+.clone-quick-flyout,
+.clone-quick-repeat-menu {
+  border-radius: 12px;
+  background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card)));
+  box-shadow: var(--card-shadow-hover);
+}
+.clone-quick-date-apply {
+  border-radius: 9px;
+  background: linear-gradient(180deg, var(--accent-top, var(--tactile-accent, #b85d3b)), var(--accent-bot, var(--tactile-accent, #b85d3b)));
+  color: var(--on-accent, #ffffff);
+}
 </style>

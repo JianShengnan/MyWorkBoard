@@ -550,4 +550,24 @@ const doneItems = computed(() => (props.task.checklist || []).filter((item) => i
   .clone-task-sidebar, .clone-detail-pane, .clone-header-actions, .clone-quick-add, .clone-quick-attachments, .clone-quick-attachment-state, .clone-row-more, .clone-drag-handle, .clone-check, .clone-select-box, .clone-task-list-link { display: none !important; }
   .clone-task-metadata, .clone-task-row em { display: none !important; }
   .clone-task-row.print-content .clone-print-description { display: block; overflow: visible; white-space: normal; }
-  .clone-task-row, .clone-task-group { break-inside: avoid; }}</style>
+  .clone-task-row, .clone-task-group { break-inside: avoid; }}
+
+.clone-task-row {
+  --accent: var(--tactile-accent, #b85d3b);
+  --accent-soft: var(--tactile-accent-soft, #f7eae4);
+  --accent-contrast: var(--on-accent, #ffffff);
+}
+.clone-task-row:hover {
+  border-radius: 8px;
+  border-bottom-color: transparent;
+  background: var(--well-bg, var(--paper));
+}
+.clone-task-row.selected {
+  border-radius: 8px;
+  border-bottom-color: transparent;
+  background: var(--tactile-accent-soft, var(--accent-soft));
+}
+.clone-task-date.today {
+  color: var(--accent-ink, var(--tactile-accent, var(--ink2)));
+}
+</style>

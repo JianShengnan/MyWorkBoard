@@ -414,4 +414,24 @@ function relinkTask(taskId) {
   right: -4px;
   width: min(240px, calc(100vw - 48px));
 }
+
+.cal-pop {
+  --accent: var(--tactile-accent, #b85d3b);
+  --accent-soft: var(--tactile-accent-soft, #f7eae4);
+  --accent-contrast: var(--on-accent, #ffffff);
+  border-radius: 16px;
+  background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card)));
+  box-shadow: var(--card-shadow-hover);
+}
+.cal-habit-btn:not(.is-ghost) {
+  border-radius: 11px;
+  background: linear-gradient(180deg, var(--accent-top, var(--tactile-accent, #b85d3b)), var(--accent-bot, var(--tactile-accent, #b85d3b)));
+  color: var(--on-accent, #ffffff);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 2px 0 var(--accent-lip, #7d391f);
+}
+.cal-focus-note {
+  border-radius: 10px;
+  background: var(--well-bg, var(--paper));
+  box-shadow: var(--well-shadow);
+}
 </style>

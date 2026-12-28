@@ -214,4 +214,16 @@ onBeforeUnmount(() => {
 @media (max-width: 640px) {
   .sfs-trigger { max-width: 140px; }
 }
+
+.sfs,
+.sfs-menu {
+  --accent: var(--tactile-accent, #b85d3b);
+  --accent-soft: var(--tactile-accent-soft, #f7eae4);
+  --accent-contrast: var(--on-accent, #ffffff);
+}
+.sfs-menu {
+  border-radius: 12px;
+  background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card)));
+  box-shadow: var(--card-shadow-hover);
+}
 </style>
