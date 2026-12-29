@@ -1,5 +1,13 @@
 # 部署说明
 
+## 2026-12-29 任务域万级数据性能优化前后端联合发布（1b92be2）
+
+- 提交 `1b92be2` 已推送至远程 `origin/main`（`55a8633..1b92be2`），本轮为前后端联合性能优化：同步引擎单事务 `replace()` 与批量 `putBatch()`、`tasks` store 稀疏拖拽排序（步长 1024）与增量内存维护、`visibilitychange` 60s 刷新节流与空同步免全量 `hydrate()`、`<TaskRow>` `provide/inject` + `v-memo` 单行渲染隔离与长分组 80 行渐进加载、以及后端 `TaskEfficiencyService.focusStats()` 4 次扫描合并为单条条件聚合 SQL。
+- 发布前数据库逻辑备份：`backups/salary-before-1b92be2-20261229-100823.sql.gz`（14 MB，带 `--no-tablespaces`，`gzip -t` 校验通过）；`salary-mysql` 全程未重建、未触碰数据卷。
+- 后端通过 `scp` 上传 72 MB `salary-tracker-backend.jar` 在服务器构建 `salary-backend:1b92be2`（`1230b359b556`）；前端镜像 `salary-frontend:1b92be2`（`linux/amd64`，入口产物 `/assets/index-OiP3tqn3.js`）。
+- 回滚物资：旧镜像保留为 `salary-backend:pre-1b92be2`（原 `2ae597e`）与 `salary-frontend:pre-1b92be2`（原 `7c62ec8`），编排备份为 `docker-compose.prod.yml.bak.1b92be2`，`DEPLOYED_RELEASE` 已更新为 `1b92be2`。
+- 公网验收：`https://jsn1024.cn/`（`200`）、`/assets/index-OiP3tqn3.js`（`200`）、`/api/v1/holidays?year=2026`（`200`）；后端 14.12s 正常启动，Flyway 校验 74 migrations 通过，容器全绿。
+
 ## 2026-12-29 习惯全量展示、收支微图交互、双列时间选择器与日历/导航修复发布（7c62ec8）
 
 - 提交 `7c62ec8` 已推送至远程 `origin/main`（`bf52b42..7c62ec8`），本轮为纯前端修复：首页今日手账全量展示习惯、首页近 14 日收支曲线新增图例/网格/悬停读数交互、工时打卡移动端日期导航单行对齐、双列独立滚动时间选择器（时步进 1 / 分步进 15）、任务日历月视图色块解除全局 36px 按钮撑高消除重叠、以及任务域 768px+ 平板隐藏底栏消除双导航冲突。`git diff bf52b42..7c62ec8 -- backend` 为空。
