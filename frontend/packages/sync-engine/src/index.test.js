@@ -355,6 +355,60 @@ test('putBatch 批量写入实体并记录对应 oplog 与 base', async () => {
   assert.equal(ops.find(op => op.entityId === 't1').base.sortOrder, 0)
 })
 
+test('推送飞行期间本地再次修改同一实体时不被旧响应覆盖且自动续推新版本', async () => {
+  const { createTaskSyncEngine } = await import('./index.js')
+  const pushedPayloads = []
+  let releaseFirstPush
+  const firstPushStarted = new Promise(resolve => { releaseFirstPush = resolve })
+  let finishFirstPush
+  const waitFirstPush = new Promise(resolve => { finishFirstPush = resolve })
+  let round = 0
+  const engine = createTaskSyncEngine({
+    transport: {
+      push: async (_bookId, operations) => {
+        round += 1
+        pushedPayloads.push(operations.map(op => ({ opId: op.opId, baseRevision: op.baseRevision, checklist: op.payload.checklist })))
+        if (round === 1) {
+          releaseFirstPush()
+          await waitFirstPush
+          return {
+            results: operations.map(op => ({
+              opId: op.opId,
+              status: 'APPLIED',
+              entity: { id: op.entityId, checklist: [{ title: '项1', completed: false }], revision: 2 }
+            }))
+          }
+        }
+        return {
+          results: operations.map(op => ({
+            opId: op.opId,
+            status: 'APPLIED',
+            entity: { id: op.entityId, checklist: op.payload.checklist, revision: 3 }
+          }))
+        }
+      },
+      pull: async (_bookId, cursor) => ({ cursor, operations: [] })
+    }
+  })
+
+  await engine.put('task', { id: 't1', title: '任务', checklist: [{ title: '项1', completed: false }], revision: 1 }, { bookId: 'tasks', opId: 'op-1', baseRevision: 1 })
+  const syncing = engine.sync('tasks')
+  await firstPushStarted
+  // 推送飞行期间用户又添加了「项2」（复用 op-1）
+  await engine.put('task', { id: 't1', title: '任务', checklist: [{ title: '项1', completed: false }, { title: '项2', completed: false }], revision: 1 }, { bookId: 'tasks', opId: 'op-1', baseRevision: 1 })
+  finishFirstPush()
+  await syncing
+
+  assert.equal(pushedPayloads.length, 2)
+  assert.notEqual(pushedPayloads[1][0].opId, 'op-1')
+  assert.equal(pushedPayloads[1][0].baseRevision, 2)
+  assert.equal(pushedPayloads[1][0].checklist.length, 2)
+  const stored = await engine.get('task', 't1', { bookId: 'tasks' })
+  assert.equal(stored.checklist.length, 2)
+  assert.equal(stored.revision, 3)
+  assert.equal((await engine.pendingOperations('tasks')).length, 0)
+})
+
 test('远端推回的实体是投影时保留本地已有字段（createdAt 不能丢）', async () => {
   const { createTaskSyncEngine } = await import('./index.js')
   const engine = createTaskSyncEngine({ dbName: 'tasks:pull-prj' })

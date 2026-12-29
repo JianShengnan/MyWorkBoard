@@ -307,15 +307,51 @@ export class SyncEngine {
     let pending = await this.pendingOperations(bookId)
     // 冲突优先自动重推一次：把本地改动的字段合到服务端新版本上，多数「版本已变化」能被吃掉，
     // 用户不再看到冲突；真的同字段互相覆盖时才留冲突记录交给人工处理。
-    while (pending.length && this.transport.push && rebuildAttempts < 2) {
+    while (pending.length && this.transport.push && rebuildAttempts < 3) {
       rebuildAttempts += 1
       let retried = false
+      // 记录本轮发出时的操作快照：若请求飞行期间用户在本地又修改了同一实体（复用了同 opId），
+      // 响应回来时绝不能把本地更新后的 oplog 删掉或用旧服务端实体覆盖最新本地数据。
+      const sentSnapshots = new Map(pending.map(operation => [
+        operation.opId,
+        JSON.stringify({ operation: operation.operation, payload: operation.payload })
+      ]))
       const response = await this.transport.push(bookId, pending)
       const byId = new Map(pending.map(operation => [operation.opId, operation]))
       for (const result of response?.results || []) {
         const operation = byId.get(result.opId)
         if (!operation) continue
         if (result.status === 'APPLIED' || result.status === 'DUPLICATE') {
+          const currentOp = await this.read('oplog', operation.opId)
+          const currentSnap = currentOp
+            ? JSON.stringify({ operation: currentOp.operation, payload: currentOp.payload })
+            : null
+          const mutatedInFlight = Boolean(currentOp && currentSnap !== sentSnapshots.get(operation.opId))
+          if (mutatedInFlight) {
+            // 飞行期间本地有新改动：以新 opId + 服务端最新 revision 重排队列，保留本地最新实体不回弹
+            const nextRevision = Number(result.entity?.revision ?? result.serverRevision ?? (Number(operation.baseRevision || 0) + 1))
+            const nextOpId = randomId()
+            const nextPayload = { ...(currentOp.payload || {}), revision: nextRevision }
+            await this.removeStore('oplog', operation.opId)
+            await this.removeStore('conflicts', operation.opId)
+            await this.write('oplog', {
+              ...currentOp,
+              key: nextOpId,
+              id: nextOpId,
+              opId: nextOpId,
+              baseRevision: nextRevision,
+              base: result.entity ? this.flattenEntity(result.entity) : currentOp.base,
+              payload: nextPayload
+            })
+            const entityStore = this.storeName(currentOp.entityType)
+            const localEntity = await this.read(entityStore, entityKey(bookId, currentOp.entityId))
+            if (localEntity) {
+              await this.write(entityStore, { ...localEntity, revision: nextRevision })
+            }
+            retried = true
+            pushed++
+            continue
+          }
           await this.removeStore('oplog', operation.opId)
           await this.removeStore('conflicts', operation.opId)
           if (result.entity) {

@@ -1178,6 +1178,7 @@
             <button v-else type="button" class="clone-detail-subtask-title" :aria-label="`打开子任务${child.title}`" @click.stop="openDetail(child)" @dblclick.stop.prevent="beginInlineSubtaskTitleEdit(child)">{{ child.title || '无标题' }}</button>
             <span v-if="child.priority && child.priority !== 'NONE'" class="clone-detail-subtask-priority" :data-priority="child.priority" :title="`优先级${priorityLabel(child.priority)}`"><Flag :size="12" /></span>
             <button type="button" class="clone-detail-subtask-date" data-row-date-trigger :aria-label="`调整${child.title}日期`" @click.stop="openRowDateEditor(child, $event.currentTarget)">{{ child.dueAt ? taskDateLabel(child) : '日期' }}</button>
+            <button type="button" class="clone-detail-subtask-more" :aria-label="`子任务更多操作：${child.title}`" @pointerdown.stop @click.stop="openContext(child, $event)"><Ellipsis :size="14" /></button>
           </article>
           <form v-if="detailSubtaskDraftOpen" class="clone-detail-subtask-draft" aria-label="添加子任务" @submit.prevent="saveDetailSubtask">
             <span class="clone-detail-subtask-check draft-check" aria-hidden="true"></span><input ref="detailSubtaskInput" v-model="detailSubtaskDraft" aria-label="子任务名称" placeholder="输入内容或使用 / 快速插入" @keydown.esc.prevent="cancelDetailSubtask" />
@@ -4202,20 +4203,39 @@ async function setTaskPriority(value) {
 }
 async function toggleDescriptionChecklist(task) {
   if (!task) return;
-  if (selectedTask.value?.publicId === task.publicId && inlineDescriptionDraft.value !== (task.description || "")) {
-    await saveInlineDescription();
-    task = store.tasks.find(item => item.publicId === task.publicId) || task;
+  if (inlineDescriptionTimer) {
+    clearTimeout(inlineDescriptionTimer);
+    inlineDescriptionTimer = null;
   }
-  const checklist = task.checklist?.length
-    ? task.checklist.map(item => `${item.completed ? '- [x] ' : '- [ ] '}${item.title}`).join('\n')
-    : String(task.description || '').split(/\r?\n/).map(line => line.replace(/^\s*[-*+]\s*(?:\[[ xX]\]\s*)?/, '').trim()).filter(Boolean).map((title, sortOrder) => ({ title, completed: false, sortOrder }));
-  if (task.checklist?.length) {
-    selectedTask.value = await store.update(task, { description: checklist, checklist: [] });
-    inlineDescriptionDraft.value = selectedTask.value.description || "";
-  } else if (checklist.length) {
-    selectedTask.value = await store.update(task, { description: '', checklist });
-    inlineDescriptionDraft.value = selectedTask.value.description || "";
+  const latest = store.getTaskById(task.publicId) || task;
+  const currentDescription = selectedTask.value?.publicId === latest.publicId
+    ? inlineDescriptionDraft.value
+    : (latest.description || "");
+  if (latest.checklist?.length) {
+    // 已有描述且有检查项时，把检查项追加到原描述后，绝不覆盖丢失原描述
+    const checklistText = latest.checklist
+      .map(item => `${item.completed ? "- [x] " : "- [ ] "}${item.title}`)
+      .join("\n");
+    const existing = String(currentDescription || "").trimEnd();
+    const mergedDescription = existing ? `${existing}\n\n${checklistText}` : checklistText;
+    inlineDescriptionVersion += 1;
+    inlineDescriptionDraft.value = mergedDescription;
+    selectedTask.value = await store.update(latest, { description: mergedDescription, checklist: [] });
+    return;
   }
+  const parsedChecklist = String(currentDescription || "")
+    .split(/\r?\n/)
+    .map(line => {
+      const checked = /^\s*[-*+]\s*\[[xX]\]\s*/.test(line);
+      const title = line.replace(/^\s*[-*+]\s*(?:\[[ xX]\]\s*)?/, "").trim();
+      return title ? { title, completed: checked } : null;
+    })
+    .filter(Boolean)
+    .map((item, sortOrder) => ({ ...item, sortOrder }));
+  if (!parsedChecklist.length) return;
+  inlineDescriptionVersion += 1;
+  inlineDescriptionDraft.value = "";
+  selectedTask.value = await store.update(latest, { description: "", checklist: parsedChecklist });
 }
 function addChecklistItem() {
   draft.checklistItems.push({ id: `new-${Date.now()}-${draft.checklistItems.length}`, title: "", completed: false });
@@ -5603,15 +5623,27 @@ const detailChecklistNewDraft = ref("");
 const detailChecklistDraftInput = ref(null);
 const detailChecklistDragIndex = ref(null);
 const detailChecklistDropTarget = ref(null);
+let detailChecklistQueue = Promise.resolve();
+function enqueueDetailChecklistMutation(taskId, mutate) {
+  const run = async () => {
+    const current = store.getTaskById(taskId) || (selectedTask.value?.publicId === taskId ? selectedTask.value : null);
+    if (!current) return;
+    const checklist = mutate(current.checklist || []);
+    if (!checklist) return;
+    try {
+      const updated = await store.update(current, { checklist: checklist.map((item, index) => ({ ...item, sortOrder: index })) });
+      if (selectedTask.value?.publicId === taskId) selectedTask.value = updated;
+    } catch (error) {
+      store.error = error?.response?.data?.detail || error?.message || "检查项保存失败";
+    }
+  };
+  detailChecklistQueue = detailChecklistQueue.then(run, run);
+  return detailChecklistQueue;
+}
 async function applyDetailChecklist(checklist) {
   const task = selectedTask.value;
   if (!task) return;
-  try {
-    const updated = await store.update(task, { checklist: checklist.map((item, index) => ({ ...item, sortOrder: index })) });
-    if (selectedTask.value?.publicId === task.publicId) selectedTask.value = updated;
-  } catch (error) {
-    store.error = error?.response?.data?.detail || error?.message || "检查项保存失败";
-  }
+  return enqueueDetailChecklistMutation(task.publicId, () => checklist);
 }
 function startDetailChecklistDrag(index, event) {
   detailChecklistDragIndex.value = index;
@@ -5638,10 +5670,15 @@ function moveDetailChecklistItem(index, offset) {
   void applyDetailChecklist(next);
 }
 async function removeDetailChecklistItem(task, index) {
-  if (!task?.checklist) return;
-  const next = task.checklist.filter((_, itemIndex) => itemIndex !== index);
+  if (!task) return;
   if (selectedTask.value?.publicId !== task.publicId) return;
-  await applyDetailChecklist(next);
+  const targetItem = task.checklist?.[index];
+  await enqueueDetailChecklistMutation(task.publicId, (list) => {
+    if (targetItem?.publicId) {
+      return list.filter(item => item.publicId !== targetItem.publicId);
+    }
+    return list.filter((_, itemIndex) => itemIndex !== index);
+  });
 }
 // 检查项提醒：行内闹钟按钮 → 小面板设置时间（检查项级提醒，后端定时扫描推送站内消息）
 const checklistReminderIndex = ref(-1);
@@ -5711,10 +5748,12 @@ async function submitDetailChecklistDraft() {
     return;
   }
   detailChecklistNewDraft.value = "";
-  await applyDetailChecklist([...(task.checklist || []), { title, completed: false, sortOrder: (task.checklist || []).length }]);
-  // 回车续建：保持输入行打开并聚焦，连续录入
   detailChecklistDraftOpen.value = true;
   void nextTick(() => detailChecklistDraftInput.value?.focus());
+  await enqueueDetailChecklistMutation(task.publicId, (list) => [
+    ...list,
+    { title, completed: false, sortOrder: list.length }
+  ]);
 }
 // 编辑已有项按回车：保存后聚焦底部输入行，直接录入下一条
 async function saveDetailChecklistTitleAndNext(task, index) {
@@ -9706,7 +9745,7 @@ const SidebarSection = {
 .clone-floating-menu,
 .clone-context-menu {
   position: fixed;
-  z-index: 90;
+  z-index: 360;
   display: grid;
   min-width: 190px;
   padding: 7px;
@@ -10335,7 +10374,9 @@ const SidebarSection = {
 .clone-detail-subtask-priority[data-priority="HIGH"] { color: var(--priority-high); }
 .clone-detail-subtask-priority[data-priority="MEDIUM"] { color: var(--priority-medium); }
 .clone-detail-subtask-priority[data-priority="LOW"] { color: var(--priority-low); }
-.clone-detail-subtask-check { display: grid; width: 17px; height: 17px; flex: 0 0 17px; place-items: center; padding: 0; border: 1.5px solid var(--line2); border-radius: 5px; background: transparent; color: var(--accent); cursor: pointer; }
+.clone-detail-subtask-check { display: grid; width: 17px; height: 17px; min-width: 17px; max-width: 17px; min-height: 17px; max-height: 17px; flex: 0 0 17px; place-items: center; padding: 0; box-sizing: border-box; border: 1.5px solid var(--line2); border-radius: 5px; background: transparent; color: var(--accent); cursor: pointer; }
+.clone-detail-subtask-more { display: inline-flex; width: 24px; height: 24px; min-width: 24px; min-height: 24px; flex: 0 0 24px; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; opacity: 0.72; }
+.clone-detail-subtask-more:hover { background: var(--paper); color: var(--ink); opacity: 1; }
 .clone-detail-subtask-row.completed .clone-detail-subtask-check { border-color: var(--accent); background: var(--accent); color: white; }
 .clone-detail-subtask-title { min-width: 0; flex: 1 1 auto; overflow: hidden; padding: 5px 0; border: 0; background: transparent; color: inherit; font: inherit; font-size: 13px; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: text; }
 .clone-detail-subtask-row.completed .clone-detail-subtask-title { color: var(--muted); text-decoration: line-through; }
@@ -10476,6 +10517,7 @@ const SidebarSection = {
 .clone-detail-list-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; }
 .clone-detail-footer-list span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .clone-detail-footer-actions { display: flex; align-items: center; gap: 8px; }
+.clone-detail-footer-actions > button { justify-content: center; padding: 0; }
 .clone-detail-footer-actions small { color: var(--accent); font-size: 10px; }
 .clone-detail-more-menu { position: absolute; right: 8px; bottom: calc(100% + 8px); z-index: 20; width: 246px; max-height: min(72vh, 680px); overflow: auto; padding: 7px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); box-shadow: 0 14px 40px rgb(15 23 42 / 20%); }
 .clone-detail-more-menu > button { display: flex; width: 100%; min-height: 38px; align-items: center; gap: 12px; padding: 7px 10px; border-radius: 6px; color: var(--ink2); text-align: left; font-size: 13px; }

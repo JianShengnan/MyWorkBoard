@@ -544,8 +544,8 @@ test('task detail header exposes status, content conversion, and checklist progr
   assert.match(workspaceView, /class="clone-detail-checklist-progress" role="progressbar"/)
   assert.ok(workspaceView.includes('async function toggleDescriptionChecklist(task)'))
   assert.ok(workspaceView.includes('sortOrder }))'))
-  assert.ok(workspaceView.includes('description: checklist, checklist: []'))
-  assert.ok(workspaceView.includes("description: '', checklist }"))
+  assert.ok(workspaceView.includes('description: mergedDescription, checklist: []'))
+  assert.ok(workspaceView.includes('description: "", checklist: parsedChecklist'))
 })
 
 test('quick add exposes two-row date, priority, list controls and keeps tags in more actions', () => {
@@ -779,7 +779,7 @@ test('task detail edits title, description, and checklist in place without an ed
   assert.match(workspaceView, /v-model="inlineDescriptionDraft"[^>]*@update:model-value="scheduleInlineDescriptionSave"[^>]*@focus="holdInlineDescriptionSync"[^>]*@blur="releaseInlineDescriptionSync"/)
   assert.match(workspaceView, /function scheduleInlineDescriptionSave\(value\)[\s\S]*650\)/)
   assert.match(workspaceView, /async function persistInlineDescription\(task, value\)/)
-  assert.match(workspaceView, /selectedTask\.value = await store\.update\(task, \{ description: '', checklist \}\);\s+inlineDescriptionDraft\.value = selectedTask\.value\.description \|\| "";/)
+  assert.match(workspaceView, /inlineDescriptionDraft\.value = "";\s+selectedTask\.value = await store\.update\(latest, \{ description: "", checklist: parsedChecklist \}\);/)
   assert.doesNotMatch(workspaceView, /保存描述|编辑任务描述/)
   assert.match(workspaceView, /@click\.stop\.prevent="beginDetailChecklistEdit\(item, index\)"/)
   assert.match(workspaceView, /@keydown\.esc\.prevent="cancelDetailChecklistEdit\(item\)"/)

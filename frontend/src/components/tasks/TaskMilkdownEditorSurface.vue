@@ -24,6 +24,7 @@ const props = defineProps({
 
 const emit = defineEmits(['update:modelValue', 'focus', 'blur'])
 let crepeInstance
+let syncingExternal = false
 let slashProvider
 let slashRange
 let slashItems = []
@@ -161,7 +162,10 @@ const { loading } = useEditor((root) => {
     .use(trailing)
     .config((ctx) => {
       const manager = ctx.get(listenerCtx)
-      manager.markdownUpdated((_ctx, markdown) => emit('update:modelValue', markdown))
+      manager.markdownUpdated((_ctx, markdown) => {
+        if (syncingExternal) return
+        emit('update:modelValue', markdown)
+      })
       manager.focus(() => emit('focus'))
       manager.blur(() => emit('blur'))
     })
@@ -171,7 +175,12 @@ const { loading } = useEditor((root) => {
 
 watch([() => props.modelValue, loading], ([markdown, isLoading]) => {
   if (isLoading || !crepeInstance || crepeInstance.action(getMarkdown()) === markdown) return
-  crepeInstance.action(replaceAll(markdown, true))
+  syncingExternal = true
+  try {
+    crepeInstance.action(replaceAll(markdown, true))
+  } finally {
+    syncingExternal = false
+  }
 })
 
 function runToolbar(key) {
