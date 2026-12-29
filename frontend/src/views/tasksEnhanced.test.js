@@ -227,7 +227,7 @@ test('task list routes use the replacement workspace and preserve the task contr
     assert.match(router, routePattern)
   }
   for (const token of ['clone-task-shell', 'TaskMilkdownEditor', 'batchTasks', 'sortTask', 'clone-context-menu', 'store.createList']) assert.match(workspaceView, new RegExp(token.replace('.', '\\.' )))
-  assert.match(workspaceView, /route\.name === ["']tasks-trash["'][\s\S]*\? task\.deleted/)
+  assert.match(workspaceView, /route\.name === ["']tasks-trash["'][\s\S]*(?:store\.trashedTasks|\? task\.deleted)/)
   assert.match(workspaceView, /to="\/tasks\/abandoned"/)
   assert.match(workspaceView, /restoreAbandoned\(context\.task\)/)
   assert.match(client, /apiAbandonTask/)
@@ -400,7 +400,7 @@ test('middle task workspace matches the note-row, date, view, display, and print
 
 test('标签 +N 悬浮展开隐藏标签，行内日期弹层支持时间段与全天', () => {
   // 列表行 +N 计数 chip 与看板 tag-more 悬浮时打开 teleport 浮层（fixed 定位、视口钳制），不超出可视范围
-  assert.match(workspaceRowMarkup, /clone-task-tag-count"[\s\S]*?tabindex="0" @mouseenter="\$emit\('tag-flyout-show', \$event\)" @mouseleave="\$emit\('tag-flyout-hide'\)" @focus="\$emit\('tag-flyout-show', \$event\)" @blur="\$emit\('tag-flyout-hide'\)"/)
+  assert.match(workspaceRowMarkup, /clone-task-tag-count"[\s\S]*?tabindex="0" @mouseenter="actions\.tagFlyoutShow\(task, \$event\)" @mouseleave="actions\.tagFlyoutHide\(\)" @focus="actions\.tagFlyoutShow\(task, \$event\)" @blur="actions\.tagFlyoutHide\(\)"/)
   assert.match(workspaceView, /clone-inline-board-tag-more" tabindex="0" :aria-label="taskTagSummary\(task\)" @mouseenter="showTagFlyout\(task, \$event\)" @mouseleave="hideTagFlyoutSoon" @focus="showTagFlyout\(task, \$event\)" @blur="hideTagFlyoutSoon">/)
   assert.match(workspaceView, /<teleport to="body">[\s\S]*?class="clone-tag-flyout" :style="tagFlyout\.style" @mouseenter="cancelTagFlyoutHide" @mouseleave="hideTagFlyoutSoon"/)
   assert.match(workspaceView, /function positionTagFlyout\(\)[\s\S]*?window\.innerWidth - el\.offsetWidth - 8/)
@@ -859,7 +859,7 @@ test('task navigation collapses inline on narrow screens and persists by account
 })
 
 test('task sidebar has a lunar mini calendar, mobile controls, and no fake abandoned-task action', () => {
-  assert.match(workspaceView, /apiGetTaskCalendar\(\{ from: dateKey\(from\), to: dateKey\(to\), layers: "holiday", lunar: 1 \}\)/)
+  assert.match(workspaceView, /(?:apiGetTaskCalendar\(\{ from: dateKey\(from\), to: dateKey\(to\), layers: "holiday", lunar: 1 \}\)|fetchCachedCalendarMeta\(dateKey\(from\), dateKey\(to\)\))/)
   assert.match(workspaceView, /miniCalendarResponse\.value\.lunar/)
   assert.match(workspaceView, /miniCalendarResponse\.value\.holidays/)
   assert.match(workspaceView, /\[\.\.\.store\.tasks, \.\.\.\(miniCalendarResponse\.value\.tasks \|\| \[\]\)\]/)
@@ -1244,14 +1244,14 @@ test('task detail subtasks can be completed, quickly renamed, dated, and added i
 })
 
 test('task row metadata shortcuts open their matching detail section or popover', () => {
-  assert.match(workspaceRowMarkup, /查看\$\{task\.title\}详细内容[\s\S]*\$emit\('open-indicator', 'description'\)/)
+  assert.match(workspaceRowMarkup, /查看\$\{task\.title\}详细内容[\s\S]*actions\.openIndicator\(task, 'description'\)/)
   // 详细内容指示图标为文本形（FileText），与滴答一致
   assert.match(workspaceRowMarkup, /查看\$\{task\.title\}详细内容[\s\S]{0,220}<FileText :size="14" \/>/)
-  assert.match(workspaceRowMarkup, /查看\$\{task\.title\}检查项进度[\s\S]*\$emit\('open-indicator', 'checklist'\)/)
-  assert.match(workspaceRowMarkup, /查看\$\{task\.title\}子任务[\s\S]*\$emit\('open-indicator', 'subtasks'\)/)
-  assert.match(workspaceRowMarkup, /调整\$\{task\.title\}重复规则[\s\S]*\$emit\('open-indicator', 'repeat'\)/)
-  assert.match(workspaceRowMarkup, /查看\$\{task\.title\}专注记录[\s\S]*\$emit\('open-indicator', 'focus'\)/)
-  assert.match(workspaceRowMarkup, /查看\$\{task\.title\}附件[\s\S]*\$emit\('open-indicator', 'attachments'\)/)
+  assert.match(workspaceRowMarkup, /查看\$\{task\.title\}检查项进度[\s\S]*actions\.openIndicator\(task, 'checklist'\)/)
+  assert.match(workspaceRowMarkup, /查看\$\{task\.title\}子任务[\s\S]*actions\.openIndicator\(task, 'subtasks'\)/)
+  assert.match(workspaceRowMarkup, /调整\$\{task\.title\}重复规则[\s\S]*actions\.openIndicator\(task, 'repeat'\)/)
+  assert.match(workspaceRowMarkup, /查看\$\{task\.title\}专注记录[\s\S]*actions\.openIndicator\(task, 'focus'\)/)
+  assert.match(workspaceRowMarkup, /查看\$\{task\.title\}附件[\s\S]*actions\.openIndicator\(task, 'attachments'\)/)
   assert.match(workspaceRowMarkup, /class="clone-detail-focus-summary" aria-label="专注记录"/)
   assert.match(workspaceRowMarkup, /async function openTaskIndicator\(task, kind\)[\s\S]*toggleDatePopover\(\);[\s\S]*detailDateMenu\.value = "repeat";[\s\S]*aria-label="专注记录"[\s\S]*scrollIntoView/)
   assert.match(workspaceRowMarkup, /v-if="!multi"[\s\S]*class="clone-row-more"/)

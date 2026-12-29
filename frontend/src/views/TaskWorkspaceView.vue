@@ -671,9 +671,30 @@
             :inert="Boolean(collapsed[group.key])"
           >
             <TaskRow
-              v-for="task in group.rows"
+              v-for="task in visibleRowsForGroup(group)"
               :key="task.publicId"
+              v-memo="[
+                task,
+                entityVersion(task),
+                groupColor(task),
+                selectedTask?.publicId === task.publicId,
+                selectedIds.has(task.publicId),
+                dragged?.publicId === task.publicId,
+                dragOverTask?.publicId === task.publicId,
+                dragOverTask?.publicId === task.publicId ? dragOverPlacement : '',
+                collapsedSubtaskIds.has(task.publicId),
+                inlineRowTitleTaskId === task.publicId,
+                inlineRowTitleTaskId === task.publicId ? inlineRowTitleDraft : '',
+                printMode,
+                batchMode,
+                showTags,
+                showDescription,
+                showChecklist,
+                showListLink,
+                isCompletionRoute,
+              ]"
               :task="task"
+              :group-key="group.key"
               :group-color="groupColor(task)"
               :selected="selectedTask?.publicId === task.publicId"
               :multi="selectedIds.has(task.publicId)"
@@ -682,7 +703,7 @@
               :drop-placement="dragOverTask?.publicId === task.publicId ? dragOverPlacement : ''"
               :subtask-collapsed="collapsedSubtaskIds.has(task.publicId)"
               :editing-title="inlineRowTitleTaskId === task.publicId"
-              :title-draft="inlineRowTitleDraft"
+              :title-draft="inlineRowTitleTaskId === task.publicId ? inlineRowTitleDraft : ''"
               :print-mode="printMode"
               :batch-mode="batchMode"
               :show-tags="showTags"
@@ -690,25 +711,16 @@
               :show-checklist="showChecklist"
               :show-list-link="showListLink"
               :completion-route="isCompletionRoute"
-              @check="handleTaskCheckClick(task, $event)"
-              @content="handleTaskContentClick(task, $event)"
-              @context="openContext(task, $event)"
-              @toggle-subtask="toggleSubtaskBranch(task.publicId)"
-              @drag-start="startTaskDrag(task, $event)"
-              @drag-target="setTaskDragTarget(task, $event)"
-              @drop="dropRowTask(task, group.key)"
-              @drag-end="endTaskDrag"
-              @remove-tag="removeTaskTag(task, $event)"
-              @tag-flyout-show="showTagFlyout(task, $event)"
-              @tag-flyout-hide="hideTagFlyoutSoon"
-              @open-indicator="openTaskIndicator(task, $event)"
-              @open-date="openRowDateEditor(task, $event)"
-              @navigate-list="navigateToTaskList(task)"
-              @save-inline-title="saveInlineRowTitle(task)"
-              @cancel-inline-title="cancelInlineRowTitle"
-              @update:title-draft="inlineRowTitleDraft = $event"
             />
-          </component></div>
+          </component>
+          <button
+            v-if="groupRemainingCount(group) > 0 && !collapsed[group.key]"
+            type="button"
+            class="clone-completed-more"
+            @click="showMoreGroupRows(group.key)"
+          >
+            显示更多任务（剩余 {{ groupRemainingCount(group) }} 项）
+          </button></div>
         </section>
         <section v-if="todayHabits.length" class="clone-task-group clone-efficiency-group clone-habit-group">
             <button class="clone-group-heading" type="button" :aria-expanded="!collapsed.habits" @click="collapsed.habits = !collapsed.habits">
@@ -1582,6 +1594,7 @@ import { buildQuickRepeatRule, createQuickRepeatState, DAY_CODES, parseLunarLabe
 import { formatAttachmentSize, uploadQuickAttachments, validateQuickAttachmentFiles } from "./taskQuickAddAttachments.js";
 import { quickAddTokenAtCaret, replaceQuickAddToken } from "./taskQuickAddSuggestions.js";
 import { useTasksStore } from "../stores/tasks.js";
+import { entityVersion } from "../utils/entityVersion.js";
 import { dayState, todayKey } from "../components/habits/habitUtils.js";
 // 行内日期标签是热路径：格式化器按 options 缓存，别在每次渲染里重建 Intl 实例
 import { dayLabel, timeLabel } from "../utils/dateFormat.js";
@@ -1731,6 +1744,19 @@ const quickWeekdays = ["一", "二", "三", "四", "五", "六", "日"];
 const quickCalendarDays = computed(() => calendarMonthDays(quickCalendarMonth.value));
 const quickCalendarMeta = ref({ holidays: {}, lunar: new Map() });
 const quickCalendarMetaRequest = ref(0);
+const calendarMetaCache = new Map();
+function fetchCachedCalendarMeta(from, to) {
+  const key = `${from}|${to}`;
+  const cached = calendarMetaCache.get(key);
+  if (cached) return cached;
+  const promise = apiGetTaskCalendar({ from, to, layers: "holiday", lunar: 1 })
+    .catch(err => {
+      calendarMetaCache.delete(key);
+      throw err;
+    });
+  calendarMetaCache.set(key, promise);
+  return promise;
+}
 async function loadQuickCalendarMeta() {
   const request = ++quickCalendarMetaRequest.value;
   const days = calendarMonthDays(quickCalendarMonth.value);
@@ -1738,7 +1764,7 @@ async function loadQuickCalendarMeta() {
   const lastDay = days[days.length - 1].date;
   const to = localDateKey(new Date(lastDay.getFullYear(), lastDay.getMonth(), lastDay.getDate() + 1));
   try {
-    const result = await apiGetTaskCalendar({ from, to, layers: "holiday", lunar: 1 });
+    const result = await fetchCachedCalendarMeta(from, to);
     if (request !== quickCalendarMetaRequest.value) return;
     quickCalendarMeta.value = {
       holidays: Object.fromEntries((result?.holidays || []).map(item => [item.date, { off: Boolean(item.off), name: item.name }])),
@@ -2329,7 +2355,12 @@ const detailSecondaryOpen = ref(false);
 const detailFieldsOpen = ref(false);
 const detailFieldsSaving = ref(false);
 const detailFieldsDraft = reactive({ listId: "", parentId: "", startAt: "", durationMinutes: 0, allDay: false });
-const detailParentOptions = computed(() => store.tasks.filter(task => !task.deleted && task.status !== "COMPLETED" && task.publicId !== selectedTask.value?.publicId && task.listId === selectedTask.value?.listId));
+const detailParentOptions = computed(() => {
+  if (!detailFieldsOpen.value && !detailParentPickerOpen.value) return [];
+  const target = selectedTask.value;
+  if (!target) return [];
+  return store.openTasks.filter(task => task.publicId !== target.publicId && task.listId === target.listId);
+});
 const detailSubtasks = computed(() => selectedTask.value ? store.tasks.filter(task => !task.deleted && task.parentId === selectedTask.value.publicId).sort((a, b) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0)) : []);
 const detailSubtaskDraftOpen = ref(false);
 const detailSubtaskDraft = ref("");
@@ -2684,7 +2715,7 @@ async function loadMiniCalendar() {
   miniCalendarError.value = "";
   try {
     const { from, to } = miniCalendarRange.value;
-    const result = await apiGetTaskCalendar({ from: dateKey(from), to: dateKey(to), layers: "holiday", lunar: 1 });
+    const result = await fetchCachedCalendarMeta(dateKey(from), dateKey(to));
     if (request === miniCalendarRequest) miniCalendarResponse.value = result || { tasks: [], lunar: [], holidays: [] };
   } catch (error) {
     if (request === miniCalendarRequest) {
@@ -2699,29 +2730,27 @@ function dateKey(value) {
   return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
 }
 const parentOptions = computed(() =>
-  store.tasks.filter(
-    (task) =>
-      !task.deleted &&
-      task.status !== "COMPLETED" &&
-      task.publicId !== editing.value?.publicId &&
-      task.listId === draft.listId,
-  ),
+  editorOpen.value
+    ? store.openTasks.filter(
+        (task) =>
+          task.publicId !== editing.value?.publicId &&
+          task.listId === draft.listId,
+      )
+    : [],
 );
-const sourceTasks = computed(() =>
-  isSearchRoute.value
-    ? store.tasks.filter((task) => !task.deleted)
-    : store.tasks.filter((task) =>
-    route.name === "tasks-trash"
-      ? task.deleted
-      : !task.deleted && (route.name === "tasks-completed"
-        ? task.status === "COMPLETED"
-        : route.name === "tasks-abandoned"
-          ? task.status === "ABANDONED"
-        : route.params.shortcut === "archived"
-          ? archivedLists.value.some((list) => list.publicId === task.listId)
-          : task.status !== "ABANDONED" && (!hideCompleted.value || task.status !== "COMPLETED")),
-  ),
-);
+const sourceTasks = computed(() => {
+  if (isSearchRoute.value) return store.tasks.filter((task) => !task.deleted);
+  if (route.name === "tasks-trash") return store.trashedTasks;
+  if (route.name === "tasks-completed") return store.completedTasks;
+  if (route.name === "tasks-abandoned") return store.tasks.filter((task) => !task.deleted && task.status === "ABANDONED");
+  if (route.params.shortcut === "archived") {
+    const archivedSet = new Set(archivedLists.value.map((list) => list.publicId));
+    return store.tasks.filter((task) => !task.deleted && archivedSet.has(task.listId));
+  }
+  // 隐藏已完成时直接走 store.openTasks（线上仅 ~661 条），避免每次过滤 8,286 条已完成历史任务
+  if (hideCompleted.value) return store.openTasks;
+  return store.tasks.filter((task) => !task.deleted && task.status !== "ABANDONED");
+});
 /**
  * 时间型清单（今天 / 明天 / 最近 7 天 / 指定日期）的收录口径。
  *
@@ -2881,6 +2910,24 @@ const groups = computed(() => {
  * 长列表里排序动画本来也看不出来，换成普通容器后行为一致、开销归零。
  */
 const ROW_TRANSITION_LIMIT = 80;
+const GROUP_RENDER_STEP = 80;
+const groupRenderLimits = reactive({});
+watch(() => route.fullPath, () => {
+  for (const key of Object.keys(groupRenderLimits)) delete groupRenderLimits[key];
+});
+function groupLimitFor(key) {
+  return groupRenderLimits[key] || GROUP_RENDER_STEP;
+}
+function visibleRowsForGroup(group) {
+  const limit = groupLimitFor(group.key);
+  return group.rows.length > limit ? group.rows.slice(0, limit) : group.rows;
+}
+function groupRemainingCount(group) {
+  return Math.max(0, group.rows.length - groupLimitFor(group.key));
+}
+function showMoreGroupRows(key) {
+  groupRenderLimits[key] = groupLimitFor(key) + GROUP_RENDER_STEP;
+}
 const taskRowCache = new Map();
 const listGroups = computed(() => buildTaskListGroups(groups.value, openTasks.value, collapsedSubtaskIds.value, taskRowCache));
 provide("taskRowHelpers", {
@@ -2898,6 +2945,25 @@ provide("taskRowHelpers", {
   taskListColor,
   formatDate,
   recurrenceLabel,
+});
+provide("taskRowActions", {
+  check: (task, event) => handleTaskCheckClick(task, event),
+  content: (task, event) => handleTaskContentClick(task, event),
+  context: (task, event) => openContext(task, event),
+  toggleSubtask: (publicId) => toggleSubtaskBranch(publicId),
+  dragStart: (task, event) => startTaskDrag(task, event),
+  dragTarget: (task, event) => setTaskDragTarget(task, event),
+  drop: (task, groupKey) => dropRowTask(task, groupKey),
+  dragEnd: () => endTaskDrag(),
+  removeTag: (task, tagId) => removeTaskTag(task, tagId),
+  tagFlyoutShow: (task, event) => showTagFlyout(task, event),
+  tagFlyoutHide: () => hideTagFlyoutSoon(),
+  openIndicator: (task, kind) => openTaskIndicator(task, kind),
+  openDate: (task, el) => openRowDateEditor(task, el),
+  navigateList: (task) => navigateToTaskList(task),
+  saveInlineTitle: (task) => saveInlineRowTitle(task),
+  cancelInlineTitle: () => cancelInlineRowTitle(),
+  updateTitleDraft: (val) => { inlineRowTitleDraft.value = val; },
 });
 // 倒数日按「显示」选项生效：当天 / 提前 3 天 / 提前 7 天 / 一直 / 不显示
 const todayCountdowns = computed(() => (route.name === "tasks-today" && !route.query.date
@@ -5419,6 +5485,7 @@ const detailDescriptionEditor = ref(null);
 const detailLinkPickerOpen = ref(false);
 const detailLinkQuery = ref("");
 const detailLinkOptions = computed(() => {
+  if (!detailLinkPickerOpen.value) return [];
   const keyword = detailLinkQuery.value.trim().toLowerCase();
   const candidates = store.tasks.filter(task => !task.deleted && task.publicId !== selectedTask.value?.publicId);
   const matched = keyword ? candidates.filter(task => String(task.title || "").toLowerCase().includes(keyword)) : candidates;
@@ -7228,12 +7295,15 @@ function startTaskDrag(task, event) {
   if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
 }
 function setTaskDragTarget(task, event) {
+  const bounds = event.currentTarget.getBoundingClientRect();
+  const nextPlacement = event.clientY >= bounds.top + bounds.height / 2 ? "after" : "before";
+  if (dragOverTask.value?.publicId === task.publicId && dragOverPlacement.value === nextPlacement && !dragOverGroupKey.value) return;
   dragOverTask.value = task;
   dragOverGroupKey.value = "";
-  const bounds = event.currentTarget.getBoundingClientRect();
-  dragOverPlacement.value = event.clientY >= bounds.top + bounds.height / 2 ? "after" : "before";
+  dragOverPlacement.value = nextPlacement;
 }
 function setTaskGroupDragTarget(group) {
+  if (dragOverTask.value === null && dragOverGroupKey.value === group.key) return;
   dragOverTask.value = null;
   dragOverGroupKey.value = group.key;
 }

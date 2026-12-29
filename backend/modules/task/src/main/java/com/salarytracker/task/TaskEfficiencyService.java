@@ -292,16 +292,32 @@ public class TaskEfficiencyService {
         LocalDate today = LocalDate.now(zone);
         LocalDate week = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
         LocalDate month = today.withDayOfMonth(1);
-        long[] daily = focusAggregate(userId, today.atStartOfDay(zone).toInstant());
-        long[] weekly = focusAggregate(userId, week.atStartOfDay(zone).toInstant());
-        long[] monthly = focusAggregate(userId, month.atStartOfDay(zone).toInstant());
+        Timestamp todayTs = Timestamp.from(today.atStartOfDay(zone).toInstant());
+        Timestamp weekTs = Timestamp.from(week.atStartOfDay(zone).toInstant());
+        Timestamp monthTs = Timestamp.from(month.atStartOfDay(zone).toInstant());
+        long[] agg = jdbc.queryForObject(
+                "SELECT " +
+                        "COALESCE(SUM(CASE WHEN started_at>=? THEN 1 ELSE 0 END),0), " +
+                        "COALESCE(SUM(CASE WHEN started_at>=? THEN actual_minutes ELSE 0 END),0), " +
+                        "COALESCE(SUM(CASE WHEN started_at>=? THEN 1 ELSE 0 END),0), " +
+                        "COALESCE(SUM(CASE WHEN started_at>=? THEN actual_minutes ELSE 0 END),0), " +
+                        "COALESCE(SUM(CASE WHEN started_at>=? THEN 1 ELSE 0 END),0), " +
+                        "COALESCE(SUM(CASE WHEN started_at>=? THEN actual_minutes ELSE 0 END),0), " +
+                        "COUNT(*), " +
+                        "COALESCE(SUM(actual_minutes),0) " +
+                        "FROM focus_session WHERE user_id=? AND status='COMPLETED'",
+                (row, index) -> new long[]{
+                        row.getLong(1), row.getLong(2),
+                        row.getLong(3), row.getLong(4),
+                        row.getLong(5), row.getLong(6),
+                        row.getLong(7), row.getLong(8)
+                },
+                todayTs, todayTs, weekTs, weekTs, monthTs, monthTs, userId);
         List<FocusDaily> recent = jdbc.query("SELECT DATE(CONVERT_TZ(started_at,'+00:00',?)) day,COUNT(*) total,SUM(actual_minutes) minutes " +
                         "FROM focus_session WHERE user_id=? AND status='COMPLETED' AND started_at>=? GROUP BY day ORDER BY day",
                 (row, index) -> new FocusDaily(row.getDate(1).toLocalDate().toString(), row.getLong(2), row.getLong(3)),
                 zoneOffset(zone), userId, Timestamp.from(today.minusDays(6).atStartOfDay(zone).toInstant()));
-        long[] total = focusAggregate(userId, Instant.EPOCH);
-        return new FocusStats(daily[0], daily[1], weekly[0], weekly[1], monthly[0], monthly[1],
-                total[0], total[1], recent);
+        return new FocusStats(agg[0], agg[1], agg[2], agg[3], agg[4], agg[5], agg[6], agg[7], recent);
     }
 
     public List<Habit> habits(boolean archived) {
@@ -805,11 +821,6 @@ public class TaskEfficiencyService {
         }
         jdbc.update("INSERT INTO domain_event(event_id,event_type,aggregate_id,user_id,payload_json) VALUES(?,?,?,?,JSON_OBJECT('actualMinutes',?))",
                 UUID.randomUUID().toString(), "task.focus.completed", publicId, userId, actual);
-    }
-
-    private long[] focusAggregate(long userId, Instant from) {
-        return jdbc.queryForObject("SELECT COUNT(*),COALESCE(SUM(actual_minutes),0) FROM focus_session WHERE user_id=? AND status='COMPLETED' AND started_at>=?",
-                (row, index) -> new long[]{row.getLong(1), row.getLong(2)}, userId, Timestamp.from(from));
     }
 
     private Habit habitById(long userId, String publicId) {

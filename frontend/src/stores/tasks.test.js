@@ -528,3 +528,32 @@ test('authentication failures retain queued task changes and expose a non-blocki
     await store.clearSession()
   }
 })
+
+test('sparse manual sorting updates only the moved task and avoids full hydrate', async () => {
+  offline()
+  setActivePinia(createPinia())
+  const store = useTasksStore()
+  await store.switchUser({ id: 'task-sparse-sort' })
+  await store.init()
+  const a = await store.create({ title: 'A' })
+  const b = await store.create({ title: 'B' })
+  const c = await store.create({ title: 'C' })
+  let hydrateCalls = 0
+  const originalHydrate = store.hydrate.bind(store)
+  store.hydrate = async (...args) => { hydrateCalls += 1; return originalHydrate(...args) }
+
+  // 拖动 C 到 A 和 B 之间：稀疏间距 1024 -> 2048，只需改 C 一条，且不触发 hydrate
+  await store.sortTask(store.getTaskById(c.publicId), 1)
+  assert.equal(hydrateCalls, 0)
+  const ordered = store.tasks.slice().sort((x, y) => x.sortOrder - y.sortOrder)
+  assert.deepEqual(ordered.map(t => t.title), ['A', 'C', 'B'])
+  assert.equal(store.getTaskById(a.publicId).sortOrder, 1024)
+  assert.equal(store.getTaskById(c.publicId).sortOrder, 1536)
+  assert.equal(store.getTaskById(b.publicId).sortOrder, 2048)
+
+  // 修改 dueAt 也不触发全量 hydrate
+  await store.update(store.getTaskById(a.publicId), { dueAt: '2026-12-30T10:00:00.000Z' })
+  assert.equal(hydrateCalls, 0)
+  assert.equal(store.getTaskById(a.publicId).dueAt, '2026-12-30T10:00:00.000Z')
+  await store.clearSession()
+})

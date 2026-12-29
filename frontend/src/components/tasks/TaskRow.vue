@@ -16,46 +16,46 @@
     :data-depth="task.treeDepth"
     :data-priority="task.priority"
     :style="{ '--task-group-color': groupColor, '--task-depth': task.treeDepth }"
-    @dragover.prevent.stop="$emit('drag-target', $event)"
-    @drop.prevent.stop="$emit('drop')"
-    @dragend="$emit('drag-end')"
-    @contextmenu.prevent="$emit('context', $event)"
+    @dragover.prevent.stop="actions.dragTarget(task, $event)"
+    @drop.prevent.stop="actions.drop(task, groupKey)"
+    @dragend="actions.dragEnd()"
+    @contextmenu.prevent="actions.context(task, $event)"
   >
-    <button v-if="task.hasVisibleChildren" type="button" class="clone-subtask-toggle" :aria-label="`${subtaskCollapsed ? '展开' : '收起'}${task.title}的子任务`" :aria-expanded="!subtaskCollapsed" @click.stop="$emit('toggle-subtask')"><ChevronDown :size="14" :class="{ rotated: subtaskCollapsed }" /></button>
+    <button v-if="task.hasVisibleChildren" type="button" class="clone-subtask-toggle" :aria-label="`${subtaskCollapsed ? '展开' : '收起'}${task.title}的子任务`" :aria-expanded="!subtaskCollapsed" @click.stop="actions.toggleSubtask(task.publicId)"><ChevronDown :size="14" :class="{ rotated: subtaskCollapsed }" /></button>
     <button
       v-if="!helpers.isNoteTask(task)"
       type="button"
       class="clone-check"
       :aria-label="task.status === 'COMPLETED' ? `重新打开${task.title}` : `完成${task.title}`"
-      @click="$emit('check', $event)"
+      @click="actions.check(task, $event)"
     >
       <Check v-if="task.status === 'COMPLETED'" :size="14" /></button
-    ><button type="button" class="clone-drag-handle" :draggable="!batchMode" :aria-label="`拖动${task.title}`" @click.stop @dragstart.stop="$emit('drag-start', $event)"><GripVertical :size="15" /></button><button
+    ><button type="button" class="clone-drag-handle" :draggable="!batchMode" :aria-label="`拖动${task.title}`" @click.stop @dragstart.stop="actions.dragStart(task, $event)"><GripVertical :size="15" /></button><button
       type="button"
       class="clone-task-content"
-      @click="$emit('content', $event)"
+      @click="actions.content(task, $event)"
     >
-      <template v-if="editingTitle"><input :value="titleDraft" type="text" maxlength="500" :aria-label="`编辑${task.title}标题`" @input="$emit('update:titleDraft', $event.target.value)" @click.stop @keydown.enter.prevent="$emit('save-inline-title')" @keydown.esc.prevent="$emit('cancel-inline-title')" @blur="$emit('save-inline-title')" /></template><template v-else><span class="clone-print-task-copy"><strong>{{ task.title }}</strong><small v-if="task.description" class="clone-print-description">{{ helpers.printDescription(task.description) }}</small></span></template
+      <template v-if="editingTitle"><input :value="titleDraft" type="text" maxlength="500" :aria-label="`编辑${task.title}标题`" @input="actions.updateTitleDraft($event.target.value)" @click.stop @keydown.enter.prevent="actions.saveInlineTitle(task)" @keydown.esc.prevent="actions.cancelInlineTitle()" @blur="actions.saveInlineTitle(task)" /></template><template v-else><span class="clone-print-task-copy"><strong>{{ task.title }}</strong><small v-if="task.description" class="clone-print-description">{{ helpers.printDescription(task.description) }}</small></span></template
       ></button
     ><div class="clone-task-metadata">
       <span v-if="showTags && task.tagIds?.length" class="clone-task-tags" :aria-label="helpers.taskTagSummary(task)">
-        <span v-for="tagId in task.tagIds" :key="tagId" class="clone-task-tag-wrap" :style="helpers.taskTagStyle(tagId)"><RouterLink :to="`/tasks/tag/${tagId}`" class="clone-task-tag" @click.stop>{{ helpers.tagName(tagId) }}</RouterLink><button type="button" class="clone-task-tag-remove" :aria-label="`移除标签${helpers.tagName(tagId)}`" @click.stop="$emit('remove-tag', tagId)"><X :size="11" /></button></span>
-        <span class="clone-task-tag-count" :data-total="task.tagIds.length" :data-h4="Math.max(0, task.tagIds.length - 4)" :data-h2="Math.max(0, task.tagIds.length - 2)" :data-h1="Math.max(0, task.tagIds.length - 1)" :aria-label="helpers.taskTagSummary(task)" tabindex="0" @mouseenter="$emit('tag-flyout-show', $event)" @mouseleave="$emit('tag-flyout-hide')" @focus="$emit('tag-flyout-show', $event)" @blur="$emit('tag-flyout-hide')"></span>
+        <span v-for="tagId in task.tagIds" :key="tagId" class="clone-task-tag-wrap" :style="helpers.taskTagStyle(tagId)"><RouterLink :to="`/tasks/tag/${tagId}`" class="clone-task-tag" @click.stop>{{ helpers.tagName(tagId) }}</RouterLink><button type="button" class="clone-task-tag-remove" :aria-label="`移除标签${helpers.tagName(tagId)}`" @click.stop="actions.removeTag(task, tagId)"><X :size="11" /></button></span>
+        <span class="clone-task-tag-count" :data-total="task.tagIds.length" :data-h4="Math.max(0, task.tagIds.length - 4)" :data-h2="Math.max(0, task.tagIds.length - 2)" :data-h1="Math.max(0, task.tagIds.length - 1)" :aria-label="helpers.taskTagSummary(task)" tabindex="0" @mouseenter="actions.tagFlyoutShow(task, $event)" @mouseleave="actions.tagFlyoutHide()" @focus="actions.tagFlyoutShow(task, $event)" @blur="actions.tagFlyoutHide()"></span>
       </span>
-      <button v-if="showDescription && task.description" type="button" class="clone-task-indicator clone-task-indicator-action" :title="task.description" :aria-label="`查看${task.title}详细内容`" @click.stop="$emit('open-indicator', 'description')"><FileText :size="14" /></button>
-      <button v-if="showChecklist && task.checklist?.length" type="button" class="clone-task-indicator clone-task-indicator-action" :title="`检查项 ${doneItems}/${task.checklist.length}`" :aria-label="`查看${task.title}检查项进度`" @click.stop="$emit('open-indicator', 'checklist')"><span class="clone-checklist-progress" :style="{ '--check-progress': `${doneItems / task.checklist.length * 100}%` }"></span><small>{{ doneItems }}/{{ task.checklist.length }}</small></button>
-      <button v-if="task.totalSubtasks" type="button" class="clone-task-indicator clone-task-indicator-action" :title="`子任务 ${task.completedSubtasks || 0}/${task.totalSubtasks}`" :aria-label="`查看${task.title}子任务`" @click.stop="$emit('open-indicator', 'subtasks')"><ListTodo :size="14" /><small>{{ task.completedSubtasks || 0 }}/{{ task.totalSubtasks }}</small></button>
-      <button v-if="task.rrule" type="button" class="clone-task-indicator clone-task-indicator-action" :title="helpers.recurrenceLabel(task.rrule)" :aria-label="`调整${task.title}重复规则`" @click.stop="$emit('open-indicator', 'repeat')"><Repeat2 :size="14" /></button>
-      <button v-if="task.focusMinutes" type="button" class="clone-task-indicator clone-task-indicator-action" :title="`累计专注 ${task.focusMinutes} 分钟`" :aria-label="`查看${task.title}专注记录`" @click.stop="$emit('open-indicator', 'focus')"><Timer :size="14" /></button>
-      <button v-if="task.attachmentCount || task.attachments?.length" type="button" class="clone-task-indicator clone-task-indicator-action" :title="`附件 ${task.attachmentCount || task.attachments.length} 个`" :aria-label="`查看${task.title}附件`" @click.stop="$emit('open-indicator', 'attachments')"><Paperclip :size="14" /><small>{{ task.attachmentCount || task.attachments.length }}</small></button>
-      <span v-if="completionRoute && helpers.taskRangeLabel(task)" class="clone-task-date is-range" :title="`时间段 ${helpers.formatDate(task.startAt)} 至 ${helpers.formatDate(task.dueAt)}`"><CalendarRange :size="14" />{{ helpers.taskRangeLabel(task) }}</span><span v-if="completionRoute && task.completedAt" class="clone-task-date is-completed" :title="`完成于 ${helpers.formatDate(task.completedAt)}`"><CalendarCheck :size="14" />{{ helpers.completedDateLabel(task) }}</span><button v-else-if="task.dueAt" type="button" class="clone-task-date" :class="{ overdue: helpers.isTaskOverdue(task), today: helpers.isTaskDueToday(task) }" data-row-date-trigger :title="`调整日期 ${helpers.formatDate(task.dueAt)}`" @click.stop="$emit('open-date', $event.currentTarget)"><CalendarClock :size="14" />{{ helpers.taskDateLabel(task) }}</button>
-      <button v-if="showListLink" type="button" class="clone-task-list-link" :title="helpers.listName(task.listId)" @click.stop="$emit('navigate-list')"><span class="clone-task-list-dot" :style="{ backgroundColor: helpers.taskListColor(task) }"></span>{{ helpers.listName(task.listId) }}</button>
+      <button v-if="showDescription && task.description" type="button" class="clone-task-indicator clone-task-indicator-action" :title="task.description" :aria-label="`查看${task.title}详细内容`" @click.stop="actions.openIndicator(task, 'description')"><FileText :size="14" /></button>
+      <button v-if="showChecklist && task.checklist?.length" type="button" class="clone-task-indicator clone-task-indicator-action" :title="`检查项 ${doneItems}/${task.checklist.length}`" :aria-label="`查看${task.title}检查项进度`" @click.stop="actions.openIndicator(task, 'checklist')"><span class="clone-checklist-progress" :style="{ '--check-progress': `${doneItems / task.checklist.length * 100}%` }"></span><small>{{ doneItems }}/{{ task.checklist.length }}</small></button>
+      <button v-if="task.totalSubtasks" type="button" class="clone-task-indicator clone-task-indicator-action" :title="`子任务 ${task.completedSubtasks || 0}/${task.totalSubtasks}`" :aria-label="`查看${task.title}子任务`" @click.stop="actions.openIndicator(task, 'subtasks')"><ListTodo :size="14" /><small>{{ task.completedSubtasks || 0 }}/{{ task.totalSubtasks }}</small></button>
+      <button v-if="task.rrule" type="button" class="clone-task-indicator clone-task-indicator-action" :title="helpers.recurrenceLabel(task.rrule)" :aria-label="`调整${task.title}重复规则`" @click.stop="actions.openIndicator(task, 'repeat')"><Repeat2 :size="14" /></button>
+      <button v-if="task.focusMinutes" type="button" class="clone-task-indicator clone-task-indicator-action" :title="`累计专注 ${task.focusMinutes} 分钟`" :aria-label="`查看${task.title}专注记录`" @click.stop="actions.openIndicator(task, 'focus')"><Timer :size="14" /></button>
+      <button v-if="task.attachmentCount || task.attachments?.length" type="button" class="clone-task-indicator clone-task-indicator-action" :title="`附件 ${task.attachmentCount || task.attachments.length} 个`" :aria-label="`查看${task.title}附件`" @click.stop="actions.openIndicator(task, 'attachments')"><Paperclip :size="14" /><small>{{ task.attachmentCount || task.attachments.length }}</small></button>
+      <span v-if="completionRoute && helpers.taskRangeLabel(task)" class="clone-task-date is-range" :title="`时间段 ${helpers.formatDate(task.startAt)} 至 ${helpers.formatDate(task.dueAt)}`"><CalendarRange :size="14" />{{ helpers.taskRangeLabel(task) }}</span><span v-if="completionRoute && task.completedAt" class="clone-task-date is-completed" :title="`完成于 ${helpers.formatDate(task.completedAt)}`"><CalendarCheck :size="14" />{{ helpers.completedDateLabel(task) }}</span><button v-else-if="task.dueAt" type="button" class="clone-task-date" :class="{ overdue: helpers.isTaskOverdue(task), today: helpers.isTaskDueToday(task) }" data-row-date-trigger :title="`调整日期 ${helpers.formatDate(task.dueAt)}`" @click.stop="actions.openDate(task, $event.currentTarget)"><CalendarClock :size="14" />{{ helpers.taskDateLabel(task) }}</button>
+      <button v-if="showListLink" type="button" class="clone-task-list-link" :title="helpers.listName(task.listId)" @click.stop="actions.navigateList(task)"><span class="clone-task-list-dot" :style="{ backgroundColor: helpers.taskListColor(task) }"></span>{{ helpers.listName(task.listId) }}</button>
     </div><button
       v-if="!multi"
       type="button"
       class="clone-row-more"
       :aria-label="`更多操作：${task.title}`"
-      @click.stop="$emit('context', $event)"
+      @click.stop="actions.context(task, $event)"
     >
       <Ellipsis :size="17" />
     </button>
@@ -82,6 +82,7 @@ import {
 
 const props = defineProps({
   task: { type: Object, required: true },
+  groupKey: { type: String, default: '' },
   groupColor: { type: String, default: '' },
   selected: Boolean,
   multi: Boolean,
@@ -100,16 +101,10 @@ const props = defineProps({
   completionRoute: Boolean,
 })
 
-defineEmits([
-  'check', 'content', 'context', 'toggle-subtask', 'drag-start', 'drag-target',
-  'drop', 'drag-end', 'remove-tag', 'tag-flyout-show', 'tag-flyout-hide',
-  'open-indicator', 'open-date', 'navigate-list', 'save-inline-title',
-  'cancel-inline-title', 'update:titleDraft',
-])
-
-// 纯格式化函数由父组件注入。它们内部读的是 store，在子组件渲染过程中调用，
-// 依赖会收集到子组件自己身上，不牵连父组件。
+// 纯格式化函数与稳定事件回调均由父组件一次性注入，
+// 避免父组件在 v-for 里为 300+ 行每次渲染生成数千个新闭包导致整表重渲染。
 const helpers = inject('taskRowHelpers')
+const actions = inject('taskRowActions')
 
 const doneItems = computed(() => (props.task.checklist || []).filter((item) => item.completed).length)
 </script>

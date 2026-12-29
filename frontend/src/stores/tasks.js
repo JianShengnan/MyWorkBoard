@@ -11,6 +11,8 @@ import { bumpEntityVersion } from '../utils/entityVersion.js'
 
 const SCOPE = 'tasks'
 const SYNC_IDLE_DELAY_MS = 1200
+const SORT_STEP = 1024
+const REFRESH_COOLDOWN_MS = 60_000
 // 单轮同步里变化的任务超过这个数量，就地逐条改内存还不如直接全量重排
 const INCREMENTAL_PATCH_LIMIT = 100
 // 能就地打补丁的内存集合。键是 sync 引擎里真实的存储名（引擎会做复数化：
@@ -23,21 +25,32 @@ const PATCHABLE_COLLECTIONS = {
 }
 
 /**
- * 任务列表里影响分组/排序/可见性的字段。动了任何一个，就地改字段会让列表停在
- * 错的顺序上，必须走全量重排。
- *
- * status 不在此列：`visibleTasks` / `groups` 都是依赖每条任务的 status 的 computed，
- * 就地改字段会让它们失效并自己重排，没必要把上万条记录从 IndexedDB 重新读一遍。
- * 之前把 status 放进来，导致每点一次「完成」都要全量 hydrate —— 9600 条的任务库
- * 实测一次点击主线程要 1 秒以上，这正是详情面板操作发卡的直接原因。
+ * 精确字段值比较：避免 cloneSerializable 生成的新数组/对象引用触发无意义的 Vue 响应式覆写
+ * （尤其是 tagIds / checklist 未改动却被新数组覆盖，会连带触发 sidebarTaskCounts 全表重算）。
  */
+function sameFieldValue(left, right) {
+  if (Object.is(left, right)) return true
+  if (left == null || right == null || typeof left !== 'object' || typeof right !== 'object') return false
+  if (Array.isArray(left) && Array.isArray(right)) {
+    if (left.length !== right.length) return false
+    for (let i = 0; i < left.length; i += 1) {
+      if (!sameFieldValue(left[i], right[i])) return false
+    }
+    return true
+  }
+  if (Array.isArray(left) !== Array.isArray(right)) return false
+  const leftKeys = Object.keys(left)
+  const rightKeys = Object.keys(right)
+  if (leftKeys.length !== rightKeys.length) return false
+  for (const key of leftKeys) {
+    if (!Object.prototype.hasOwnProperty.call(right, key)) return false
+    if (!sameFieldValue(left[key], right[key])) return false
+  }
+  return true
+}
+
 function taskNeedsRebuild(existing, next) {
-  return Boolean(existing.deleted) !== Boolean(next.deleted) ||
-    Number(existing.sortOrder || 0) !== Number(next.sortOrder || 0) ||
-    existing.listId !== next.listId ||
-    (existing.parentId || null) !== (next.parentId || null) ||
-    existing.dueAt !== next.dueAt ||
-    Number(next.revision || 0) < Number(existing.revision || 0)
+  return Number(next.revision || 0) < Number(existing.revision || 0)
 }
 /** 首屏兜底下载时的分页并发数与本地批量写入批大小。 */
 const PAGE_CONCURRENCY = 5
@@ -69,13 +82,47 @@ let syncRetryTimer
 let syncRetryAttempt = 0
 let activeSyncPromise
 let activeRefreshPromise
+let lastFullRefreshAt = 0
+const taskById = new Map()
 const syncHoldTokens = new Set()
 let syncHoldSequence = 0
 let syncDeferredByEditor = false
 let pendingInit = null
 let pendingInitWaitRemote = false
 
+function rebuildTaskIndex(tasks) {
+  taskById.clear()
+  for (const task of tasks || []) {
+    if (task?.publicId) taskById.set(task.publicId, task)
+  }
+}
+
+function binaryInsertIndex(list, item) {
+  let low = 0
+  let high = list.length
+  while (low < high) {
+    const mid = (low + high) >>> 1
+    if (taskBaseOrder(list[mid], item) <= 0) low = mid + 1
+    else high = mid
+  }
+  return low
+}
+
+function patchEntityFields(existing, next) {
+  let touched = false
+  for (const key of Object.keys(next)) {
+    if (!sameFieldValue(existing[key], next[key])) {
+      existing[key] = next[key]
+      touched = true
+    }
+  }
+  if (touched) bumpEntityVersion(existing)
+  return touched
+}
+
 function clearState(store) {
+  taskById.clear()
+  lastFullRefreshAt = 0
   Object.assign(store, { ready: false, loading: false, syncing: false, listGroups: [], lists: [], deletedLists: [], tags: [], tasks: [], total: 0, undoStack: [],
     habits: [], habitCheckins: [], countdowns: [], countdownGroups: [], conflicts: [], rejected: [], pending: 0, error: '', syncError: '' })
 }
@@ -219,8 +266,65 @@ export const useTasksStore = defineStore('tasks', {
       window.addEventListener('online', () => { this.online = true; void this.refreshServer() })
       window.addEventListener('offline', () => { this.online = false })
       document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible' && navigator.onLine) this.refreshServer()
+        if (document.visibilityState !== 'visible' || !navigator.onLine) return
+        if (this.ready && Date.now() - lastFullRefreshAt < REFRESH_COOLDOWN_MS) {
+          void this.syncNow()
+        } else {
+          void this.refreshServer()
+        }
       })
+    },
+    getTaskById(publicId) {
+      if (!publicId) return null
+      const hit = taskById.get(publicId)
+      if (hit) return hit
+      if (taskById.size !== this.tasks.length) {
+        rebuildTaskIndex(this.tasks)
+        return taskById.get(publicId) || null
+      }
+      return this.tasks.find(item => item.publicId === publicId) || null
+    },
+    upsertTasksInMemory(records, { removedIds = [] } = {}) {
+      if (removedIds.length) {
+        const removeSet = new Set(removedIds)
+        for (const id of removedIds) taskById.delete(id)
+        for (let i = this.tasks.length - 1; i >= 0; i -= 1) {
+          if (removeSet.has(this.tasks[i].publicId)) this.tasks.splice(i, 1)
+        }
+      }
+      let needsOrderAdjust = false
+      const reposition = []
+      for (const raw of records || []) {
+        if (!raw) continue
+        const next = raw.publicId ? raw : localTask(raw)
+        const existing = this.getTaskById(next.publicId)
+        if (existing) {
+          const orderChanged = Number(existing.sortOrder || 0) !== Number(next.sortOrder || 0)
+          patchEntityFields(existing, next)
+          if (orderChanged) {
+            needsOrderAdjust = true
+            reposition.push(existing)
+          }
+        } else {
+          const idx = binaryInsertIndex(this.tasks, next)
+          this.tasks.splice(idx, 0, next)
+          const reactiveRef = this.tasks[idx]
+          taskById.set(next.publicId, reactiveRef)
+        }
+      }
+      if (needsOrderAdjust && reposition.length) {
+        if (reposition.length > 30) {
+          this.tasks.sort(taskBaseOrder)
+        } else {
+          for (const item of reposition) {
+            const currentIdx = this.tasks.findIndex(value => value.publicId === item.publicId)
+            if (currentIdx >= 0) this.tasks.splice(currentIdx, 1)
+            const targetIdx = binaryInsertIndex(this.tasks, item)
+            this.tasks.splice(targetIdx, 0, item)
+          }
+        }
+      }
+      this.total = this.tasks.length
     },
     async init({ waitForRemote = true } = {}) {
       this.installListeners()
@@ -280,6 +384,7 @@ export const useTasksStore = defineStore('tasks', {
       this.tags = tags.map(item => ({ ...item, publicId: item.id })).sort((a, b) => a.sortOrder - b.sortOrder)
       // 手动排序视图依赖基序即 sortOrder 序：hydrate 必须稳定排序，否则刷新后拖动顺序回退
       this.tasks = tasks.map(localTask).sort(taskBaseOrder)
+      rebuildTaskIndex(this.tasks)
       this.habits = habits.filter(item => !item.deleted).map(localTask).sort((a, b) => a.sortOrder - b.sortOrder)
       this.habitCheckins = habitCheckins.filter(item => !item.deleted).map(localTask)
       this.countdowns = countdowns.filter(item => !item.deleted).map(localTask)
@@ -305,11 +410,12 @@ export const useTasksStore = defineStore('tasks', {
       // 先把快照全部读出来再改内存：中途发现一条读不到（已清理）或本地没有（新增），
       // 就整体放弃，避免改了一半留下不一致
       const pending = []
+      const taskUpserts = []
+      const taskRemovals = []
       for (const store of stores) {
         const listKey = PATCHABLE_COLLECTIONS[store]
         if (!listKey) return false
         const collection = this[listKey]
-        if (!collection?.length) return false
         let records
         try {
           records = await Promise.all(changed[store].map(key => engine.read(store, key)))
@@ -317,6 +423,23 @@ export const useTasksStore = defineStore('tasks', {
           // 读不到就老实退回全量 hydrate，别把一次编辑弄失败
           return false
         }
+        if (store === 'tasks') {
+          for (let i = 0; i < records.length; i += 1) {
+            const record = records[i]
+            const key = String(changed[store][i] || '')
+            const id = key.includes(':') ? key.slice(key.indexOf(':') + 1) : key
+            if (!record) {
+              if (id) taskRemovals.push(id)
+              continue
+            }
+            const next = localTask(record)
+            const existing = this.getTaskById(next.publicId)
+            if (existing && taskNeedsRebuild(existing, next)) return false
+            taskUpserts.push(next)
+          }
+          continue
+        }
+        if (!collection?.length) return false
         const byId = new Map(collection.map(item => [item.publicId, item]))
         const pairs = []
         for (const record of records) {
@@ -324,22 +447,17 @@ export const useTasksStore = defineStore('tasks', {
           const next = localTask(record)
           const existing = byId.get(next.publicId)
           if (!existing) return false
-          const structural = store === 'tasks'
-            ? taskNeedsRebuild(existing, next)
-            : Boolean(existing.deleted) !== Boolean(next.deleted)
-          if (structural) return false
+          if (Boolean(existing.deleted) !== Boolean(next.deleted)) return false
           pairs.push([existing, next])
         }
         pending.push(pairs)
       }
+      if (taskUpserts.length || taskRemovals.length) {
+        this.upsertTasksInMemory(taskUpserts, { removedIds: taskRemovals })
+      }
       for (const pairs of pending) {
         for (const [existing, next] of pairs) {
-          let touched = false
-          for (const key of Object.keys(next)) {
-            if (existing[key] !== next[key]) { existing[key] = next[key]; touched = true }
-          }
-          // 引用不变，列表行的 v-memo 只能靠版本号知道自己变了
-          if (touched) bumpEntityVersion(existing)
+          patchEntityFields(existing, next)
         }
       }
       return true
@@ -366,11 +484,37 @@ export const useTasksStore = defineStore('tasks', {
           await replaceRemoteCollection(scoped, 'task-tag', tags || [])
           await replaceRemoteCollection(scoped, 'habit', habits || [])
           await replaceRemoteCollection(scoped, 'countdown', countdowns || [])
-          const habitStats = await Promise.all((habits || []).map(habit => apiGetHabitStats(habit.publicId)))
-          const checkins = habitStats.flatMap(result => result?.checkins || [])
-          await replaceRemoteCollection(scoped, 'habit-checkin', checkins || [])
-          await this.downloadTasksWhenLocalEmpty(scoped, epoch)
-          await this.hydrate()
+          // 习惯历史打卡可达上万条：仅在本地为空时全量兜底拉取一次，日常变更由 syncNow oplog 增量维护
+          if (!this.habitCheckins.length && (habits || []).length) {
+            const habitStats = await Promise.all((habits || []).map(habit => apiGetHabitStats(habit.publicId)))
+            const checkins = habitStats.flatMap(result => result?.checkins || [])
+            await replaceRemoteCollection(scoped, 'habit-checkin', checkins || [])
+          }
+          const downloadedTasks = await this.downloadTasksWhenLocalEmpty(scoped, epoch)
+          lastFullRefreshAt = Date.now()
+          if (downloadedTasks || !this.tasks.length) {
+            await this.hydrate()
+          } else {
+            // 未重新下载任务时，只刷新轻量元数据集合，避免重读并重建上万条 tasks
+            const [localLists, localTags, localHabits, localCheckins, localCountdowns, conflicts, rejected, pending] = await Promise.all([
+              scoped.list('task-list', { bookId: SCOPE, includeDeleted: true }),
+              scoped.list('task-tag', { bookId: SCOPE }),
+              scoped.list('habit', { bookId: SCOPE, includeDeleted: true }),
+              scoped.list('habit-checkin', { bookId: SCOPE, includeDeleted: true }),
+              scoped.list('countdown', { bookId: SCOPE, includeDeleted: true }),
+              scoped.conflicts(SCOPE), scoped.rejected(SCOPE), scoped.pendingOperations(SCOPE)
+            ])
+            if (epoch !== sessionEpoch || scoped !== engine) return
+            this.lists = localLists.filter(item => !item.deleted).map(item => ({ ...item, publicId: item.id })).sort((a, b) => a.sortOrder - b.sortOrder)
+            this.deletedLists = localLists.filter(item => item.deleted).map(item => ({ ...item, publicId: item.id }))
+            this.tags = localTags.map(item => ({ ...item, publicId: item.id })).sort((a, b) => a.sortOrder - b.sortOrder)
+            this.habits = localHabits.filter(item => !item.deleted).map(localTask).sort((a, b) => a.sortOrder - b.sortOrder)
+            this.habitCheckins = localCheckins.filter(item => !item.deleted).map(localTask)
+            this.countdowns = localCountdowns.filter(item => !item.deleted).map(localTask)
+            this.conflicts = conflicts
+            this.rejected = rejected
+            this.pending = pending.length
+          }
         } catch (error) {
           if (epoch === sessionEpoch) this.error = error?.response?.data?.detail || error?.message || '任务同步失败'
         }
@@ -393,7 +537,7 @@ export const useTasksStore = defineStore('tasks', {
      * 数据没有 oplog，新设备首次登录会拉到空游标。本地已有任务时不再触发。
      */
     async downloadTasksWhenLocalEmpty(scoped, epoch) {
-      if (this.tasks.length) return
+      if (this.tasks.length) return false
       const stale = () => epoch !== sessionEpoch || scoped !== engine
       const fetchAllPages = async view => {
         const first = await apiListTasks({ view, page: 0, size: 200 })
@@ -413,7 +557,7 @@ export const useTasksStore = defineStore('tasks', {
         return items
       }
       const [active, trashed] = await Promise.all([fetchAllPages('ALL'), fetchAllPages('TRASH')])
-      if (!active || !trashed) return
+      if (!active || !trashed) return false
       const pendingIds = new Set((await scoped.pendingOperations(SCOPE)).map(item => item.entityId))
       const seen = new Set()
       const rows = []
@@ -426,32 +570,34 @@ export const useTasksStore = defineStore('tasks', {
       for (let index = 0; index < rows.length; index += LOCAL_WRITE_BATCH) {
         await scoped.putMany('task', rows.slice(index, index + LOCAL_WRITE_BATCH), { bookId: SCOPE })
       }
+      return rows.length > 0
     },
     async saveLocal(value, operation = 'UPSERT') {
       const id = value.publicId || value.id || createClientId()
       // 详情面板/行数据有时只带「视图用到的那些字段」推回来，直接覆盖会把 createdAt
       // 这类排序依赖的字段抹成 undefined——表现就是改一次属性，任务跳到列表最前面。
       // 这里改成与库内既有实体合并，undefined 不参与覆盖（空串/空数组仍然生效）。
-      const existing = this.tasks.find(item => item.publicId === id)
+      const existing = this.getTaskById(id)
       const merged = existing ? { ...existing, ...definedOnly(value) } : value
-      const pending = (await engine.pendingOperations(SCOPE)).find(item => item.entityId === id)
+      const pendingOps = await engine.pendingOperations(SCOPE)
+      const pending = pendingOps.find(item => item.entityId === id)
       if (operation === 'DELETE' && pending && Number(pending.baseRevision || 0) === 0) {
         await engine.removeStore('oplog', pending.opId)
         await engine.removeStore('tasks', `${SCOPE}:${id}`)
-        await this.hydrate()
+        this.upsertTasksInMemory([], { removedIds: [id] })
+        this.pending = Math.max(0, pendingOps.length - 1)
         return { ...merged, deleted: true }
       }
       const options = { bookId: SCOPE, opId: pending?.opId, baseRevision: merged.revision || 0 }
       const record = operation === 'DELETE'
         ? await engine.remove('task', id, options)
         : await engine.put('task', { ...merged, id, publicId: undefined }, options)
-      // 改标题/备注/标签这类不动结构字段的编辑，直接就地改内存那一条；
-      // 新建、删除、改状态、换清单才需要重排全量
-      const patched = operation !== 'DELETE' &&
-        await this.applySyncChanges({ [engine.storeName('task')]: [`${SCOPE}:${id}`] })
-      if (!patched) await this.hydrate()
+      const next = localTask(record)
+      // 无论是否改动日期/清单/排序/删除，均直接在内存中增量更新，彻底免除上万条任务的全量 hydrate
+      this.upsertTasksInMemory([next])
+      this.pending = pending ? pendingOps.length : pendingOps.length + 1
       this.scheduleSync()
-      return localTask(record)
+      return this.getTaskById(id) || next
     },
     async saveEfficiency(type, value, operation = 'UPSERT') {
       const id = value.publicId || value.id || createClientId()
@@ -525,8 +671,17 @@ export const useTasksStore = defineStore('tasks', {
         const targetList = this.lists.find(list => list.publicId === targetListId)
         // 条目级类型：显式传入优先，否则按所在清单类型推断（笔记清单里新建即为笔记）
         const itemKind = payload.itemKind || (targetList?.objectType === 'NOTE' ? 'NOTE' : 'TASK')
+        let maxSort = 0
+        let hasSibling = false
+        for (const existing of this.tasks) {
+          if (existing.listId === targetListId && existing.status === 'OPEN' && !existing.deleted) {
+            const val = Number(existing.sortOrder || 0)
+            if (!hasSibling || val > maxSort) maxSort = val
+            hasSibling = true
+          }
+        }
         return await this.saveLocal({ ...payload, itemKind, publicId: createClientId(), listId: targetListId,
-          sortOrder: payload.sortOrder ?? this.tasks.filter(item => item.listId === (payload.listId || this.inbox?.publicId || '') && item.status === 'OPEN' && !item.deleted).length,
+          sortOrder: payload.sortOrder ?? (hasSibling ? maxSort + SORT_STEP : SORT_STEP),
           status: 'OPEN', source: 'WEB', revision: 0, completedAt: null, abandonedAt: null })
       } finally { this.saving = false }
     },
@@ -536,13 +691,16 @@ export const useTasksStore = defineStore('tasks', {
         this.undoStack.push({ item: { ...item }, label: '编辑任务' })
         if (payload.listId && payload.listId !== item.listId) {
           const queue = [item.publicId]
+          const movedChildren = []
           for (let index = 0; index < queue.length; index += 1) {
             for (const child of this.tasks.filter(value => value.parentId === queue[index])) {
               if (queue.includes(child.publicId)) continue
               queue.push(child.publicId)
-              await engine.put('task', { ...child, id: child.publicId, listId: payload.listId }, { bookId: SCOPE, recordOp: false })
+              const updatedChild = await engine.put('task', { ...child, id: child.publicId, listId: payload.listId }, { bookId: SCOPE, recordOp: false })
+              movedChildren.push(localTask(updatedChild))
             }
           }
+          if (movedChildren.length) this.upsertTasksInMemory(movedChildren)
         }
         return await this.saveLocal({ ...item, ...payload, publicId: item.publicId })
       }
@@ -575,14 +733,21 @@ export const useTasksStore = defineStore('tasks', {
           if (!queue.includes(child.publicId)) { queue.push(child.publicId); descendants.push(child) }
         }
       }
+      const removedChildIds = []
+      const tombstonedChildren = []
       for (const child of descendants) {
         const pending = (await engine.pendingOperations(SCOPE)).find(value => value.entityId === child.publicId)
         if (pending && Number(pending.baseRevision || 0) === 0) {
           await engine.removeStore('oplog', pending.opId)
           await engine.removeStore('tasks', `${SCOPE}:${child.publicId}`)
+          removedChildIds.push(child.publicId)
         } else {
-          await engine.put('task', { ...child, id: child.publicId, deleted: true }, { bookId: SCOPE, recordOp: false })
+          const marked = await engine.put('task', { ...child, id: child.publicId, deleted: true }, { bookId: SCOPE, recordOp: false })
+          tombstonedChildren.push(localTask(marked))
         }
+      }
+      if (removedChildIds.length || tombstonedChildren.length) {
+        this.upsertTasksInMemory(tombstonedChildren, { removedIds: removedChildIds })
       }
       return this.saveLocal(item, 'DELETE')
     },
@@ -678,16 +843,21 @@ export const useTasksStore = defineStore('tasks', {
       }
       if (!current.length) return { affected: 0, items: [] }
       const pendingOperations = await engine.pendingOperations(SCOPE)
+      const pendingById = new Map(pendingOperations.filter(v => v.entityType === 'task').map(v => [v.entityId, v]))
       const changed = []
+      const batchUpserts = []
+      const removedIds = []
       for (const item of current) {
-        const pending = pendingOperations.find(value => value.entityType === 'task' && value.entityId === item.publicId)
+        const pending = pendingById.get(item.publicId)
         const options = { bookId: SCOPE, opId: pending?.opId, baseRevision: pending?.baseRevision ?? item.revision ?? 0 }
         if (action === 'DELETE') {
           if (pending && Number(pending.baseRevision || 0) === 0) {
             await engine.removeStore('oplog', pending.opId)
             await engine.removeStore('tasks', `${SCOPE}:${item.publicId}`)
-          } else await engine.remove('task', item.publicId, options)
-          changed.push({ ...item, deleted: true })
+            removedIds.push(item.publicId)
+          } else {
+            changed.push(await engine.remove('task', item.publicId, options))
+          }
           continue
         }
         const payload = action === 'COMPLETE' ? { ...item, status: 'COMPLETED', completedAt: new Date().toISOString() }
@@ -697,32 +867,81 @@ export const useTasksStore = defineStore('tasks', {
               : action === 'TAGS' ? { ...item, tagIds: [...new Set([...(item.tagIds || []), ...(values.tagIds || [])])] }
                   : null
         if (!payload) throw new Error(`不支持的批量操作：${action}`)
-        changed.push(await engine.put('task', { ...payload, id: item.publicId, publicId: undefined }, options))
+        batchUpserts.push({ value: { ...payload, id: item.publicId, publicId: undefined }, opId: pending?.opId, baseRevision: options.baseRevision })
       }
-      await this.hydrate()
+      if (batchUpserts.length) {
+        const saved = await engine.putBatch('task', batchUpserts, { bookId: SCOPE })
+        changed.push(...saved)
+      }
+      this.upsertTasksInMemory(changed.map(localTask), { removedIds })
+      this.pending = (await engine.pendingOperations(SCOPE)).length
       this.scheduleSync()
-      return { affected: changed.length, items: changed.map(localTask) }
+      return { affected: changed.length + removedIds.length, items: changed.map(localTask) }
     },
     async sortTask(item, sortOrder) {
-      const current = this.tasks.find(value => value.publicId === item.publicId) || item
-      const siblings = this.tasks.filter(value => value.listId === current.listId && value.status === current.status && !value.deleted)
-        .sort((a, b) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0))
+      const current = this.getTaskById(item.publicId) || item
+      const siblings = this.tasks
+        .filter(value => value.listId === current.listId && value.status === current.status && !value.deleted)
+        .sort(taskBaseOrder)
       const currentIndex = siblings.findIndex(value => value.publicId === current.publicId)
       if (currentIndex < 0) return current
       siblings.splice(currentIndex, 1)
-      siblings.splice(Math.max(0, Math.min(Number(sortOrder) || 0, siblings.length)), 0, current)
+      const targetIndex = Math.max(0, Math.min(Number(sortOrder) || 0, siblings.length))
+      const prev = siblings[targetIndex - 1]
+      const next = siblings[targetIndex]
+
+      // 优先用稀疏间隔中点值（步长 1024），99% 拖拽只写当前 1 条任务（O(1)），
+      // 彻底避免把 300+ 条兄弟任务全部重写 IndexedDB 并污染 oplog / activity。
+      let sparseOrder = null
+      if (!prev && !next) {
+        sparseOrder = 0
+      } else if (!prev && next) {
+        sparseOrder = Number(next.sortOrder || 0) - SORT_STEP
+      } else if (prev && !next) {
+        sparseOrder = Number(prev.sortOrder || 0) + SORT_STEP
+      } else {
+        const prevSort = Number(prev.sortOrder || 0)
+        const nextSort = Number(next.sortOrder || 0)
+        if (nextSort - prevSort >= 2) {
+          sparseOrder = Math.floor((prevSort + nextSort) / 2)
+        }
+      }
+
       const pendingOperations = await engine.pendingOperations(SCOPE)
+      const pendingById = new Map(pendingOperations.filter(v => v.entityType === 'task').map(v => [v.entityId, v]))
+
+      if (sparseOrder !== null) {
+        const pending = pendingById.get(current.publicId)
+        const saved = await engine.put('task', { ...current, id: current.publicId, publicId: undefined, sortOrder: sparseOrder }, {
+          bookId: SCOPE, opId: pending?.opId, baseRevision: pending?.baseRevision ?? current.revision ?? 0
+        })
+        this.upsertTasksInMemory([localTask(saved)])
+        this.pending = pending ? pendingOperations.length : pendingOperations.length + 1
+        this.scheduleSync()
+        return this.getTaskById(current.publicId) || localTask(saved)
+      }
+
+      // 相邻空隙耗尽（例如历史导入任务 sortOrder 全为 0）：执行一次稀疏重平衡（单事务批量写）
+      siblings.splice(targetIndex, 0, current)
+      const entries = []
       for (let index = 0; index < siblings.length; index += 1) {
         const sibling = siblings[index]
-        if (sibling.sortOrder !== undefined && sibling.sortOrder !== null && Number(sibling.sortOrder) === index) continue
-        const pending = pendingOperations.find(value => value.entityType === 'task' && value.entityId === sibling.publicId)
-        await engine.put('task', { ...sibling, id: sibling.publicId, sortOrder: index }, {
-          bookId: SCOPE, opId: pending?.opId, baseRevision: pending?.baseRevision ?? sibling.revision ?? 0
+        const targetSort = (index + 1) * SORT_STEP
+        if (sibling.sortOrder !== undefined && sibling.sortOrder !== null && Number(sibling.sortOrder) === targetSort) continue
+        const pending = pendingById.get(sibling.publicId)
+        entries.push({
+          value: { ...sibling, id: sibling.publicId, publicId: undefined, sortOrder: targetSort },
+          opId: pending?.opId,
+          baseRevision: pending?.baseRevision ?? sibling.revision ?? 0
         })
       }
-      await this.hydrate()
+      if (entries.length) {
+        const saved = await engine.putBatch('task', entries, { bookId: SCOPE })
+        this.upsertTasksInMemory(saved.map(localTask))
+        this.pending = (await engine.pendingOperations(SCOPE)).length
+      }
       this.scheduleSync()
-      return this.tasks.find(value => value.publicId === current.publicId) || current
+      return this.getTaskById(current.publicId) || current
     },
     async purge(item, options = {}) {
       if (!this.online) throw new Error('永久清除需要联网执行')
@@ -869,9 +1088,13 @@ export const useTasksStore = defineStore('tasks', {
             }
           } while (epoch === sessionEpoch && scoped === engine && activeSyncPromise?.rerun && !syncHoldTokens.size)
           if (epoch === sessionEpoch && scoped === engine) {
-            // 能增量就直接改那几条，省掉一次上万条的重读 + 全列表重渲染。
-            // 但冲突/驳回数量变了必须走全量，否则冲突提示会停在旧状态。
-            const patched = await this.applySyncChanges(result?.changed)
+            // 无任何远端/本地落库变更时，只要冲突与驳回计数未漂移，直接跳过全量 hydrate；
+            // 否则每次切回标签页空同步都会白白重读上万条 IndexedDB 记录。
+            const changedStores = result?.changed
+              ? Object.keys(result.changed).filter(name => result.changed[name]?.length)
+              : []
+            const noChange = changedStores.length === 0 && Number(result?.pushed || 0) === 0 && Number(result?.pulled || 0) === 0
+            const patched = noChange || await this.applySyncChanges(result?.changed)
             const conflictsDrifted = Number(result?.conflicts ?? 0) !== this.conflicts.length ||
               Number(result?.rejected ?? 0) !== this.rejected.length
             if (patched && !conflictsDrifted) {

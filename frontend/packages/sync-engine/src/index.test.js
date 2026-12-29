@@ -319,6 +319,42 @@ test('同一字段被两边改动时保留冲突交给人工处理', async () =>
   assert.equal(conflicts[0].operation.payload.title, '本地标题')
 })
 
+test('replace 按作用域整体替换且不影响其他作用域', async () => {
+  const { createTaskSyncEngine } = await import('./index.js')
+  const engine = createTaskSyncEngine()
+  await engine.put('habit-checkin', { id: 'old-1', date: '2026-01-01' }, { bookId: 'tasks', recordOp: false })
+  await engine.put('habit-checkin', { id: 'other-1', date: '2026-01-01' }, { bookId: 'other', recordOp: false })
+
+  const next = await engine.replace('habit-checkin', [
+    { id: 'new-1', date: '2026-01-02' },
+    { id: 'new-2', date: '2026-01-03' }
+  ], { bookId: 'tasks' })
+
+  assert.equal(next.length, 2)
+  assert.equal((await engine.list('habit-checkin', { bookId: 'tasks' })).length, 2)
+  assert.equal(await engine.get('habit-checkin', 'old-1', { bookId: 'tasks' }), undefined)
+  assert.equal((await engine.list('habit-checkin', { bookId: 'other' })).length, 1)
+})
+
+test('putBatch 批量写入实体并记录对应 oplog 与 base', async () => {
+  const { createTaskSyncEngine } = await import('./index.js')
+  const engine = createTaskSyncEngine()
+  await engine.put('task', { id: 't1', title: '一', sortOrder: 0, revision: 2 }, { bookId: 'tasks', recordOp: false })
+  await engine.put('task', { id: 't2', title: '二', sortOrder: 0, revision: 3 }, { bookId: 'tasks', recordOp: false })
+
+  const saved = await engine.putBatch('task', [
+    { value: { id: 't1', title: '一', sortOrder: 1024, revision: 2 }, baseRevision: 2 },
+    { value: { id: 't2', title: '二', sortOrder: 2048, revision: 3 }, baseRevision: 3 }
+  ], { bookId: 'tasks' })
+
+  assert.equal(saved.length, 2)
+  assert.equal((await engine.get('task', 't1', { bookId: 'tasks' })).sortOrder, 1024)
+  assert.equal((await engine.get('task', 't2', { bookId: 'tasks' })).sortOrder, 2048)
+  const ops = await engine.pendingOperations('tasks')
+  assert.equal(ops.length, 2)
+  assert.equal(ops.find(op => op.entityId === 't1').base.sortOrder, 0)
+})
+
 test('远端推回的实体是投影时保留本地已有字段（createdAt 不能丢）', async () => {
   const { createTaskSyncEngine } = await import('./index.js')
   const engine = createTaskSyncEngine({ dbName: 'tasks:pull-prj' })

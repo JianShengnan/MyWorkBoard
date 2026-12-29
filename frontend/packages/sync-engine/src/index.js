@@ -137,14 +137,145 @@ export class SyncEngine {
 
   async replace(entityType, values, { bookId } = {}) {
     const store = this.storeName(entityType)
+    const now = new Date().toISOString()
     const current = await this.readAll(store)
-    await Promise.all(current
+    const deleteKeys = current
       .filter(item => !bookId || String(item.bookId) === String(bookId))
-      .map(item => this.removeStore(store, item.key)))
-    for (const value of values || []) {
-      await this.put(entityType, value, { bookId: bookId || value.bookId, recordOp: false })
+      .map(item => String(item.key))
+    const nextRecords = (values || []).map(value => {
+      const safeValue = cloneSerializable(value)
+      const entityId = String(safeValue.id ?? randomId())
+      const scope = String(bookId || safeValue.bookId || (singular(entityType) === 'book' ? entityId : 'default'))
+      return {
+        ...safeValue,
+        id: entityId,
+        bookId: scope,
+        key: entityKey(scope, entityId),
+        updatedAt: safeValue.updatedAt ?? now
+      }
+    })
+    const db = await this.open()
+    if (!db) {
+      if (!this.memory.has(store)) this.memory.set(store, new Map())
+      const target = this.memory.get(store)
+      for (const key of deleteKeys) target.delete(key)
+      for (const record of nextRecords) target.set(record.key, record)
+    } else if (deleteKeys.length || nextRecords.length) {
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(store, 'readwrite')
+        const objectStore = tx.objectStore(store)
+        for (const key of deleteKeys) objectStore.delete(key)
+        for (const record of nextRecords) objectStore.put(record)
+        tx.oncomplete = () => resolve()
+        tx.onerror = () => reject(tx.error)
+      })
     }
-    return this.list(entityType, { bookId, includeDeleted: true })
+    return nextRecords
+      .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))
+      .map(stripLocal)
+  }
+
+  /**
+   * 批量写入实体与对应 oplog（单次 IndexedDB 事务）。
+   * 用于拖拽排序重平衡、批量编辑等，将 O(N) 个串行事务压缩为 1 个事务。
+   */
+  async putBatch(entityType, entries, { bookId, recordOp = true } = {}) {
+    if (!entries?.length) return []
+    const entityStore = this.storeName(entityType)
+    const singularType = singular(entityType)
+    const now = new Date().toISOString()
+    const prepared = entries.map(entry => {
+      const safeValue = cloneSerializable(entry.value)
+      const entityId = String(safeValue.id ?? randomId())
+      const scope = String(entry.bookId || bookId || safeValue.bookId || (singularType === 'book' ? entityId : 'default'))
+      const opId = entry.opId || randomId()
+      const record = {
+        ...safeValue,
+        id: entityId,
+        bookId: scope,
+        key: entityKey(scope, entityId),
+        updatedAt: safeValue.updatedAt ?? now
+      }
+      return {
+        record,
+        entityId,
+        scope,
+        opId,
+        operation: entry.operation || 'UPSERT',
+        baseRevision: Number(entry.baseRevision ?? safeValue.revision ?? 0)
+      }
+    })
+
+    const db = await this.open()
+    if (!db) {
+      if (!this.memory.has(entityStore)) this.memory.set(entityStore, new Map())
+      const entityMap = this.memory.get(entityStore)
+      const oplogMap = this.memory.get('oplog')
+      for (const item of prepared) {
+        const pending = recordOp ? oplogMap.get(String(item.opId)) : null
+        const previous = recordOp && !pending ? entityMap.get(item.record.key) : null
+        const base = pending?.base ?? (previous ? stripLocal(previous) : null)
+        entityMap.set(item.record.key, item.record)
+        if (recordOp) {
+          oplogMap.set(String(item.opId), {
+            key: String(item.opId),
+            id: item.opId,
+            opId: item.opId,
+            bookId: item.scope,
+            entityType: singularType,
+            entityId: item.entityId,
+            operation: item.operation,
+            baseRevision: item.baseRevision,
+            base,
+            payload: stripLocal(item.record),
+            createdAt: pending?.createdAt || now
+          })
+        }
+      }
+      return prepared.map(item => stripLocal(item.record))
+    }
+
+    const stores = recordOp ? [entityStore, 'oplog'] : [entityStore]
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(stores, 'readwrite')
+      const eStore = tx.objectStore(entityStore)
+      const oStore = recordOp ? tx.objectStore('oplog') : null
+      for (const item of prepared) {
+        if (!recordOp) {
+          eStore.put(item.record)
+          continue
+        }
+        const opReq = oStore.get(String(item.opId))
+        opReq.onsuccess = () => {
+          const pending = opReq.result
+          const writeItem = base => {
+            eStore.put(item.record)
+            oStore.put({
+              key: String(item.opId),
+              id: item.opId,
+              opId: item.opId,
+              bookId: item.scope,
+              entityType: singularType,
+              entityId: item.entityId,
+              operation: item.operation,
+              baseRevision: item.baseRevision,
+              base,
+              payload: stripLocal(item.record),
+              createdAt: pending?.createdAt || now
+            })
+          }
+          if (pending) {
+            writeItem(pending.base ?? null)
+          } else {
+            const prevReq = eStore.get(item.record.key)
+            prevReq.onsuccess = () => writeItem(prevReq.result ? stripLocal(prevReq.result) : null)
+          }
+        }
+      }
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(tx.error)
+    })
+    return prepared.map(item => stripLocal(item.record))
   }
 
   async pendingOperations(bookId) {
@@ -565,28 +696,6 @@ export class SyncEngine {
       const objectStore = tx.objectStore(store)
       for (const record of safeRecords) objectStore.put(record)
       tx.oncomplete = () => resolve(safeRecords)
-      tx.onerror = () => reject(tx.error)
-    })
-  }
-
-  async writeMany(store, values) {
-    const records = values.map(value => {
-      const safeValue = cloneSerializable(value)
-      return { ...safeValue, key: String(safeValue.key ?? safeValue.id) }
-    })
-    if (!records.length) return []
-    const db = await this.open()
-    if (!db) {
-      if (!this.memory.has(store)) this.memory.set(store, new Map())
-      const target = this.memory.get(store)
-      records.forEach(record => target.set(record.key, record))
-      return records
-    }
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(store, 'readwrite')
-      const objectStore = tx.objectStore(store)
-      records.forEach(record => objectStore.put(record))
-      tx.oncomplete = () => resolve(records)
       tx.onerror = () => reject(tx.error)
     })
   }
