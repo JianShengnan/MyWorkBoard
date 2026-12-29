@@ -422,6 +422,7 @@ function eventTitle(event) {
   align-items: center;
   gap: 4px;
   min-width: 0;
+  min-height: 0;
   height: 18px;
   margin: 0 4px;
   padding: 0 5px;
@@ -463,6 +464,8 @@ function eventTitle(event) {
   align-items: center;
   gap: 4px;
   width: 100%;
+  min-width: 0;
+  min-height: 0;
   height: 18px;
   padding: 0 4px;
   border: 1px solid transparent;
@@ -526,6 +529,8 @@ function eventTitle(event) {
 }
 .cal-event-more {
   flex: 0 0 auto;
+  min-width: 0;
+  min-height: 0;
   height: 16px;
   padding: 0 4px;
   border: 0;
@@ -587,6 +592,8 @@ function eventTitle(event) {
   }
   .cal-event {
     height: 16px;
+    min-height: 0;
+    min-width: 0;
     gap: 3px;
     padding: 0 3px;
     border-radius: 3px;
@@ -602,15 +609,19 @@ function eventTitle(event) {
   }
   .cal-event-more {
     height: 14px;
+    min-height: 0;
+    min-width: 0;
     padding: 0 2px;
     font-size: 9px;
   }
   .cal-lanes {
-    top: 20px;
+    top: 22px;
     left: 0;
   }
   .cal-lane {
     height: 16px;
+    min-height: 0;
+    min-width: 0;
     margin: 0 2px;
     padding: 0 3px;
     font-size: 9.5px;

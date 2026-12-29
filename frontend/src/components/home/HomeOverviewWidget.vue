@@ -20,27 +20,64 @@
           </div>
         </div>
 
-        <div class="ov-chart-well">
-          <svg viewBox="0 0 260 64" class="ov-spark" aria-hidden="true">
+        <div class="ov-chart-well" @mouseleave="hoveredDayIndex = -1">
+          <div class="ov-chart-head">
+            <div class="ov-chart-legend">
+              <span><i class="is-income"></i>收入</span>
+              <span><i class="is-expense"></i>支出</span>
+            </div>
+            <div class="ov-chart-readout num">
+              <template v-if="hoveredDay">
+                <b>{{ hoveredDay.shortDate }}</b>
+                <span class="is-income">收 ¥{{ compact(hoveredDay.income) }}</span>
+                <span class="is-expense">支 ¥{{ compact(hoveredDay.expense) }}</span>
+              </template>
+              <template v-else>
+                <span class="is-muted">14 日峰值 ¥{{ compact(sparkPeak) }}</span>
+              </template>
+            </div>
+          </div>
+
+          <svg viewBox="0 0 260 72" class="ov-spark" aria-hidden="true">
             <defs>
               <linearGradient :id="gradId" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="var(--anchor-income, #f28b7d)" stop-opacity="0.34" />
+                <stop offset="0%" stop-color="var(--anchor-income, #f28b7d)" stop-opacity="0.32" />
                 <stop offset="100%" stop-color="var(--anchor-income, #f28b7d)" stop-opacity="0" />
               </linearGradient>
               <linearGradient :id="expGradId" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="var(--anchor-expense, #78d4a6)" stop-opacity="0.18" />
+                <stop offset="0%" stop-color="var(--anchor-expense, #78d4a6)" stop-opacity="0.20" />
                 <stop offset="100%" stop-color="var(--anchor-expense, #78d4a6)" stop-opacity="0" />
               </linearGradient>
             </defs>
+            <!-- 参考网格线 -->
+            <line x1="4" y1="14" x2="256" y2="14" stroke="rgba(255,248,236,0.08)" stroke-dasharray="2 3" stroke-width="1" />
+            <line x1="4" y1="39" x2="256" y2="39" stroke="rgba(255,248,236,0.06)" stroke-dasharray="2 3" stroke-width="1" />
+            <line x1="4" y1="64" x2="256" y2="64" stroke="rgba(255,248,236,0.12)" stroke-width="1" />
+            <!-- 面积与曲线 -->
             <path :d="sparkPaths.expenseArea" :fill="`url(#${expGradId})`" />
             <path :d="sparkPaths.incomeArea" :fill="`url(#${gradId})`" />
             <path :d="sparkPaths.expenseLine" fill="none" stroke="var(--anchor-expense, #78d4a6)" stroke-width="1.9" stroke-dasharray="4 3" stroke-linecap="round" stroke-linejoin="round" />
             <path :d="sparkPaths.incomeLine" fill="none" stroke="var(--anchor-income, #f28b7d)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+            <!-- 悬停指示线与数据点 -->
+            <g v-if="hoveredPoint">
+              <line :x1="hoveredPoint.x" y1="8" :x2="hoveredPoint.x" y2="64" stroke="rgba(255,248,236,0.28)" stroke-dasharray="2 2" stroke-width="1" />
+              <circle :cx="hoveredPoint.x" :cy="hoveredPoint.expY" r="3.2" fill="var(--anchor-expense, #78d4a6)" stroke="#1e1b18" stroke-width="1.4" />
+              <circle :cx="hoveredPoint.x" :cy="hoveredPoint.incY" r="3.4" fill="var(--anchor-income, #f28b7d)" stroke="#1e1b18" stroke-width="1.4" />
+            </g>
+            <!-- 14 日透明交互热区 -->
+            <rect
+              v-for="(pt, idx) in sparkPaths.points"
+              :key="pt.key"
+              :x="pt.hitX"
+              y="0"
+              :width="pt.hitW"
+              height="72"
+              fill="transparent"
+              @mouseenter="hoveredDayIndex = idx"
+            />
           </svg>
-          <div class="ov-chart-foot">
-            <span>{{ sparkRange.start }}</span>
-            <span>近 14 日收支曲线 · 查看报表 →</span>
-            <span>今日</span>
+          <div class="ov-chart-foot num">
+            <span v-for="tick in sparkTicks" :key="tick">{{ tick }}</span>
           </div>
         </div>
       </router-link>
@@ -306,6 +343,8 @@ const savingRateLabel = computed(() => {
   return rate >= 0 ? `结余率 ${rate}%` : `超支 ${Math.abs(rate)}%`
 })
 
+const hoveredDayIndex = ref(-1)
+
 const recent14 = computed(() => {
   const list = []
   for (let offset = -13; offset <= 0; offset += 1) {
@@ -313,32 +352,54 @@ const recent14 = computed(() => {
     d.setDate(d.getDate() + offset)
     const key = dateKeyOf(d)
     const sum = periodSummary(ledgerStore.transactions, key, key)
-    list.push({ key, income: sum.income, expense: sum.expense })
+    list.push({
+      key,
+      shortDate: offset === 0 ? '今日' : key.slice(5).replace('-', '/'),
+      income: sum.income,
+      expense: sum.expense
+    })
   }
   return list
 })
 
-const sparkRange = computed(() => ({
-  start: recent14.value[0]?.key.slice(5).replace('-', '/') || ''
-}))
+const sparkPeak = computed(() => Math.max(0, ...recent14.value.map(r => Math.max(r.income, r.expense))))
+
+const sparkTicks = computed(() => {
+  const rows = recent14.value
+  if (rows.length < 14) return []
+  return [rows[0].shortDate, rows[4].shortDate, rows[9].shortDate, '今日']
+})
+
+const hoveredDay = computed(() => hoveredDayIndex.value >= 0 ? recent14.value[hoveredDayIndex.value] || null : null)
 
 const sparkPaths = computed(() => {
   const rows = recent14.value
   const maxVal = Math.max(1, ...rows.map(r => Math.max(r.income, r.expense)))
   const w = 252
-  const h = 46
-  const baseY = 56
-  const xAt = i => 4 + (rows.length > 1 ? (i / (rows.length - 1)) * w : w)
+  const h = 48
+  const baseY = 64
+  const step = rows.length > 1 ? w / (rows.length - 1) : w
+  const xAt = i => 4 + (rows.length > 1 ? i * step : w)
   const yAt = v => baseY - (v / maxVal) * h
   const incPts = rows.map((r, i) => ({ x: xAt(i), y: yAt(r.income) }))
   const expPts = rows.map((r, i) => ({ x: xAt(i), y: yAt(r.expense) }))
-  const incomeLine = smoothCurvePath(incPts, 8, baseY)
-  const expenseLine = smoothCurvePath(expPts, 8, baseY)
+  const incomeLine = smoothCurvePath(incPts, 10, baseY)
+  const expenseLine = smoothCurvePath(expPts, 10, baseY)
   const endX = xAt(rows.length - 1).toFixed(1)
-  const incomeArea = `${incomeLine} L${endX},60 L4,60 Z`
-  const expenseArea = `${expenseLine} L${endX},60 L4,60 Z`
-  return { incomeLine, expenseLine, incomeArea, expenseArea }
+  const incomeArea = `${incomeLine} L${endX},${baseY} L4,${baseY} Z`
+  const expenseArea = `${expenseLine} L${endX},${baseY} L4,${baseY} Z`
+  const points = rows.map((r, i) => ({
+    key: r.key,
+    x: Number(xAt(i).toFixed(1)),
+    incY: Number(yAt(r.income).toFixed(1)),
+    expY: Number(yAt(r.expense).toFixed(1)),
+    hitX: Number(Math.max(0, xAt(i) - step / 2).toFixed(1)),
+    hitW: Number(step.toFixed(1))
+  }))
+  return { incomeLine, expenseLine, incomeArea, expenseArea, points }
 })
+
+const hoveredPoint = computed(() => hoveredDayIndex.value >= 0 ? sparkPaths.value.points[hoveredDayIndex.value] || null : null)
 
 // 2. 今日流水
 const todayTx = computed(() => {
@@ -609,13 +670,51 @@ function signedMoney(value) {
   box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.36);
   transition: border-color 0.15s ease, background-color 0.15s ease;
 }
-.ov-spark { width: 100%; height: 58px; display: block; }
+.ov-chart-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-size: 11px;
+}
+.ov-chart-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--anchor-muted, #b6aea2);
+}
+.ov-chart-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.ov-chart-legend i {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.ov-chart-legend i.is-income { background: var(--anchor-income, #f28b7d); }
+.ov-chart-legend i.is-expense { background: var(--anchor-expense, #78d4a6); }
+.ov-chart-readout {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  font-size: 11px;
+  color: var(--anchor-ink, #faf7f2);
+}
+.ov-chart-readout b { font-weight: 650; }
+.ov-chart-readout .is-income { color: var(--anchor-income, #f28b7d); }
+.ov-chart-readout .is-expense { color: var(--anchor-expense, #78d4a6); }
+.ov-chart-readout .is-muted { color: var(--anchor-muted, #b6aea2); }
+.ov-spark { width: 100%; height: 64px; display: block; }
 .ov-chart-foot {
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  margin-top: 4px;
-  font-size: 11px;
+  margin-top: 3px;
+  font-size: 10.5px;
   color: var(--anchor-muted, #b6aea2);
 }
 

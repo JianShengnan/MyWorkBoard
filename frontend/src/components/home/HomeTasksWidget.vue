@@ -62,7 +62,7 @@
 
     <div v-if="habits.length" class="tk-habits" @mouseleave="hoveredDetail = ''" @focusout="onFocusOut">
       <button
-        v-for="habit in habits.slice(0, 4)"
+        v-for="habit in habits"
         :key="habit.publicId"
         class="tk-habit-pill"
         :class="`is-${stateOf(habit)}`"
@@ -360,7 +360,7 @@ async function addTask() {
 .tk-empty { margin: 18px 0; color: var(--muted); font-size: 12.5px; text-align: center; }
 
 /* 底部 3D 习惯胶囊：平时紧凑，悬停横向展开名称与连续天数 */
-.tk-habits { display: flex; align-items: center; gap: 6px; margin-top: 10px; overflow-x: auto; scrollbar-width: none; }
+.tk-habits { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
 .tk-habits::-webkit-scrollbar { display: none; }
 .tk-habit-pill {
   display: inline-flex;
