@@ -1082,6 +1082,7 @@ test('task detail width can be resized accessibly and persists per account', () 
   assert.match(workspaceView, /clone-task-shell\.sidebar-hidden \{ grid-template-columns: 0 minmax\(420px, 1fr\) 5px var\(--clone-detail-width, 680px\); \}/)
   assert.match(workspaceView, /clone-task-shell\.sidebar-hidden \.clone-task-sidebar \{ align-items: center; gap: 0; padding: 0; border-right: 0; overflow: hidden; pointer-events: none; \}/)
   assert.match(workspaceView, /@media \(max-width: 1279px\)[\s\S]*\.clone-detail-divider \{ display: none;/)
+  assert.match(workspaceView, /@media \(min-width: 901px\) and \(max-width: 1279px\)[\s\S]*\.clone-task-shell\.detail-open \{[\s\S]*grid-template-rows: minmax\(0, 1fr\);/)
 })
 
 test('first-time mobile task navigation starts collapsed and uses a swipeable drawer', () => {

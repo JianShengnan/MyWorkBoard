@@ -1,8 +1,7 @@
 <template>
   <HomeWidgetFrame title="预算执行" tone="cat-4" :count="monthLabel" more-label="预算管理" more-to="/ledger" :editing="editing">
     <template #actions>
-      <button v-if="!rows.length" class="hw-btn" type="button" @click="startEdit(null)"><Plus :size="13" />设总预算</button>
-      <button v-else class="hw-btn ghost" type="button" @click="startEdit(totalSource)">改预算</button>
+      <button class="hw-btn" type="button" @click="startCreate"><Plus :size="13" />设预算</button>
     </template>
 
     <div v-if="rows.length" class="bd-body">
@@ -38,13 +37,24 @@
     </div>
     <div v-else class="hw-empty">
       <b>本月还没有预算</b>
-      <span>点右上角「设总预算」，或到账本页按分类设置</span>
-      <button class="hw-btn" type="button" @click="startEdit(null)"><Plus :size="12" />设总预算</button>
+      <span>可设置月度总预算，或按支出分类分别设置预算</span>
+      <button class="hw-btn" type="button" @click="startCreate"><Plus :size="12" />设置预算</button>
     </div>
 
     <form v-if="editorOpen" class="bd-editor" @submit.prevent="save">
-      <label>
-        <span>{{ editingLabel }}</span>
+      <label class="bd-scope-field">
+        <span>预算范围</span>
+        <TactileSelect
+          :model-value="selectedCategoryId"
+          :options="budgetScopeOptions"
+          size="sm"
+          placeholder="选择月度总预算或支出分类"
+          aria-label="预算范围"
+          @update:model-value="onScopeChange"
+        />
+      </label>
+      <label class="bd-amount-field">
+        <span>预算金额</span>
         <input
           ref="amountInput"
           v-model="amount"
@@ -56,8 +66,10 @@
           required
         />
       </label>
-      <button class="hw-btn" type="button" @click="cancelEdit">取消</button>
-      <button class="hw-btn primary" type="submit" :disabled="saving">{{ saving ? '保存中…' : '保存' }}</button>
+      <div class="bd-editor-actions">
+        <button class="hw-btn" type="button" @click="cancelEdit">取消</button>
+        <button class="hw-btn primary" type="submit" :disabled="saving">{{ saving ? '保存中…' : '保存' }}</button>
+      </div>
       <p v-if="error" class="bd-error">{{ error }}</p>
     </form>
 
@@ -72,6 +84,7 @@
 import { computed, nextTick, ref } from 'vue'
 import { Plus } from 'lucide-vue-next'
 import HomeWidgetFrame from './HomeWidgetFrame.vue'
+import TactileSelect from '../ui/TactileSelect.vue'
 import { useLedgerStore } from '../../stores/ledger.js'
 import { message } from '../../services/message.js'
 import { budgetExecutions, monthKeyOf } from './homeMetrics.js'
@@ -92,13 +105,45 @@ const rows = computed(() => budgetExecutions(
   ledgerStore.budgets, ledgerStore.transactions, ledgerStore.visibleCategories, monthKey
 ))
 const totalRow = computed(() => rows.value.find(row => row.total) || null)
-const detailRows = computed(() => rows.value.filter(row => !row.total).slice(0, 4))
+const detailRows = computed(() => rows.value.filter(row => !row.total))
+
+const expenseCategories = computed(() => ledgerStore.visibleCategories.filter(item => item.kind === 'EXPENSE' && !item.deleted))
+const budgetScopeOptions = computed(() => {
+  const primaries = expenseCategories.value.filter(c => !c.parentId)
+  const childrenByParent = new Map()
+  for (const c of expenseCategories.value) {
+    if (c.parentId) {
+      const key = String(c.parentId)
+      if (!childrenByParent.has(key)) childrenByParent.set(key, [])
+      childrenByParent.get(key).push(c)
+    }
+  }
+  const ordered = []
+  const seen = new Set()
+  for (const parent of primaries) {
+    ordered.push({ value: String(parent.id), label: parent.name })
+    seen.add(String(parent.id))
+    for (const child of (childrenByParent.get(String(parent.id)) || [])) {
+      ordered.push({ value: String(child.id), label: `${parent.name} / ${child.name}` })
+      seen.add(String(child.id))
+    }
+  }
+  for (const c of expenseCategories.value) {
+    if (!seen.has(String(c.id))) {
+      const parent = c.parentId ? expenseCategories.value.find(item => String(item.id) === String(c.parentId)) : null
+      ordered.push({ value: String(c.id), label: parent ? `${parent.name} / ${c.name}` : c.name })
+    }
+  }
+  return [{ value: '', label: '月度总预算' }, ...ordered]
+})
 
 /** 执行行只带展示字段，改额要拿回原始预算（id / revision / categoryId） */
 const budgetById = computed(() => new Map(rawBudgets.value.map(item => [String(item.id || item.publicId), item])))
 const rowSource = computed(() => {
   const map = new Map()
   for (const budget of rawBudgets.value) {
+    const budgetMonth = String(budget.monthKey || budget.month || '').slice(0, 7)
+    if (budgetMonth && budgetMonth !== monthKey) continue
     const categoryId = budget.categoryId ? String(budget.categoryId) : ''
     map.set(categoryId ? `c:${categoryId}` : 'total', budget)
   }
@@ -108,24 +153,37 @@ const totalSource = computed(() => rowSource.value.get('total') || null)
 const detailSources = computed(() => detailRows.value.map(row => ({ ...row, source: rowSource.value.get(`c:${row.id}`) || budgetById.value.get(String(row.id)) || null })))
 
 const editorOpen = ref(false)
-const editingBudget = ref(null)
+const selectedCategoryId = ref('')
 const amount = ref('')
 const saving = ref(false)
 const error = ref('')
 const amountInput = ref(null)
 
+const activeBudget = computed(() => rowSource.value.get(selectedCategoryId.value ? `c:${selectedCategoryId.value}` : 'total') || null)
+
 const editingLabel = computed(() => {
-  if (!editingBudget.value) return '月度总预算'
-  const categoryId = editingBudget.value.categoryId
-  if (!categoryId) return '月度总预算'
-  const category = ledgerStore.visibleCategories.find(item => String(item.id) === String(categoryId))
-  const parent = category?.parentId
-    ? ledgerStore.visibleCategories.find(item => String(item.id) === String(category.parentId)) : null
-  return category ? `${parent ? `${parent.name} / ` : ''}${category.name}` : '分类预算'
+  const hit = budgetScopeOptions.value.find(opt => opt.value === selectedCategoryId.value)
+  return hit ? hit.label : '月度总预算'
 })
 
+async function startCreate() {
+  let initialScope = ''
+  if (totalSource.value) {
+    const unused = budgetScopeOptions.value.find(opt => opt.value && !rowSource.value.has(`c:${opt.value}`))
+    initialScope = unused ? unused.value : ''
+  }
+  selectedCategoryId.value = initialScope
+  const existing = rowSource.value.get(initialScope ? `c:${initialScope}` : 'total') || null
+  amount.value = existing ? String(Number(existing.amount ?? existing.budget ?? '')) : ''
+  error.value = ''
+  editorOpen.value = true
+  await nextTick()
+  amountInput.value?.focus()
+  amountInput.value?.select?.()
+}
+
 async function startEdit(budget) {
-  editingBudget.value = budget || null
+  selectedCategoryId.value = budget?.categoryId ? String(budget.categoryId) : ''
   amount.value = budget ? String(Number(budget.amount ?? budget.budget ?? '')) : ''
   error.value = ''
   editorOpen.value = true
@@ -134,15 +192,23 @@ async function startEdit(budget) {
   amountInput.value?.select?.()
 }
 
+function onScopeChange(nextCategoryId) {
+  selectedCategoryId.value = String(nextCategoryId ?? '')
+  const existing = rowSource.value.get(selectedCategoryId.value ? `c:${selectedCategoryId.value}` : 'total') || null
+  amount.value = existing ? String(Number(existing.amount ?? existing.budget ?? '')) : ''
+  error.value = ''
+}
+
 function cancelEdit() {
   editorOpen.value = false
-  editingBudget.value = null
+  selectedCategoryId.value = ''
   error.value = ''
 }
 
 async function save() {
   if (saving.value) return
-  const payload = budgetAmountUpdate(editingBudget.value, amount.value, monthKey)
+  const target = activeBudget.value || (selectedCategoryId.value ? { categoryId: selectedCategoryId.value } : null)
+  const payload = budgetAmountUpdate(target, amount.value, monthKey)
   if (!payload) { error.value = '请输入大于 0 的预算金额'; return }
   saving.value = true
   error.value = ''
@@ -188,11 +254,12 @@ function money(value) {
 .bd-value:hover { border-color: var(--line2); background: var(--paper); color: var(--accent); }
 .bd-value i { color: var(--muted); font-style: normal; }
 .bd-editor { display: flex; flex: none; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-top: 8px; padding: 9px 10px; border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line)); border-radius: 11px; background: color-mix(in srgb, var(--accent-soft) 32%, var(--card)); }
-.bd-editor label { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 3px; color: var(--muted); font-size: 10.5px; }
-.bd-editor input { width: 100%; height: 30px; padding: 0 8px; border: 1px solid var(--line2); border-radius: 8px; background: var(--card); color: var(--ink); font-size: 12.5px; font-variant-numeric: tabular-nums; }
-.bd-editor input:focus { border-color: var(--accent); outline: 0; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent); }
-.bd-editor .hw-btn { margin-left: auto; }
-.bd-editor .hw-btn + .hw-btn { margin-left: 0; }
+.bd-editor label { display: flex; min-width: 0; flex-direction: column; gap: 3px; color: var(--muted); font-size: 10.5px; }
+.bd-scope-field { flex: 1.3 1 130px; }
+.bd-amount-field { flex: 1 1 92px; }
+.bd-editor input { width: 100%; height: 32px; padding: 0 9px; border: 1px solid var(--line); border-radius: 9px; background: var(--well-bg, var(--card)); box-shadow: var(--well-shadow, none); color: var(--ink); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.bd-editor input:focus { border-color: var(--tactile-accent, var(--accent)); background: var(--card); outline: 0; box-shadow: 0 0 0 3px color-mix(in srgb, var(--tactile-accent, var(--accent)) 16%, transparent); }
+.bd-editor-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 .bd-error { flex-basis: 100%; margin: 0; color: var(--down); font-size: 11px; }
 .bd-more { color: var(--accent-ink, var(--tactile-accent)); font-weight: 650; }
 @media (max-width: 767px) {

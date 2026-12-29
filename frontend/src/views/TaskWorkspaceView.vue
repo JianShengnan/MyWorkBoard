@@ -10725,6 +10725,10 @@ onBeforeUnmount(() => {
 @media (min-width: 901px) and (max-width: 1279px) {
   .clone-task-shell {
     grid-template-columns: var(--clone-sidebar-width, 248px) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .clone-task-shell.detail-open {
+    grid-template-rows: minmax(0, 1fr);
   }
   .clone-task-shell.sidebar-hidden {
     grid-template-columns: 0 minmax(0, 1fr);
@@ -10741,6 +10745,7 @@ onBeforeUnmount(() => {
     bottom: 0;
     display: block;
     width: min(var(--clone-detail-width, 390px), 46vw);
+    border-top: 0;
     border-left: 1px solid var(--line);
     box-shadow: -12px 0 32px rgb(15 23 42 / 16%);
   }

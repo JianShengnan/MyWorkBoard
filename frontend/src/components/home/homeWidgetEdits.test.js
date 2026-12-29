@@ -41,6 +41,7 @@ test('budget update carries revision for existing rows and month only for new on
     monthKey: '2026-11', budget: 1200.46, categoryId: '12', id: 'b1', revision: 3
   })
   assert.deepEqual(budgetAmountUpdate(null, 3000, '2026-11'), { monthKey: '2026-11', budget: 3000 })
+  assert.deepEqual(budgetAmountUpdate({ categoryId: '12' }, 800, '2026-12'), { monthKey: '2026-12', budget: 800, categoryId: '12' })
   assert.equal(budgetAmountUpdate(null, 0, '2026-11'), null)
   assert.equal(budgetAmountUpdate(null, 'abc', '2026-11'), null)
   assert.equal(budgetAmountUpdate(null, 100, '2026-13'), null)
