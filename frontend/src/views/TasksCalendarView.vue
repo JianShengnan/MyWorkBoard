@@ -570,9 +570,10 @@ const cardCountdown = computed(() => {
   return tasksStore.countdowns.find(item => item.publicId === event.countdown?.publicId) || null
 })
 
-// 年视图热力图：按「当天完成的任务数」着色，直接用本地任务表算，不受日历请求范围限制
+// 年视图热力图：按「当天完成的任务数」着色，仅年视图激活时遍历任务表
 const completedCounts = computed(() => {
   const map = new Map()
+  if (view.value !== 'year') return map
   for (const task of tasksStore.tasks) {
     if (!task || task.deleted || task.status !== 'COMPLETED' || !task.completedAt) continue
     const date = new Date(task.completedAt)
@@ -930,7 +931,6 @@ function toggleSidebar() {
 function closeMenus() {
   viewMenu.value = false
   moreOpen.value = false
-  printMenuOpen.value = false
   printMenuOpen.value = false
   dayPopover.open = false
   closeEventCard()
@@ -1314,14 +1314,21 @@ function onKeydown(event) {
   else closeMenus()
 }
 
-watch([() => range.value.start.getTime(), () => range.value.end.getTime()], () => { void loadRange() })
+let mounted = false
+watch([() => range.value.start.getTime(), () => range.value.end.getTime()], () => {
+  if (!mounted) return
+  void loadRange()
+})
 watch([view, () => anchor.value.getTime()], () => {
   if (agendaExtra.before || agendaExtra.after) {
     agendaExtra.before = 0
     agendaExtra.after = 0
   }
 })
-watch(preferenceKey, () => { readPreferences(); void loadRange() })
+watch(preferenceKey, () => {
+  readPreferences()
+  if (mounted) void loadRange()
+})
 
 async function ensureStore() {
   // 登录切换会话时旧索引库可能正在关闭，init 会抛 InvalidStateError；此处只做一次补拉，避免把错误抛到全局错误边界
@@ -1337,6 +1344,7 @@ async function ensureStore() {
 
 onMounted(async () => {
   readPreferences()
+  mounted = true
   window.addEventListener('keydown', onKeydown)
   if (typeof ResizeObserver !== 'undefined' && shellEl.value) {
     observer = new ResizeObserver(() => measure())

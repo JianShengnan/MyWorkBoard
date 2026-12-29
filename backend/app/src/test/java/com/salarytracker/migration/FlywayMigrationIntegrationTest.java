@@ -34,7 +34,7 @@ class FlywayMigrationIntegrationTest {
         flyway.migrate();
         flyway.validate();
 
-        assertEquals("74", flyway.info().current().getVersion().getVersion());
+        assertEquals("75", flyway.info().current().getVersion().getVersion());
         try (Connection connection = DriverManager.getConnection(
                 MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
              var statement = connection.createStatement()) {
@@ -65,7 +65,9 @@ class FlywayMigrationIntegrationTest {
             assertTrue(tableExists(connection, "task_reminder"));
             assertTrue(tableExists(connection, "task_reminder_fire"));
             assertTrue(tableExists(connection, "task_inbox_message"));
-            assertTrue(tableExists(connection, "task_recurrence_instance"));
+            assertTrue(tableExists(connection, "task_sync_cursor"));
+            assertTrue(tableExists(connection, "user_task_stats"));
+            assertTrue(!tableExists(connection, "task_recurrence_instance"));
             assertTrue(tableExists(connection, "focus_session"));
             assertTrue(tableExists(connection, "habit"));
             assertTrue(tableExists(connection, "habit_checkin"));
@@ -120,7 +122,7 @@ class FlywayMigrationIntegrationTest {
         flyway.migrate();
         flyway.validate();
 
-        assertEquals("74", flyway.info().current().getVersion().getVersion());
+        assertEquals("75", flyway.info().current().getVersion().getVersion());
         try (Connection connection = DriverManager.getConnection(
                 MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
              var statement = connection.createStatement()) {

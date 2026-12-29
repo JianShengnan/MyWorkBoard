@@ -1,6 +1,7 @@
 package com.salarytracker.task;
 
 import com.salarytracker.identity.CurrentUserResolver;
+import com.salarytracker.platform.ConflictException;
 import com.salarytracker.platform.NotFoundException;
 import com.salarytracker.push.PushContent;
 import com.salarytracker.push.PushService;
@@ -79,16 +80,20 @@ public class TaskReminderService {
                         "sent_at=NULL,cancelled_at=NULL,revision=revision+1 WHERE public_id=? AND user_id=? AND revision=?",
                 values.kind(), values.offsetMinutes(), Timestamp.from(values.remindAt()), values.channel(), values.daily(),
                 uuid(publicId), userId, revision);
-        if (changed == 0) throw new IllegalArgumentException("提醒版本已变化");
+        if (changed == 0) throw new ConflictException("提醒版本已变化", before.revision());
         return get(userId, publicId);
     }
 
     @Transactional
     public void delete(String taskPublicId, String publicId, long revision) {
+        long userId = currentUser.id();
+        TaskModels.Reminder before = get(userId, publicId);
+        if (!before.taskId().equals(taskPublicId)) throw new NotFoundException("任务提醒不存在");
+        if (before.revision() != revision) throw new ConflictException("提醒版本已变化", before.revision());
         int changed = jdbc.update("UPDATE task_reminder r JOIN task t ON t.id=r.task_id SET r.cancelled_at=CURRENT_TIMESTAMP(3)," +
                         "r.revision=r.revision+1 WHERE r.public_id=? AND t.public_id=? AND r.user_id=? AND r.revision=?",
-                uuid(publicId), uuid(taskPublicId), currentUser.id(), revision);
-        if (changed == 0) throw new NotFoundException("任务提醒不存在或版本已变化");
+                uuid(publicId), uuid(taskPublicId), userId, revision);
+        if (changed == 0) throw new ConflictException("提醒版本已变化", before.revision());
     }
 
     public TaskModels.InboxPage inbox(boolean unreadOnly, int page, int size) {

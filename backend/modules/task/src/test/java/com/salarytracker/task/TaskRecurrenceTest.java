@@ -83,4 +83,16 @@ class TaskRecurrenceTest {
         assertThrows(IllegalArgumentException.class,
                 () -> TaskRecurrence.validate("FREQ=YEARLY;X-TASK-KIND=LUNAR_YEARLY;X-LUNAR-DAY=31"));
     }
+
+    @Test
+    void advancesSameWeekMultiByDayAndCompletionDateInterval() {
+        // 2026-10-12 is Monday -> BYDAY=MO,WE,FR must advance to Wednesday 2026-10-14 (same week)
+        assertEquals("2026-10-14T09:00:00Z", TaskRecurrence.next("FREQ=WEEKLY;BYDAY=MO,WE,FR",
+                Instant.parse("2026-10-12T09:00:00Z"), Instant.parse("2026-10-12T09:01:00Z"),
+                "DUE_DATE", "UTC", 2).toString());
+        // COMPLETION_DATE with INTERVAL=2 completed on Oct 12 must advance to Oct 14, not Oct 12+1
+        assertEquals("2026-10-14T09:00:00Z", TaskRecurrence.next("FREQ=DAILY;INTERVAL=2",
+                Instant.parse("2026-10-10T09:00:00Z"), Instant.parse("2026-10-12T10:00:00Z"),
+                "COMPLETION_DATE", "UTC", 2).toString());
+    }
 }

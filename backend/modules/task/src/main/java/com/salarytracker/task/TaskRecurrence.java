@@ -79,15 +79,16 @@ final class TaskRecurrence {
         Integer count = positive(rule, "COUNT", null);
         if (count != null && nextSequence > count) return null;
         ZoneId zone = ZoneId.of(timezone);
+        ZonedDateTime plannedZoned = planned.atZone(zone);
         ZonedDateTime base = ("COMPLETION_DATE".equals(anchor) ? completed : planned).atZone(zone);
-        LocalDate origin = planned.atZone(zone).toLocalDate();
+        LocalDate origin = base.toLocalDate();
+        java.time.LocalTime targetTime = plannedZoned.toLocalTime().withNano(0);
         int interval = positive(rule, "INTERVAL", 1);
-        ZonedDateTime candidate = base.plusDays(1).withHour(planned.atZone(zone).getHour())
-                .withMinute(planned.atZone(zone).getMinute()).withSecond(planned.atZone(zone).getSecond()).withNano(0);
-        for (int i = 0; i < 3700; i++, candidate = candidate.plusDays(1)) {
-            if (matches(rule, origin, candidate.toLocalDate(), interval, calendar)) {
-                Instant result = candidate.toInstant();
-                Instant until = until(rule.get("UNTIL"));
+        LocalDate candidateDate = base.toLocalDate().plusDays(1);
+        Instant until = until(rule.get("UNTIL"), zone);
+        for (int i = 0; i < 3700; i++, candidateDate = candidateDate.plusDays(1)) {
+            if (matches(rule, origin, candidateDate, interval, calendar)) {
+                Instant result = candidateDate.atTime(targetTime).atZone(zone).toInstant();
                 return until == null || !result.isAfter(until) ? result : null;
             }
         }
@@ -107,13 +108,19 @@ final class TaskRecurrence {
         };
         if ("LUNAR_MONTHLY".equals(taskKind)) units = calendar.lunarMonthIndex(date) - calendar.lunarMonthIndex(origin);
         if ("LUNAR_YEARLY".equals(taskKind)) units = calendar.lunarYear(date) - calendar.lunarYear(origin);
-        if (units < interval || units % interval != 0) return false;
+        Set<String> days = values(rule.get("BYDAY"));
+        Set<Integer> monthDays = ints(rule.get("BYMONTHDAY"));
+        boolean multiDayInPeriod = !lunar && (days.size() > 1 || monthDays.size() > 1);
+        if (units < 0) return false;
+        if (units == 0) {
+            if (!multiDayInPeriod) return false;
+        } else if (units < interval || units % interval != 0) {
+            return false;
+        }
         if (lunar) {
             if (!calendar.isLunarDate(date, "LUNAR_YEARLY".equals(taskKind) ? Integer.parseInt(rule.get("X-LUNAR-MONTH")) : 0,
                     Integer.parseInt(rule.get("X-LUNAR-DAY")))) return false;
         } else if (!matchesBase(rule, origin, date)) return false;
-        Set<String> days = values(rule.get("BYDAY"));
-        Set<Integer> monthDays = ints(rule.get("BYMONTHDAY"));
         if (!lunar && days.isEmpty() && monthDays.isEmpty()) {
             if ("WEEKLY".equals(rule.get("FREQ")) && date.getDayOfWeek() != origin.getDayOfWeek()) return false;
             if (("MONTHLY".equals(rule.get("FREQ")) || "YEARLY".equals(rule.get("FREQ")))
@@ -230,10 +237,14 @@ final class TaskRecurrence {
     }
 
     private static Instant until(String raw) {
+        return until(raw, ZoneId.of("UTC"));
+    }
+
+    private static Instant until(String raw, ZoneId zone) {
         if (raw == null) return null;
         try {
             if (raw.matches("\\d{8}")) return LocalDate.parse(raw, DateTimeFormatter.BASIC_ISO_DATE)
-                    .plusDays(1).atStartOfDay(ZoneId.of("UTC")).minusNanos(1).toInstant();
+                    .plusDays(1).atStartOfDay(zone).minusNanos(1).toInstant();
             return ZonedDateTime.parse(raw, DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmssX")).toInstant();
         } catch (Exception exception) { throw new IllegalArgumentException("RRULE UNTIL 无效"); }
     }

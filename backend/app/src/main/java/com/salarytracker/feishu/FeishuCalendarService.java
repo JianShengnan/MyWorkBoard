@@ -129,8 +129,12 @@ public class FeishuCalendarService {
 
     // ---------------------------------------------------------------- 同步
 
+    private final java.util.concurrent.ConcurrentHashMap<Long, java.util.concurrent.locks.ReentrantLock> userLocks =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
     /** 定时入口：每 5 分钟把已开启同步的账号都推一遍。 */
     @Scheduled(initialDelay = 90_000, fixedDelayString = "${app.feishu.calendar.sync-interval-ms:300000}")
+    @net.javacrumbs.shedlock.spring.annotation.SchedulerLock(name = "feishuCalendarSyncAll", lockAtMostFor = "PT4M", lockAtLeastFor = "PT5S")
     public void syncAll() {
         if (!config.ready()) return;
         List<Long> users = jdbc.queryForList(
@@ -145,7 +149,20 @@ public class FeishuCalendarService {
         }
     }
 
-    public synchronized SyncResult sync(long userId) {
+    public SyncResult sync(long userId) {
+        java.util.concurrent.locks.ReentrantLock lock = userLocks.computeIfAbsent(userId,
+                ignored -> new java.util.concurrent.locks.ReentrantLock());
+        if (!lock.tryLock()) {
+            return new SyncResult(null, 0, 0, 0, 0);
+        }
+        try {
+            return syncLocked(userId);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private SyncResult syncLocked(long userId) {
         List<Object[]> configs = jdbc.query("SELECT calendar_id,enabled,include_tasks,include_countdowns " +
                         "FROM feishu_calendar_sync WHERE user_id=?",
                 (result, index) -> new Object[]{result.getString(1), result.getBoolean(2),

@@ -982,8 +982,6 @@ public class TaskService {
             throw exception;
         }
         replaceTagsAndChecklist(userId, publicId, command.tagIds(), command.checklist());
-        if (seriesId != null) jdbcTemplate.update("INSERT IGNORE INTO task_recurrence_instance(series_id,planned_due_at,task_id) " +
-                "SELECT series_id,planned_due_at,id FROM task WHERE public_id=?", publicId);
         TaskItem created = taskForUser(userId, publicId);
         changeLog.append(userId, opKey, publicId, "UPSERT", syncEntity(created, false));
         appendActivity(userId, publicId, "CREATED", "创建了任务", null);
@@ -1047,12 +1045,10 @@ public class TaskService {
         if (command.checklist() != null) {
             propagateChecklistToNextInstance(userId, publicId, seriesId, sequence);
         }
-        if (seriesId != null) jdbcTemplate.update("INSERT IGNORE INTO task_recurrence_instance(series_id,planned_due_at,task_id) " +
-                "SELECT series_id,planned_due_at,id FROM task WHERE public_id=?", publicId);
         if (!"COMPLETED".equals(before.status()) && "COMPLETED".equals(normalizedStatus)) {
             generateNextInstance(userId, before, Instant.now());
             jdbcTemplate.update("UPDATE task_reminder r JOIN task t ON t.id=r.task_id SET r.cancelled_at=CURRENT_TIMESTAMP(3),r.revision=r.revision+1 " +
-                    "WHERE t.public_id=? AND t.user_id=? AND r.cancelled_at IS NULL AND r.sent_at IS NULL", publicId, userId);
+                    "WHERE t.public_id=? AND t.user_id=? AND r.cancelled_at IS NULL AND (r.sent_at IS NULL OR r.daily_until_done=TRUE)", publicId, userId);
         }
         if (!before.listId().equals(command.listId()) && command.listId() != null) {
             List<String> children = jdbcTemplate.query("WITH RECURSIVE tree AS (" +
@@ -1486,9 +1482,7 @@ public class TaskService {
         }
         jdbcTemplate.update("INSERT INTO task_reminder(public_id,user_id,task_id,kind,offset_minutes,remind_at,channel,daily_until_done) " +
                 "SELECT UUID(),user_id,?,kind,offset_minutes,CASE WHEN kind='RELATIVE' THEN TIMESTAMPADD(MINUTE,-offset_minutes,?) ELSE remind_at END,channel,daily_until_done " +
-                "FROM task_reminder WHERE task_id=? AND cancelled_at IS NULL", targetId, Timestamp.from(next), sourceId);
-        jdbcTemplate.update("INSERT IGNORE INTO task_recurrence_instance(series_id,planned_due_at,task_id) VALUES(?,?,?)",
-                current.seriesId(), Timestamp.from(next), targetId);
+                "FROM task_reminder WHERE task_id=? AND cancelled_at IS NULL AND kind='RELATIVE'", targetId, Timestamp.from(next), sourceId);
         TaskItem generated = taskForUser(userId, nextId);
         changeLog.append(userId, opKey, nextId, "UPSERT", syncEntity(generated, false));
     }

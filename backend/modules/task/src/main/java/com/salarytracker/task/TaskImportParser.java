@@ -2,6 +2,8 @@ package com.salarytracker.task;
 
 import com.alibaba.excel.EasyExcel;
 import com.alibaba.excel.ExcelReader;
+import com.alibaba.excel.context.AnalysisContext;
+import com.alibaba.excel.event.AnalysisEventListener;
 import com.alibaba.excel.read.metadata.ReadSheet;
 
 import java.io.ByteArrayInputStream;
@@ -21,6 +23,7 @@ import java.util.Map;
  */
 final class TaskImportParser {
     private static final int MAX_SHEETS = 20;
+    private static final int MAX_ROWS = 10_000;
     private static final List<String> TITLE_KEYS = List.of("标题", "任务", "任务名称", "title", "summary");
     private static final String NO_TITLE_HEADER = "未找到可导入的任务表：第一行表头需包含「标题」列（支持 标题 / 任务 / 任务名称 / Title）";
 
@@ -55,31 +58,57 @@ final class TaskImportParser {
         return out;
     }
 
-    /** 解析 Excel 字节流：只有第一行表头含「标题」列的工作表才会被导入，其余工作表跳过。 */
+    /** 解析 Excel 字节流：流式读取并实时限制总行数（防 Zip Bomb OOM），仅导入含「标题」列的工作表。 */
     static List<RawRow> excel(byte[] bytes) {
         List<RawRow> out = new ArrayList<>();
-        boolean matched = false;
+        boolean[] matched = {false};
         try (ExcelReader reader = EasyExcel.read(new ByteArrayInputStream(bytes)).build()) {
             List<ReadSheet> sheets = reader.excelExecutor().sheetList();
             if (sheets.size() > MAX_SHEETS) throw new IllegalArgumentException("Sheet 数不能超过 20");
             for (ReadSheet sheet : sheets) {
-                List<Map<Integer, String>> data = EasyExcel.read(new ByteArrayInputStream(bytes))
-                        .sheet(sheet.getSheetNo()).headRowNumber(0).doReadSync();
-                if (data.isEmpty() || !hasTitleHeader(data.get(0))) continue;
-                matched = true;
-                Map<Integer, String> head = data.get(0);
-                for (int i = 1; i < data.size(); i++) {
-                    Map<String, String> values = new LinkedHashMap<>();
-                    for (Map.Entry<Integer, String> cell : data.get(i).entrySet()) {
-                        values.put(text(head.get(cell.getKey())).trim(), text(cell.getValue()).trim());
+                String sheetName = sheet.getSheetName();
+                AnalysisEventListener<Map<Integer, String>> listener = new AnalysisEventListener<>() {
+                    private Map<Integer, String> head;
+                    private boolean validSheet;
+                    private int rowIndex = 0;
+
+                    @Override
+                    public void invoke(Map<Integer, String> data, AnalysisContext context) {
+                        rowIndex++;
+                        if (rowIndex == 1) {
+                            head = data == null ? Map.of() : data;
+                            validSheet = hasTitleHeader(head);
+                            if (validSheet) matched[0] = true;
+                            return;
+                        }
+                        if (!validSheet || data == null) return;
+                        Map<String, String> values = new LinkedHashMap<>();
+                        for (Map.Entry<Integer, String> cell : data.entrySet()) {
+                            values.put(text(head.get(cell.getKey())).trim(), text(cell.getValue()).trim());
+                        }
+                        if (values.values().stream().anyMatch(v -> !v.isBlank())) {
+                            if (out.size() >= MAX_ROWS) {
+                                throw new IllegalArgumentException("单次导入最多 " + MAX_ROWS + " 行");
+                            }
+                            out.add(new RawRow(sheetName, rowIndex, values));
+                        }
                     }
-                    if (values.values().stream().anyMatch(v -> !v.isBlank())) {
-                        out.add(new RawRow(sheet.getSheetName(), i + 1, values));
+
+                    @Override
+                    public void doAfterAllAnalysed(AnalysisContext context) {
                     }
-                }
+                };
+                ReadSheet readSheet = EasyExcel.readSheet(sheet.getSheetNo())
+                        .headRowNumber(0)
+                        .registerReadListener(listener)
+                        .build();
+                reader.read(readSheet);
             }
+        } catch (com.alibaba.excel.exception.ExcelAnalysisException exception) {
+            if (exception.getCause() instanceof IllegalArgumentException iae) throw iae;
+            throw exception;
         }
-        if (!matched) throw new IllegalArgumentException(NO_TITLE_HEADER);
+        if (!matched[0]) throw new IllegalArgumentException(NO_TITLE_HEADER);
         return out;
     }
 

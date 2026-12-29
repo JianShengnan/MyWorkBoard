@@ -60,7 +60,13 @@ public class TaskCalendarService {
         Set<String> selected = layers(requestedLayers);
         Map<String, LayerStatus> statuses = new LinkedHashMap<>();
 
-        ZoneId taskZone = ZoneId.of(tasks.settings().timezone());
+        ZoneId taskZone;
+        try {
+            String tz = tasks.settings().timezone();
+            taskZone = ZoneId.of(tz == null || tz.isBlank() ? "Asia/Shanghai" : tz);
+        } catch (Exception ignored) {
+            taskZone = ZoneId.of("Asia/Shanghai");
+        }
         List<TaskModels.CalendarItem> taskItems = tasks.calendarItems(
                 from.atStartOfDay(taskZone).toInstant(), toExclusive.atStartOfDay(taskZone).toInstant());
         List<WorktimeModels.CalendarItem> worktimeItems = selected.contains("worktime")

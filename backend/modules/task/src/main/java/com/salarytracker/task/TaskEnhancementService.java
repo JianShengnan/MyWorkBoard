@@ -267,7 +267,7 @@ public class TaskEnhancementService {
     public byte[] export(ExportCommand command) {
         String format=command==null?"csv":enumValue(command.format(),List.of("CSV","XLSX","ICS"),"CSV"); boolean completed=command!=null&&Boolean.TRUE.equals(command.includeCompleted());
         List<TaskModels.TaskItem> rows=openTasks(10000).stream().filter(v->completed||!"COMPLETED".equals(v.status())).toList();
-        if("ICS".equals(format)){StringBuilder out=new StringBuilder("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//MyWorkBoard//Tasks//CN\r\n");for(var row:rows){out.append("BEGIN:VEVENT\r\nUID:").append(row.publicId()).append("\r\nSUMMARY:").append(ics(row.title())).append("\r\n");if(row.dueAt()!=null)out.append("DTEND:").append(DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneId.of("UTC")).format(Instant.parse(row.dueAt()))).append("\r\n");out.append("END:VEVENT\r\n");}return out.append("END:VCALENDAR\r\n").toString().getBytes(StandardCharsets.UTF_8);}
+        if("ICS".equals(format)){DateTimeFormatter icsUtc=DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneId.of("UTC"));String stamp=icsUtc.format(Instant.now());StringBuilder out=new StringBuilder("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//MyWorkBoard//Tasks//CN\r\n");for(var row:rows){out.append("BEGIN:VEVENT\r\nUID:").append(row.publicId()).append("\r\nDTSTAMP:").append(stamp).append("\r\nSUMMARY:").append(ics(row.title())).append("\r\n");if(row.startAt()!=null)out.append("DTSTART:").append(icsUtc.format(Instant.parse(row.startAt()))).append("\r\n");else if(row.dueAt()!=null)out.append("DTSTART:").append(icsUtc.format(Instant.parse(row.dueAt()))).append("\r\n");if(row.dueAt()!=null)out.append("DTEND:").append(icsUtc.format(Instant.parse(row.dueAt()))).append("\r\n");out.append("END:VEVENT\r\n");}return out.append("END:VCALENDAR\r\n").toString().getBytes(StandardCharsets.UTF_8);}
         Map<String, String> listNames = new LinkedHashMap<>();
         tasks.listLists().forEach(l -> listNames.put(l.publicId(), l.name()));
         List<List<String>> data=rows.stream().map(v->List.of(safe(v.title()),safe(v.description()),safe(listNames.getOrDefault(v.listId(), "")),safe(v.dueAt()),v.priority(),v.status(),safe(String.join(";",v.tagIds())),safe(v.rrule()))).toList();
@@ -448,7 +448,7 @@ public class TaskEnhancementService {
     private Map<String,Long> grouped(String sql,Object...args){Map<String,Long>out=new LinkedHashMap<>();jdbc.query(sql,r->{out.put(r.getString(1),r.getLong(2));},args);return out;}
     private long count(String sql,Object...args){Long v=jdbc.queryForObject(sql,Long.class,args);return v==null?0:v;}
     private String listName(String id){return tasks.listLists().stream().filter(v->v.publicId().equals(id)).map(TaskModels.TaskList::name).findFirst().orElse("");}
-    private String safe(String v){String s=text(v);return s.matches("^[=+\\-@].*")?"'"+s:s;}
+    private String safe(String v){String s=text(v);if(s.isEmpty())return s;char first=s.charAt(0);return (first=='='||first=='+'||first=='-'||first=='@'||first=='\t'||first=='\r')?"'"+s:s;}
     private String csvCell(String v){return "\""+safe(v).replace("\"","\"\"")+"\"";}
     private String ics(String v){return text(v).replace("\\","\\\\").replace(",","\\,").replace(";","\\;").replace("\n","\\n");}
     private static <T> T throwUnsupported(){throw new IllegalArgumentException("仅支持 CSV、XLS、XLSX、ICS 文件");}

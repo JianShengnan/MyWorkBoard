@@ -152,6 +152,7 @@ import QuadrantEditDialog from '../components/tasks/QuadrantEditDialog.vue'
 import TaskQuickAdd from '../components/tasks/TaskQuickAdd.vue'
 import { useAppStore } from '../stores/app.js'
 import { useTasksStore } from '../stores/tasks.js'
+import { useDayClock } from '../utils/dayClock.js'
 import { apiCreateTaskReminder } from '../../packages/api-client/src/index.js'
 import {
   GROUP_OPTIONS, ORDER_OPTIONS, PRIORITY_OPTIONS, SORT_OPTIONS, buildQuadrantGroups, dateBucket,
@@ -165,9 +166,9 @@ const router = useRouter()
 const appStore = useAppStore()
 const tasksStore = useTasksStore()
 
-const scope = computed(() => `local:${appStore.authUser?.id || 'local'}`)
+const scope = computed(() => `local:${appStore.accountScope || appStore.authUser?.id || 'local'}`)
 const state = reactive(loadState(scope.value))
-const now = ref(new Date())
+const { now } = useDayClock()
 const error = ref('')
 const pageMenuOpen = ref(false)
 const cardMenu = reactive({ open: false, quadrant: null, x: 0, y: 0, flip: false })
@@ -187,8 +188,16 @@ function tasksOf(key) {
   return split.value[key] || []
 }
 
+const groupsByQuadrant = computed(() => {
+  const result = {}
+  for (const quadrant of state.quadrants) {
+    result[quadrant.key] = buildQuadrantGroups(tasksOf(quadrant.key), quadrant, { lists: lists.value, tags: tags.value, now: now.value })
+  }
+  return result
+})
+
 function groupsOf(quadrant) {
-  return buildQuadrantGroups(tasksOf(quadrant.key), quadrant, { lists: lists.value, tags: tags.value, now: now.value })
+  return groupsByQuadrant.value[quadrant.key] || []
 }
 
 function iconOf(value) {
@@ -196,11 +205,11 @@ function iconOf(value) {
 }
 
 function listOf(task) {
-  return lists.value.find(item => item.publicId === task.listId)
+  return tasksStore.listsById.get(task.listId)
 }
 
 function tagsOf(task) {
-  return (task.tagIds || []).map(id => tags.value.find(item => item.publicId === id)).filter(Boolean).slice(0, 2)
+  return (task.tagIds || []).map(id => tasksStore.tagsById.get(id)).filter(Boolean).slice(0, 2)
 }
 
 function dueChip(task) {
@@ -472,7 +481,6 @@ watch(() => route.name, () => {
 })
 
 onMounted(async () => {
-  now.value = new Date()
   window.addEventListener('pointerdown', closeMenus)
   try {
     await tasksStore.init()

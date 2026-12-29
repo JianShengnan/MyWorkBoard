@@ -101,6 +101,7 @@ public class TaskFeedService {
                         result.getTimestamp(6) == null ? null : result.getTimestamp(6).toInstant(),
                         result.getBoolean(7), result.getString(8), result.getString(9),
                         result.getInt(10), result.getInt(11)), owner.userId());
+        Map<Long, List<Integer>> remindersByTask = loadRelativeReminders(owner.userId(), tasks);
         StringBuilder out = new StringBuilder("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//MyWorkBoard//Tasks//CN\r\nCALSCALE:GREGORIAN\r\nMETHOD:PUBLISH\r\nX-WR-CALNAME:")
                 .append(escape("WorkBoard 日历")).append("\r\n");
         for (FeedTask task : tasks) {
@@ -124,10 +125,7 @@ public class TaskFeedService {
                     .append("STATUS:CONFIRMED\r\n");
             String description = description(task, owner.includeDescription());
             if (!description.isEmpty()) out.append("DESCRIPTION:").append(escape(description)).append("\r\n");
-            List<Integer> reminders = jdbc.query("SELECT offset_minutes FROM task_reminder WHERE task_id=? AND kind='RELATIVE' " +
-                            "AND cancelled_at IS NULL AND offset_minutes IS NOT NULL ORDER BY offset_minutes",
-                    (result, row) -> result.getInt(1), task.id());
-            for (Integer minutes : reminders) out.append("BEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:")
+            for (Integer minutes : remindersByTask.getOrDefault(task.id(), List.of())) out.append("BEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:")
                     .append(escape(task.title())).append("\r\nTRIGGER:-PT").append(minutes).append("M\r\nEND:VALARM\r\n");
             out.append("END:VEVENT\r\n");
         }
@@ -136,6 +134,25 @@ public class TaskFeedService {
         appendWorkRecords(out, owner.userId(), zone);
         appendLedger(out, owner.userId(), zone);
         return out.append("END:VCALENDAR\r\n").toString();
+    }
+
+    private Map<Long, List<Integer>> loadRelativeReminders(long userId, List<FeedTask> tasks) {
+        if (tasks.isEmpty()) return Map.of();
+        Map<Long, List<Integer>> byTask = new java.util.HashMap<>();
+        int chunkSize = 500;
+        for (int offset = 0; offset < tasks.size(); offset += chunkSize) {
+            List<FeedTask> chunk = tasks.subList(offset, Math.min(offset + chunkSize, tasks.size()));
+            String placeholders = String.join(",", java.util.Collections.nCopies(chunk.size(), "?"));
+            Object[] args = new Object[chunk.size() + 1];
+            args[0] = userId;
+            for (int i = 0; i < chunk.size(); i++) args[i + 1] = chunk.get(i).id();
+            jdbc.query("SELECT task_id, offset_minutes FROM task_reminder WHERE user_id=? AND task_id IN (" + placeholders + ") " +
+                            "AND kind='RELATIVE' AND cancelled_at IS NULL AND offset_minutes IS NOT NULL ORDER BY offset_minutes",
+                    row -> {
+                        byTask.computeIfAbsent(row.getLong(1), ignored -> new java.util.ArrayList<>()).add(row.getInt(2));
+                    }, args);
+        }
+        return byTask;
     }
 
     /** 事件详情：清单、优先级、检查项进度，任务描述按用户设置决定是否带出。 */

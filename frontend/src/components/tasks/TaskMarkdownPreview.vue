@@ -16,7 +16,6 @@ const rendered = computed(() => renderMarkdownDocument(props.value))
 .task-md-preview { color: var(--ink); font: inherit; font-size: 13.5px; line-height: 1.7; overflow-wrap: anywhere; }
 .task-md-preview :deep(p) { margin: .45em 0; }
 .task-md-preview :deep(.md-blank) { margin: 0; min-height: .9em; }
-.task-md-preview :deep(.md-blank) { margin: 0; min-height: .9em; }
 .task-md-preview :deep(h1) { margin: .7em 0 .3em; font-size: 1.65em; font-weight: 700; }
 .task-md-preview :deep(h2) { margin: .7em 0 .3em; font-size: 1.4em; font-weight: 700; }
 .task-md-preview :deep(h3) { margin: .7em 0 .3em; font-size: 1.2em; font-weight: 700; }

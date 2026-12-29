@@ -249,6 +249,9 @@ export const useTasksStore = defineStore('tasks', {
   }),
   getters: {
     inbox: state => state.lists.find(item => item.systemKey === 'INBOX') || state.lists[0],
+    listsById: state => new Map(state.lists.map(item => [item.publicId, item])),
+    tagsById: state => new Map(state.tags.map(item => [item.publicId, item])),
+    habitsById: state => new Map(state.habits.map(item => [item.publicId, item])),
     openTasks: state => state.tasks.filter(item => !item.deleted && !['COMPLETED', 'ABANDONED'].includes(item.status)),
     completedTasks: state => state.tasks.filter(item => !item.deleted && item.status === 'COMPLETED'),
     trashedTasks: state => state.tasks.filter(item => item.deleted)

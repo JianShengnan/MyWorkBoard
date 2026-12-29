@@ -494,16 +494,16 @@ public class TaskController {
     @Operation(operationId = "updateTaskReminder")
     public ApiResponse<TaskModels.Reminder> updateReminder(@PathVariable String publicId, @PathVariable String reminderId,
                                                             @RequestBody TaskModels.ReminderCommand body,
-                                                            @RequestHeader("If-Match") long revision) {
-        return ApiResponse.ok(reminderService.update(publicId, reminderId, body, revision));
+                                                            @RequestHeader("If-Match") String ifMatch) {
+        return ApiResponse.ok(reminderService.update(publicId, reminderId, body, TaskValidation.requiredRevision(ifMatch)));
     }
 
     @DeleteMapping("/{publicId}/reminders/{reminderId}")
     @PreAuthorize("hasAuthority('task:write')")
     @Operation(operationId = "deleteTaskReminder")
     public ApiResponse<Boolean> deleteReminder(@PathVariable String publicId, @PathVariable String reminderId,
-                                                @RequestHeader("If-Match") long revision) {
-        reminderService.delete(publicId, reminderId, revision);
+                                                @RequestHeader("If-Match") String ifMatch) {
+        reminderService.delete(publicId, reminderId, TaskValidation.requiredRevision(ifMatch));
         return ApiResponse.ok(true);
     }
 

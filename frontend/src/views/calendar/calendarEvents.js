@@ -213,11 +213,16 @@ export function buildCalendarEvents(options = {}) {
   }
 
   if (includeHabits) {
+    const habitsById = new Map(habits.map(item => [item.publicId, item]))
     const doneByHabitDay = new Map()
     for (const checkin of habitCheckins) {
       if (!checkin || checkin.deleted) continue
-      const target = habits.find(item => item.publicId === checkin.habitId)
-      const reached = checkin.status === 'DONE' && Number(checkin.count || 0) >= Number(target?.targetCount || 1)
+      const target = habitsById.get(checkin.habitId)
+      const reached = checkin.status === 'DONE' && (
+        target?.targetType === 'QUANTITY'
+          ? Number(checkin.amount || 0) >= Math.max(1, Number(target?.dailyTimes || 1))
+          : Number(checkin.count || 0) >= Number(target?.targetCount || 1)
+      )
       doneByHabitDay.set(`${checkin.habitId}:${checkin.date}`, reached)
     }
     for (const key of dayKeys) {

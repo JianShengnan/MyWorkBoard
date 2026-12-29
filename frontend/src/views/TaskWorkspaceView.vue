@@ -8409,14 +8409,6 @@ onBeforeUnmount(() => {
   sidebarMediaQuery = null;
   narrowDetailMediaQuery = null;
 });
-
-const SidebarSection = {
-  props: { title: String, open: Boolean },
-  emits: ["toggle"],
-  template:
-    '<section class="clone-sidebar-section"><header><button type="button" @click="$emit(\'toggle\')"><ChevronDown :size="14" :class="{ rotated: !open }" />{{ title }}</button><slot name="actions" /></header><div v-show="open" class="clone-sidebar-items"><slot /></div></section>',
-  components: { ChevronDown },
-};
 </script>
 
 <style scoped>

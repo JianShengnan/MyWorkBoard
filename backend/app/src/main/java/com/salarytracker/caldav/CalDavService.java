@@ -64,6 +64,8 @@ public class CalDavService {
     private final String username;
     private final String password;
     private final TaskService tasks;
+    private final java.util.concurrent.ConcurrentHashMap<Long, java.util.concurrent.locks.ReentrantLock> userLocks =
+            new java.util.concurrent.ConcurrentHashMap<>();
 
     @org.springframework.beans.factory.annotation.Autowired
     public CalDavService(JdbcTemplate jdbc, TaskService tasks,
@@ -184,6 +186,7 @@ public class CalDavService {
     // ---------------------------------------------------------------- 同步
 
     @Scheduled(initialDelay = 120_000, fixedDelayString = "${app.caldav.sync-interval-ms:300000}")
+    @net.javacrumbs.shedlock.spring.annotation.SchedulerLock(name = "caldavSyncAll", lockAtMostFor = "PT4M", lockAtLeastFor = "PT5S")
     public void syncAll() {
         if (!configured()) return;
         List<Long> users = jdbc.queryForList("SELECT user_id FROM caldav_sync WHERE enabled=TRUE", Long.class);
@@ -196,8 +199,21 @@ public class CalDavService {
         }
     }
 
-    public synchronized SyncResult sync(long userId) {
+    public SyncResult sync(long userId) {
         if (!configured()) return new SyncResult(false, 0, 0, 0, 0, "服务端未配置 CalDAV");
+        java.util.concurrent.locks.ReentrantLock lock = userLocks.computeIfAbsent(userId,
+                ignored -> new java.util.concurrent.locks.ReentrantLock());
+        if (!lock.tryLock()) {
+            return new SyncResult(true, 0, 0, 0, 0, "同步正在进行中");
+        }
+        try {
+            return syncLocked(userId);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private SyncResult syncLocked(long userId) {
         ensureRow(userId);
         try {
             ZoneId zone = zone(userId);
