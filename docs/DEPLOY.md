@@ -1,5 +1,12 @@
 # 部署说明
 
+## 2026-12-29 任务详情检查项同步回弹、转换追加与移动端样式修复发布（00a7fec）
+
+- 提交 `00a7fec` 已推送至远程 `origin/main`（`a36be63..00a7fec`），本轮为纯前端修复：`sync-engine` 飞行中修改快照检测与自动续推消除检查项添加闪烁/删除需多次的竞态、描述↔检查项转换保留原描述并追加、`TaskMilkdownEditorSurface` 外部同步静默避免多余防抖回写、窄屏子任务方框锁死 `17×17`、子任务右键菜单提至 `z-index: 360` 并补更多按钮、详情底栏按钮图标居中。`git diff a36be63..00a7fec -- backend` 为空。
+- 仅构建并替换 `salary-frontend` 容器，`salary-backend`（`salary-backend:1b92be2`）与 `salary-mysql`（`mysql:8.0`，Up 6 weeks healthy）全程未动。
+- 前端镜像 `salary-frontend:00a7fec`（`linux/amd64`，入口产物 `/assets/index-BpGT76LJ.js`）；回滚物资：`salary-frontend:pre-00a7fec`（原 `1b92be2`）、编排备份 `docker-compose.prod.yml.bak.00a7fec`，`DEPLOYED_RELEASE` 已更新为 `00a7fec`。
+- 公网验收：`https://jsn1024.cn/`（`200`）、`/assets/index-BpGT76LJ.js`（`200`）、`/api/v1/holidays?year=2026`（`200`）。
+
 ## 2026-12-29 任务域万级数据性能优化前后端联合发布（1b92be2）
 
 - 提交 `1b92be2` 已推送至远程 `origin/main`（`55a8633..1b92be2`），本轮为前后端联合性能优化：同步引擎单事务 `replace()` 与批量 `putBatch()`、`tasks` store 稀疏拖拽排序（步长 1024）与增量内存维护、`visibilitychange` 60s 刷新节流与空同步免全量 `hydrate()`、`<TaskRow>` `provide/inject` + `v-memo` 单行渲染隔离与长分组 80 行渐进加载、以及后端 `TaskEfficiencyService.focusStats()` 4 次扫描合并为单条条件聚合 SQL。
