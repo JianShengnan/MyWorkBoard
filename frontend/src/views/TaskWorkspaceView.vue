@@ -1188,8 +1188,8 @@
         </section>
         <section v-if="detailFieldsOpen" class="clone-detail-secondary" aria-label="更多任务字段">
           <section class="clone-detail-properties" aria-label="任务属性编辑">
-            <label>清单<select v-model="detailFieldsDraft.listId"><option v-for="list in activeLists" :key="list.publicId" :value="list.publicId">{{ list.name }}</option></select></label>
-            <label>父任务<select v-model="detailFieldsDraft.parentId"><option value="">无</option><option v-for="task in detailParentOptions" :key="task.publicId" :value="task.publicId">{{ task.title }}</option></select></label>
+            <label>清单<TactileSelect v-model="detailFieldsDraft.listId" :options="detailFieldListOptions" size="sm" aria-label="清单" /></label>
+            <label>父任务<TactileSelect v-model="detailFieldsDraft.parentId" :options="detailParentSelectOptions" size="sm" aria-label="父任务" /></label>
             <label>开始时间<input v-model="detailFieldsDraft.startAt" type="datetime-local" /></label>
             <label>持续分钟数<input v-model.number="detailFieldsDraft.durationMinutes" type="number" min="0" step="5" /></label>
             <label class="clone-inline-check"><input v-model="detailFieldsDraft.allDay" type="checkbox" />全天任务</label>
@@ -1369,10 +1369,10 @@
         <div v-if="organizationDialog.kind === 'tag'" class="clone-list-setting-row clone-list-color-row"><span>颜色</span><TaskColorPicker v-model="organizationDialog.color" inline /></div>
         <div v-if="organizationDialog.kind === 'group' && !isInboxColorEditor" class="clone-list-name-row"><button type="button" class="clone-list-icon-button" aria-label="选择文件夹图标" @click="openOrganizationIconPicker('group')"><TaskOrganizationIcon v-if="organizationDialog.icon" :value="organizationDialog.icon" :size="18" /><Folder v-else :size="18" /></button><input v-model.trim="organizationDialog.name" aria-label="文件夹名称" placeholder="名称" required maxlength="100" /></div>
         <div v-if="organizationDialog.kind === 'list' && !isInboxColorEditor" class="clone-list-setting-row"><span>视图</span><div class="clone-list-view-picker" role="group" aria-label="默认视图"><button v-for="view in listViewOptions" :key="view.value" type="button" :aria-pressed="organizationDialog.viewType === view.value" :aria-label="view.label" :title="view.label" @click="organizationDialog.viewType = view.value"><component :is="view.icon" :size="17" /><span>{{ view.label }}</span></button></div></div>
-        <label v-if="organizationDialog.kind === 'list' && !isInboxColorEditor" class="clone-list-setting-row"><span>文件夹</span><select :value="organizationDialog.groupId" aria-label="文件夹" @change="handleListFolderChange($event.target.value)"><option value="" :selected="organizationDialog.groupId === ''">无</option><option v-for="group in sortedListGroups" :key="group.publicId" :value="group.publicId" :selected="organizationDialog.groupId === group.publicId">{{ group.icon ? `${group.icon} ` : '' }}{{ group.name }}</option><option value="__CREATE_GROUP__" :selected="organizationDialog.groupId === '__CREATE_GROUP__'">{{ organizationDialog.newGroupName ? `新建文件夹：${organizationDialog.newGroupName}` : '＋ 添加文件夹…' }}</option></select></label>
-        <label v-if="organizationDialog.kind === 'list' && !isInboxColorEditor" class="clone-list-setting-row"><span>类型</span><select v-model="organizationDialog.objectType" aria-label="清单类型"><option value="TASK">任务清单</option><option value="NOTE">笔记清单</option></select></label>
-        <label v-if="organizationDialog.kind === 'list' && !isInboxColorEditor" class="clone-list-setting-row"><span>在智能清单中显示</span><select v-model="organizationDialog.showInSmartLists" aria-label="在智能清单中显示"><option :value="true">所有任务</option><option :value="false">不显示</option></select></label>
-        <label v-if="organizationDialog.kind === 'tag'">父标签<select v-model="organizationDialog.parentId"><option value="">无</option><option v-for="tag in store.tags.filter(item => !item.parentId && item.publicId !== organizationDialog.item?.publicId)" :key="tag.publicId" :value="tag.publicId">{{ tag.name }}</option></select></label>
+        <label v-if="organizationDialog.kind === 'list' && !isInboxColorEditor" class="clone-list-setting-row"><span>文件夹</span><TactileSelect :model-value="organizationDialog.groupId" :options="listFolderOptions" aria-label="文件夹" @update:model-value="handleListFolderChange" /></label>
+        <label v-if="organizationDialog.kind === 'list' && !isInboxColorEditor" class="clone-list-setting-row"><span>类型</span><TactileSelect v-model="organizationDialog.objectType" :options="listObjectTypeOptions" aria-label="清单类型" /></label>
+        <label v-if="organizationDialog.kind === 'list' && !isInboxColorEditor" class="clone-list-setting-row"><span>在智能清单中显示</span><TactileSelect v-model="organizationDialog.showInSmartLists" :options="listSmartViewOptions" aria-label="在智能清单中显示" /></label>
+        <label v-if="organizationDialog.kind === 'tag'">父标签<TactileSelect v-model="organizationDialog.parentId" :options="tagParentOptions" aria-label="父标签" /></label>
         <template v-if="organizationDialog.kind === 'filter'">
           <template v-if="organizationDialog.filter.previewed">
             <section class="clone-filter-preview-screen" aria-label="筛选器预览结果">
@@ -1393,8 +1393,8 @@
             <template v-if="organizationDialog.filter.mode === 'BASIC'">
               <div class="clone-filter-field"><span>清单</span><details class="clone-filter-select"><summary @click="closeOtherFilterSelect('list')">{{ filterListSummary }}<ChevronDown :size="14" /></summary><div class="clone-filter-select-menu" role="group" aria-label="清单范围" @click.stop><label><input type="checkbox" :checked="filterListAllSelected" @change="organizationDialog.filter.listIds = []" />所有清单</label><hr /><label v-for="group in sortedListGroups" :key="group.publicId"><input type="checkbox" :checked="groupListSelected(group.publicId)" @change="toggleFilterGroup(group.publicId, $event.target.checked)" />{{ group.name }}（文件夹）</label><label v-for="list in activeLists" :key="list.publicId" :class="{ 'is-child-list': list.groupId }"><input type="checkbox" :checked="filterListAllSelected || organizationDialog.filter.listIds.includes(list.publicId)" @change="toggleFilterList(list.publicId, $event.target.checked)" />{{ list.name }}</label></div></details></div>
               <div class="clone-filter-field"><span>标签</span><details class="clone-filter-select"><summary @click="closeOtherFilterSelect('tag')">{{ filterTagSummary }}<ChevronDown :size="14" /></summary><div class="clone-filter-select-menu" role="group" aria-label="标签范围" @click.stop><label><input type="radio" v-model="organizationDialog.filter.tagMode" value="ALL" @change="organizationDialog.filter.tagIds = []" />所有</label><hr /><label><input type="radio" v-model="organizationDialog.filter.tagMode" value="HAS_TAGS" @change="organizationDialog.filter.tagIds = []" />有标签</label><label><input type="radio" v-model="organizationDialog.filter.tagMode" value="NO_TAGS" @change="organizationDialog.filter.tagIds = []" />无标签</label><hr /><label v-for="tag in sortedTags" :key="tag.publicId" class="clone-filter-tag-option"><input type="checkbox" :checked="organizationDialog.filter.tagMode === 'SELECTED' && organizationDialog.filter.tagIds.includes(tag.publicId)" @change="toggleFilterTag(tag.publicId, $event.target.checked)" />{{ tag.name }}</label></div></details></div>
-              <label class="clone-filter-field"><span>日期</span><select v-model="organizationDialog.filter.dueRange" @change="setFilterDueRange"><option value="ANY">所有</option><option value="NONE">无日期</option><option value="OVERDUE">已过期</option><option value="REPEATING">重复日期</option><option value="TODAY">今天</option><option value="TOMORROW">明天</option><option value="THIS_WEEK">本周</option><option value="NEXT_WEEK">下周</option><option value="THIS_MONTH">本月</option><option value="NEXT_MONTH">下月</option><option value="CUSTOM">时间段</option></select></label>
-              <div v-if="organizationDialog.filter.dueRange === 'CUSTOM'" class="clone-filter-date-range"><label><span><CalendarClock :size="14" />时间段</span><select aria-label="开始日期" :value="organizationDialog.filter.dueStart" @change="setFilterDateEndpoint('start', $event.target.value)"><option v-for="option in filterDateOptions" :key="option.value" :value="option.value" :disabled="option.offset === 30">{{ option.label }}</option></select></label><label class="clone-filter-date-separator">~</label><label><select aria-label="结束日期" :value="organizationDialog.filter.dueEnd" @change="setFilterDateEndpoint('end', $event.target.value)"><option v-for="option in filterDateOptions" :key="option.value" :value="option.value" :disabled="option.value <= organizationDialog.filter.dueStart">{{ option.label }}</option></select></label></div>
+              <label class="clone-filter-field"><span>日期</span><TactileSelect v-model="organizationDialog.filter.dueRange" :options="filterDueRangeOptions" aria-label="日期" @change="setFilterDueRange" /></label>
+              <div v-if="organizationDialog.filter.dueRange === 'CUSTOM'" class="clone-filter-date-range"><label><span><CalendarClock :size="14" />时间段</span><TactileSelect aria-label="开始日期" :model-value="organizationDialog.filter.dueStart" :options="filterStartDateOptions" size="sm" @update:model-value="setFilterDateEndpoint('start', $event)" /></label><label class="clone-filter-date-separator">~</label><label><TactileSelect aria-label="结束日期" :model-value="organizationDialog.filter.dueEnd" :options="filterEndDateOptions" size="sm" @update:model-value="setFilterDateEndpoint('end', $event)" /></label></div>
               <fieldset class="clone-filter-priorities"><legend>优先级</legend><label><input type="radio" name="filter-priority-all" :checked="organizationDialog.filter.priorities.length === 0" @change="organizationDialog.filter.priorities = []" />所有</label><label v-for="option in filterPriorityOptions" :key="option.value"><input v-model="organizationDialog.filter.priorities" type="checkbox" :value="option.value" />{{ option.label }}</label></fieldset>
               <label class="clone-filter-field"><span>内容包含</span><input v-model.trim="organizationDialog.filter.keyword" maxlength="200" placeholder="输入任务关键词" /></label>
               <fieldset class="clone-filter-task-types"><legend>任务类型</legend><label><input type="radio" name="filter-task-type-all" :checked="organizationDialog.filter.taskTypes.length === 0" @change="organizationDialog.filter.taskTypes = []" />所有</label><label><input v-model="organizationDialog.filter.taskTypes" type="checkbox" value="TASK" />任务</label><label><input v-model="organizationDialog.filter.taskTypes" type="checkbox" value="NOTE" />笔记</label></fieldset>
@@ -1444,7 +1444,7 @@
     </Dialog>
     <Dialog v-model:open="listCopyOpen" title="复制清单"><form class="clone-organization-form" @submit.prevent="confirmListCopy"><fieldset><legend>复制任务</legend><label><input v-model="listCopy.mode" type="radio" value="OPEN_ONLY" />只复制未完成任务</label><label><input v-model="listCopy.mode" type="radio" value="ALL_PRESERVE" />复制全部任务，保留已完成状态</label><label><input v-model="listCopy.mode" type="radio" value="ALL_OPEN" />复制全部任务，并将任务设为未完成</label></fieldset><p class="clone-dialog-note">新清单将命名为“{{ listCopy.name }}”。</p><footer><button type="button" :disabled="listCopy.busy" @click="listCopyOpen = false">取消</button><button type="submit" class="clone-primary-button" :disabled="listCopy.busy">{{ listCopy.busy ? '复制中…' : '复制' }}</button></footer></form></Dialog>
     <Dialog v-model:open="organizationConfirmOpen" :title="organizationConfirmation.title"><template #title v-if="organizationConfirmation.action === 'delete-list'">删除清单“<TaskOrganizationIcon v-if="organizationConfirmation.item?.icon" class="clone-confirmation-title-icon" :value="organizationConfirmation.item.icon" :size="16" /><ListTodo v-else class="clone-confirmation-title-icon" :size="16" /> {{ organizationConfirmation.item?.name }}”？</template><div class="clone-confirmation"><p v-if="organizationConfirmation.action === 'dissolve-group'">解散后，文件夹（<TaskOrganizationIcon v-if="organizationConfirmation.item?.icon" class="clone-confirmation-title-icon" :value="organizationConfirmation.item.icon" :size="16" /><Folder v-else class="clone-confirmation-title-icon" :size="16" /> {{ organizationConfirmation.item?.name }}）中的清单将直接显示在侧边栏。</p><p v-else>{{ organizationConfirmation.message }}</p><footer><button type="button" :disabled="organizationConfirmation.busy" @click="organizationConfirmOpen = false">取消</button><button type="button" class="clone-danger-button" :disabled="organizationConfirmation.busy" @click="confirmOrganizationAction">{{ organizationConfirmation.busy ? '处理中…' : organizationConfirmation.confirmLabel }}</button></footer></div></Dialog>
-    <Dialog v-model:open="tagMergeOpen" title="合并标签到…"><form class="clone-organization-form" @submit.prevent="confirmTagMerge"><p>你可以将标签“{{ tagMerge.source?.name }}”下的任务合并到另一个标签。合并后，标签“{{ tagMerge.source?.name }}”将被删除；其子标签会迁移至目标标签层级。</p><label>选择标签<select v-model="tagMerge.targetId" required><option value="" disabled>选择标签</option><option v-for="tag in mergeTargets" :key="tag.publicId" :value="tag.publicId">{{ tag.name }}</option></select></label><footer><button type="button" :disabled="tagMerge.busy" @click="tagMergeOpen = false">取消</button><button type="submit" class="clone-primary-button" :disabled="tagMerge.busy || !mergeTargets.length">{{ tagMerge.busy ? '合并中…' : '确定' }}</button></footer></form></Dialog>
+    <Dialog v-model:open="tagMergeOpen" title="合并标签到…"><form class="clone-organization-form" @submit.prevent="confirmTagMerge"><p>你可以将标签“{{ tagMerge.source?.name }}”下的任务合并到另一个标签。合并后，标签“{{ tagMerge.source?.name }}”将被删除；其子标签会迁移至目标标签层级。</p><label>选择标签<TactileSelect v-model="tagMerge.targetId" :options="mergeTargetOptions" placeholder="选择标签" aria-label="选择标签" /></label><footer><button type="button" :disabled="tagMerge.busy" @click="tagMergeOpen = false">取消</button><button type="submit" class="clone-primary-button" :disabled="tagMerge.busy || !mergeTargets.length || !tagMerge.targetId">{{ tagMerge.busy ? '合并中…' : '确定' }}</button></footer></form></Dialog>
     <Dialog v-model:open="detailParentPickerOpen" :title="selectedIds.size ? '批量关联主任务' : '关联主任务'" content-class="clone-parent-picker-dialog">
       <div class="clone-parent-picker">
         <label class="clone-parent-picker-search"><Search :size="15" /><input v-model="detailParentQuery" type="search" placeholder="搜索任务" aria-label="搜索主任务" /></label>
@@ -1597,6 +1597,7 @@ import { dayLabel, timeLabel } from "../utils/dateFormat.js";
 import HabitDetailPane from "../components/habits/HabitDetailPane.vue";
 import HabitLogDialog from "../components/habits/HabitLogDialog.vue";
 import TaskRow from "../components/tasks/TaskRow.vue";
+import TactileSelect from "../components/ui/TactileSelect.vue";
 import SearchFilterSelect from "../components/tasks/SearchFilterSelect.vue";
 import {
   SEARCH_DATE_OPTIONS,
@@ -2393,6 +2394,60 @@ const detailParentOptions = computed(() => {
   if (!target) return [];
   return store.openTasks.filter(task => task.publicId !== target.publicId && task.listId === target.listId);
 });
+const detailFieldListOptions = computed(() => activeLists.value.map(list => ({ value: list.publicId, label: list.name })));
+const detailParentSelectOptions = computed(() => [
+  { value: "", label: "无" },
+  ...detailParentOptions.value.map(task => ({ value: task.publicId, label: task.title })),
+]);
+const listFolderOptions = computed(() => [
+  { value: "", label: "无" },
+  ...sortedListGroups.value.map(group => ({
+    value: group.publicId,
+    label: `${group.icon ? `${group.icon} ` : ""}${group.name}`,
+  })),
+  {
+    value: "__CREATE_GROUP__",
+    label: organizationDialog.newGroupName ? `新建文件夹：${organizationDialog.newGroupName}` : "＋ 添加文件夹…",
+  },
+]);
+const listObjectTypeOptions = [
+  { value: "TASK", label: "任务清单" },
+  { value: "NOTE", label: "笔记清单" },
+];
+const listSmartViewOptions = [
+  { value: true, label: "所有任务" },
+  { value: false, label: "不显示" },
+];
+const tagParentOptions = computed(() => [
+  { value: "", label: "无" },
+  ...store.tags
+    .filter(item => !item.parentId && item.publicId !== organizationDialog.item?.publicId)
+    .map(tag => ({ value: tag.publicId, label: tag.name })),
+]);
+const filterDueRangeOptions = [
+  { value: "ANY", label: "所有" },
+  { value: "NONE", label: "无日期" },
+  { value: "OVERDUE", label: "已过期" },
+  { value: "REPEATING", label: "重复日期" },
+  { value: "TODAY", label: "今天" },
+  { value: "TOMORROW", label: "明天" },
+  { value: "THIS_WEEK", label: "本周" },
+  { value: "NEXT_WEEK", label: "下周" },
+  { value: "THIS_MONTH", label: "本月" },
+  { value: "NEXT_MONTH", label: "下月" },
+  { value: "CUSTOM", label: "时间段" },
+];
+const filterStartDateOptions = computed(() => filterDateOptions.value.map(option => ({
+  value: option.value,
+  label: option.label,
+  disabled: option.offset === 30,
+})));
+const filterEndDateOptions = computed(() => filterDateOptions.value.map(option => ({
+  value: option.value,
+  label: option.label,
+  disabled: option.value <= organizationDialog.filter.dueStart,
+})));
+const mergeTargetOptions = computed(() => mergeTargets.value.map(tag => ({ value: tag.publicId, label: tag.name })));
 const detailSubtasks = computed(() => selectedTask.value ? store.tasks.filter(task => !task.deleted && task.parentId === selectedTask.value.publicId).sort((a, b) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0)) : []);
 const detailSubtaskDraftOpen = ref(false);
 const detailSubtaskDraft = ref("");

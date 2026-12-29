@@ -1,9 +1,9 @@
 <template>
   <section class="advanced-filter-editor" aria-label="高级筛选条件">
     <div v-if="!conditions.length" class="advanced-filter-empty">
-      <select aria-label="筛选条件" value="" @change="selectCondition($event.target.value)"><option value="" disabled>筛选条件</option><option v-for="item in availableOptions" :key="item.value" :value="item.value">{{ item.label }}</option></select>
+      <TactileSelect aria-label="筛选条件" model-value="" placeholder="筛选条件" size="sm" :options="availableOptions" @update:model-value="selectCondition" />
       <button type="button" class="advanced-filter-empty-logic" disabled>逻辑</button>
-      <select aria-label="添加筛选条件" value="" @change="selectCondition($event.target.value)"><option value="" disabled>筛选条件</option><option v-for="item in availableOptions" :key="item.value" :value="item.value">{{ item.label }}</option></select>
+      <TactileSelect aria-label="添加筛选条件" model-value="" placeholder="筛选条件" size="sm" :options="availableOptions" @update:model-value="selectCondition" />
       <div class="advanced-filter-add-anchor">
         <button ref="addButton" type="button" class="advanced-filter-add-button" aria-label="添加筛选条件" title="添加筛选条件" @click="addCondition($event)"><Plus :size="15" /></button>
         <Teleport to=".task-filter-dialog"><div v-if="menuOpen" ref="pickerMenu" class="advanced-filter-picker" :style="pickerPosition" role="menu" aria-label="选择筛选条件"><button v-for="item in availableOptions" :key="item.value" type="button" role="menuitem" @click="selectCondition(item.value)">{{ item.label }}</button></div></Teleport>
@@ -13,9 +13,7 @@
       <div v-for="(condition, index) in conditions" :key="condition.id" class="advanced-filter-sequence">
         <div v-if="index" class="advanced-filter-join-row">
           <span aria-hidden="true"></span>
-          <select :value="joins[index - 1] || 'AND'" :aria-label="`第 ${index} 和 ${index + 1} 个条件的逻辑`" @change="setJoin(index - 1, $event.target.value)">
-            <option value="AND">且</option><option value="OR">或</option>
-          </select>
+          <TactileSelect :model-value="joins[index - 1] || 'AND'" :options="joinOptions" size="sm" :aria-label="`第 ${index} 和 ${index + 1} 个条件的逻辑`" @update:model-value="setJoin(index - 1, $event)" />
           <span aria-hidden="true"></span>
         </div>
         <article class="advanced-filter-card" :class="{ 'is-legacy': condition.type === 'LEGACY' }">
@@ -24,7 +22,7 @@
           </template>
           <template v-else>
             <header>
-              <select :value="condition.type" :aria-label="`第 ${index + 1} 个筛选条件`" @change="changeCondition(index, $event.target.value)"><option v-for="item in optionsFor(index)" :key="item.value" :value="item.value">{{ item.label }}</option></select>
+              <TactileSelect :model-value="condition.type" :options="optionsFor(index)" size="sm" :aria-label="`第 ${index + 1} 个筛选条件`" @update:model-value="changeCondition(index, $event)" />
               <button type="button" :aria-label="condition.type === 'LEGACY' ? '删除旧条件' : `删除${labelFor(condition.type)}条件`" @click="removeCondition(index)"><X :size="14" /></button>
             </header>
             <div v-if="condition.type === 'LIST'" class="advanced-filter-logic-row">
@@ -63,6 +61,12 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Folder, Plus, X } from 'lucide-vue-next'
+import TactileSelect from '../ui/TactileSelect.vue'
+
+const joinOptions = [
+  { value: 'AND', label: '且' },
+  { value: 'OR', label: '或' }
+]
 import { ADVANCED_FILTER_OPTIONS, newAdvancedFilterCondition } from '../../views/taskAdvancedFilter.js'
 
 defineOptions({ name: 'TaskFilterRuleEditor' })

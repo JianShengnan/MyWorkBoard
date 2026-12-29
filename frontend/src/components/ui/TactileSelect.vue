@@ -34,7 +34,7 @@ import { Check, ChevronDown } from 'lucide-vue-next'
 const EMPTY_TOKEN = '__tactile_select_empty__'
 
 const props = defineProps({
-  modelValue: { type: [String, Number], default: '' },
+  modelValue: { type: [String, Number, Boolean], default: '' },
   options: { type: Array, default: () => [] },
   placeholder: { type: String, default: '请选择' },
   disabled: Boolean,
@@ -122,7 +122,7 @@ function onSelect(token) {
 
 <style>
 .ts-content {
-  z-index: 260;
+  z-index: 1400;
   min-width: var(--reka-select-trigger-width);
   max-height: min(300px, var(--reka-select-content-available-height, 300px));
   overflow: hidden;

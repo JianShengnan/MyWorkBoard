@@ -22,9 +22,7 @@
         <template v-if="activeTab === 'task'">
           <div class="cal-setting-row">
             <span>显示方式</span>
-            <select :value="settings.taskColorMode" @change="patch({ taskColorMode: $event.target.value })">
-              <option v-for="mode in TASK_COLOR_MODES" :key="mode.value" :value="mode.value">{{ mode.label }}</option>
-            </select>
+            <TactileSelect :model-value="settings.taskColorMode" :options="TASK_COLOR_MODES" size="sm" aria-label="任务显示方式" @update:model-value="patch({ taskColorMode: $event })" />
           </div>
           <p class="cal-setting-hint">{{ hintOf(TASK_COLOR_MODES, settings.taskColorMode) }}</p>
           <label class="cal-setting-item is-check cal-setting-check">
@@ -54,9 +52,7 @@
         <template v-else-if="activeTab === 'habit'">
           <div class="cal-setting-row">
             <span>显示方式</span>
-            <select :value="settings.habitColorMode" @change="patch({ habitColorMode: $event.target.value })">
-              <option v-for="mode in HABIT_COLOR_MODES" :key="mode.value" :value="mode.value">{{ mode.label }}</option>
-            </select>
+            <TactileSelect :model-value="settings.habitColorMode" :options="HABIT_COLOR_MODES" size="sm" aria-label="习惯显示方式" @update:model-value="patch({ habitColorMode: $event })" />
           </div>
           <p class="cal-setting-hint">{{ hintOf(HABIT_COLOR_MODES, settings.habitColorMode) }}</p>
           <div v-if="settings.habitColorMode === 'fixed'" class="cal-setting-item">
@@ -89,9 +85,7 @@
         <template v-else-if="activeTab === 'countdown'">
           <div class="cal-setting-row">
             <span>显示方式</span>
-            <select :value="settings.countdownColorMode" @change="patch({ countdownColorMode: $event.target.value })">
-              <option v-for="mode in COUNTDOWN_COLOR_MODES" :key="mode.value" :value="mode.value">{{ mode.label }}</option>
-            </select>
+            <TactileSelect :model-value="settings.countdownColorMode" :options="COUNTDOWN_COLOR_MODES" size="sm" aria-label="倒数日显示方式" @update:model-value="patch({ countdownColorMode: $event })" />
           </div>
           <p class="cal-setting-hint">{{ hintOf(COUNTDOWN_COLOR_MODES, settings.countdownColorMode) }}</p>
           <div v-if="settings.countdownColorMode === 'fixed'" class="cal-setting-item">
@@ -168,6 +162,7 @@
 import { computed, reactive, ref } from 'vue'
 import { Briefcase, CalendarDays, Circle, Coins, Hourglass, X } from 'lucide-vue-next'
 import TaskOrganizationIcon from '../../components/tasks/TaskOrganizationIcon.vue'
+import TactileSelect from '../../components/ui/TactileSelect.vue'
 import {
   COLOR_GROUPS, COUNTDOWN_COLOR_MODES, HABIT_COLOR_MODES, TASK_COLOR_MODES, normalizeColor
 } from './calendarColors.js'

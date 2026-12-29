@@ -2431,3 +2431,19 @@ html[data-theme="night"] .page-toolbar .basis-seg button.on {
 .ai-chat-home .chat-icon-button.recording { color: var(--down); background: var(--expense-soft) }
 .ai-chat-home .recording-label { color: var(--down) }
 .ai-chat-home .recording-label i { background: var(--down) }
+
+
+/* 任务域与全局兜底原生下拉框主题适配：避免系统纯白黑边弹框破坏拟物主题与暗色模式 */
+select {
+  color: var(--ink);
+  background-color: var(--well-bg, var(--card));
+  border-color: var(--line);
+}
+select option,
+select optgroup {
+  background-color: var(--card);
+  color: var(--ink);
+}
+[data-theme="dark"] select {
+  color-scheme: dark;
+}

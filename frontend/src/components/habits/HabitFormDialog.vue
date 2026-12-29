@@ -78,9 +78,7 @@
                 </div>
                 <div class="hf-line">
                   <span>打卡时</span>
-                  <select v-model="target.mode" class="hf-select" aria-label="打卡方式">
-                    <option v-for="item in CHECK_MODES" :key="item.key" :value="item.key">{{ item.label }}</option>
-                  </select>
+                  <TactileSelect v-model="target.mode" :options="checkModeOptions" size="sm" aria-label="打卡方式" />
                 </div>
                 <div class="hf-line">
                   <span>每次记录({{ target.unit || '单位' }})</span>
@@ -237,6 +235,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { Check, ChevronDown, HelpCircle, Pencil, Plus, X } from 'lucide-vue-next'
 import TaskDateTimePopover from '../tasks/TaskDateTimePopover.vue'
+import TactileSelect from '../ui/TactileSelect.vue'
 import { useExclusivePanels } from '../../utils/exclusivePanels.js'
 import {
   CHECK_MODES, FREQUENCY_TABS, GOAL_MAX, GOAL_PRESETS, GROUPS, REMIND_PRESETS, WEEKDAY_LABELS,
@@ -278,6 +277,7 @@ const groupInputEl = ref(null)
 const draft = reactive(blankHabit())
 const freq = reactive({ mode: 'DAY', days: [1, 2, 3, 4, 5, 6, 7], count: 3, interval: '2' })
 const target = reactive({ type: 'CHECK', times: '1', unit: '', mode: 'AUTO', per: '1' })
+const checkModeOptions = CHECK_MODES.map(item => ({ value: item.key, label: item.label }))
 
 const times = computed(() => String(draft.remindAt || '').split(',').map(item => item.trim()).filter(Boolean))
 const sheetEl = ref(null)
