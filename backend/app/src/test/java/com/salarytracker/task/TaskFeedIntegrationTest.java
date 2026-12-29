@@ -29,7 +29,9 @@ class TaskFeedIntegrationTest extends MySqlIntegrationTestSupport {
                 Instant.now().plusSeconds(3600).toString(), false, "Asia/Shanghai", null), "feed-task");
         TaskReminderService reminders = new TaskReminderService(jdbc, resolver, new TaskInboxStream(), mock(PushService.class));
         reminders.create(task.publicId(), new TaskModels.ReminderCommand("RELATIVE", 30, null, "IN_APP", false));
-        TaskFeedService feeds = new TaskFeedService(jdbc, resolver);
+        TaskFeedService feeds = new TaskFeedService(jdbc, resolver,
+                new TaskSecretCipher("salary-tracker-dev-secret-key-change-me"),
+                List.of(new com.salarytracker.calendar.AppTaskFeedExtraEventsProvider(jdbc)));
 
         var created = feeds.create("https://work.example");
         assertTrue(created.feedUrl().startsWith("https://work.example/api/v1/tasks/feed/"));
@@ -73,7 +75,9 @@ class TaskFeedIntegrationTest extends MySqlIntegrationTestSupport {
         jdbc.update("INSERT INTO work_record(user_id,date,start_time,end_time,rest_min,overtime_min) VALUES(?,?,?,?,?,?)",
                 userId, java.sql.Date.valueOf("2026-11-24"), java.sql.Time.valueOf("09:00:00"),
                 java.sql.Time.valueOf("18:30:00"), 90, 30);
-        TaskFeedService feeds = new TaskFeedService(jdbc, resolver);
+        TaskFeedService feeds = new TaskFeedService(jdbc, resolver,
+                new TaskSecretCipher("salary-tracker-dev-secret-key-change-me"),
+                List.of(new com.salarytracker.calendar.AppTaskFeedExtraEventsProvider(jdbc)));
         String raw = feeds.create("https://work.example").feedUrl();
         raw = raw.substring(raw.lastIndexOf('/') + 1).replace(".ics", "");
 
@@ -113,7 +117,9 @@ class TaskFeedIntegrationTest extends MySqlIntegrationTestSupport {
         String transfer = UUID.randomUUID().toString();
         insertTransaction(bookId, userId, accountId, expense, "EXPENSE", "35.00", "午饭", "2026-11-24");
         insertTransaction(bookId, userId, accountId, transfer, "TRANSFER_OUT", "200.00", "转出", "2026-11-24");
-        TaskFeedService feeds = new TaskFeedService(jdbc, resolver);
+        TaskFeedService feeds = new TaskFeedService(jdbc, resolver,
+                new TaskSecretCipher("salary-tracker-dev-secret-key-change-me"),
+                List.of(new com.salarytracker.calendar.AppTaskFeedExtraEventsProvider(jdbc)));
         String raw = feeds.create("https://work.example").feedUrl();
         raw = raw.substring(raw.lastIndexOf('/') + 1).replace(".ics", "");
 

@@ -1620,6 +1620,7 @@ import { useDayClock } from "../utils/dayClock.js";
 import { uuid } from "../utils/uuid.js";
 import { copyText } from "../utils/clipboard.js";
 import { useTaskFocusStore } from "../stores/taskFocus.js";
+import { useTaskDetailCollaboration } from "../composables/tasks/useTaskDetailCollaboration.js";
 import { scopedStorageKey } from "../utils/accountScope.js";
 import { message } from "../services/message.js";
 import {
@@ -2356,10 +2357,32 @@ const contextSubmenu = ref("");
 /** 习惯行右键菜单：任务页没有习惯专属的编辑面板，菜单只做今天这一天的动作 + 打开详情 */
 const habitContext = reactive({ open: false, x: 0, y: 0, habit: null });
 const habitLogTarget = ref(null);
-const activities = ref([]);
-const activityLoading = ref(false);
-const comments = ref([]);
-const attachments = ref([]);
+const {
+  activities,
+  activityLoading,
+  comments,
+  attachments,
+  commentDraft,
+  commentEditDraft,
+  editingCommentId,
+  commentError,
+  attachmentError,
+  attachmentProgress,
+  pendingAttachment,
+  resetCollaboration,
+  loadActivity,
+  loadCollaboration,
+  addComment,
+  startCommentEdit,
+  cancelCommentEdit,
+  saveComment,
+  removeComment,
+  downloadAttachment,
+  removeAttachment,
+} = useTaskDetailCollaboration({
+  store,
+  getActiveTask: () => editing.value || selectedTask.value,
+});
 const detailSecondaryOpen = ref(false);
 const detailFieldsOpen = ref(false);
 const detailFieldsSaving = ref(false);
@@ -2382,13 +2405,6 @@ const detailMoreSection = ref("");
 const detailAttachmentInput = ref(null);
 const savedTaskTemplates = ref([]);
 const commentComposerOpen = ref(false);
-const commentDraft = ref("");
-const commentEditDraft = ref("");
-const editingCommentId = ref("");
-const commentError = ref("");
-const attachmentError = ref("");
-const attachmentProgress = ref(0);
-const pendingAttachment = ref(null);
 const draft = reactive({
   title: "",
   description: "",
@@ -3121,7 +3137,7 @@ function groupColor(task) {
   return taskListColor(task);
 }
 function taskList(task) {
-  return store.lists.find((item) => item.publicId === task.listId);
+  return store.listsById.get(task.listId);
 }
 function isNoteTask(task) {
   if (!task) return false;
@@ -3481,10 +3497,10 @@ async function saveBoardQuickAdd() {
 }
 
 function tagName(id) {
-  return store.tags.find((item) => item.publicId === id)?.name || "标签";
+  return store.tagsById.get(id)?.name || "标签";
 }
 function taskName(id) {
-  return store.tasks.find((item) => item.publicId === id)?.title || "任务";
+  return store.getTaskById(id)?.title || "任务";
 }
 function priorityLabel(value) {
   return { NONE: "无", LOW: "低", MEDIUM: "中", HIGH: "高" }[value] || value;
@@ -6846,112 +6862,6 @@ function expandQuickAdd() {
   applyQuickAddDefaults();
   nextTick(() => quickTitleInput.value?.focus());
 }
-function resetCollaboration() {
-  activities.value = [];
-  activityLoading.value = false;
-  comments.value = [];
-  attachments.value = [];
-  commentDraft.value = "";
-  commentEditDraft.value = "";
-  editingCommentId.value = "";
-  commentError.value = "";
-  attachmentError.value = "";
-  attachmentProgress.value = 0;
-  pendingAttachment.value = null;
-}
-let detailActivityEpoch = 0;
-let detailCollaborationEpoch = 0;
-
-async function loadActivity(task) {
-  const epoch = ++detailActivityEpoch;
-  const taskId = task?.publicId;
-  if (!taskId || !store.online) {
-    activities.value = [];
-    activityLoading.value = false;
-    return;
-  }
-  activityLoading.value = true;
-  try {
-    const res = await apiListTaskActivity(taskId, { size: 20 });
-    if (epoch !== detailActivityEpoch || (editing.value || selectedTask.value)?.publicId !== taskId) return;
-    activities.value = res?.items || [];
-  } catch (error) {
-    if (epoch !== detailActivityEpoch) return;
-    store.error = error?.response?.data?.detail || error?.message || "活动记录加载失败";
-  } finally {
-    if (epoch === detailActivityEpoch) activityLoading.value = false;
-  }
-}
-async function loadCollaboration(task) {
-  const epoch = ++detailCollaborationEpoch;
-  const taskId = task?.publicId;
-  comments.value = [];
-  attachments.value = [];
-  commentError.value = "";
-  attachmentError.value = "";
-  if (!taskId || !store.online) return;
-  const [commentResult, attachmentResult] = await Promise.allSettled([
-    apiListTaskComments(taskId, { size: 50 }),
-    apiListTaskAttachments(taskId),
-  ]);
-  if (epoch !== detailCollaborationEpoch || (editing.value || selectedTask.value)?.publicId !== taskId) return;
-  if (commentResult.status === "fulfilled") comments.value = commentResult.value?.items || [];
-  else commentError.value = commentResult.reason?.response?.data?.detail || commentResult.reason?.message || "评论加载失败";
-  if (attachmentResult.status === "fulfilled") attachments.value = attachmentResult.value || [];
-  else attachmentError.value = attachmentResult.reason?.response?.data?.detail || attachmentResult.reason?.message || "附件加载失败";
-}
-async function addComment() {
-  const task = editing.value || selectedTask.value;
-  if (!task || !commentDraft.value.trim()) return;
-  if (!store.online) {
-    commentError.value = "评论需要联网保存";
-    return;
-  }
-  commentError.value = "";
-  try {
-    await apiCreateTaskComment(task.publicId, { bodyMarkdown: commentDraft.value.trim() });
-    commentDraft.value = "";
-    await Promise.all([loadCollaboration(task), loadActivity(task)]);
-  } catch (error) {
-    commentError.value = error?.response?.data?.detail || error?.message || "发表评论失败";
-  }
-}
-function startCommentEdit(comment) {
-  editingCommentId.value = comment.publicId;
-  commentEditDraft.value = comment.bodyMarkdown || "";
-}
-function cancelCommentEdit() {
-  editingCommentId.value = "";
-  commentEditDraft.value = "";
-}
-async function saveComment(comment) {
-  if (!editing.value || !commentEditDraft.value.trim()) return;
-  if (!store.online) {
-    commentError.value = "评论需要联网保存";
-    return;
-  }
-  commentError.value = "";
-  try {
-    await apiUpdateTaskComment(editing.value.publicId, comment.publicId, { bodyMarkdown: commentEditDraft.value.trim() }, comment.revision);
-    cancelCommentEdit();
-    await Promise.all([loadCollaboration(editing.value), loadActivity(editing.value)]);
-  } catch (error) {
-    commentError.value = error?.response?.data?.detail || error?.message || "保存评论失败";
-  }
-}
-async function removeComment(comment) {
-  if (!editing.value || !window.confirm("删除这条评论？")) return;
-  if (!store.online) {
-    commentError.value = "评论需要联网删除";
-    return;
-  }
-  try {
-    await apiDeleteTaskComment(editing.value.publicId, comment.publicId, comment.revision);
-    await Promise.all([loadCollaboration(editing.value), loadActivity(editing.value)]);
-  } catch (error) {
-    commentError.value = error?.response?.data?.detail || error?.message || "删除评论失败";
-  }
-}
 async function uploadAttachment(event) {
   const file = event.target.files?.[0];
   event.target.value = "";
@@ -6980,34 +6890,6 @@ async function uploadAttachmentFile(file) {
 }
 async function retryAttachment() {
   await uploadAttachmentFile(pendingAttachment.value);
-}
-async function downloadAttachment(file) {
-  const task = editing.value || selectedTask.value;
-  if (!task?.publicId) return;
-  try {
-    const blob = await apiDownloadTaskAttachment(task.publicId, file.publicId);
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = file.fileName;
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  } catch (error) {
-    attachmentError.value = error?.response?.data?.detail || error?.message || "下载附件失败";
-  }
-}
-async function removeAttachment(file) {
-  if (!editing.value || !window.confirm(`删除附件“${file.fileName}”？`)) return;
-  if (!store.online) {
-    attachmentError.value = "附件需要联网删除";
-    return;
-  }
-  try {
-    await apiDeleteTaskAttachment(editing.value.publicId, file.publicId, file.revision);
-    await Promise.all([loadCollaboration(editing.value), loadActivity(editing.value)]);
-  } catch (error) {
-    attachmentError.value = error?.response?.data?.detail || error?.message || "删除附件失败";
-  }
 }
 function formatBytes(size = 0) {
   if (size < 1024) return `${size} B`;

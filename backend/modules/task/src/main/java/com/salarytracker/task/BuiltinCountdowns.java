@@ -63,8 +63,12 @@ final class BuiltinCountdowns {
      *                     发薪日要靠它判断「前一天是不是工作日」，表里没有的年份退化为只看周末。
      */
     static List<BuiltinCountdown> all(LocalDate today, Map<LocalDate, Boolean> holidayTable) {
+        return all(today, holidayTable, List.of());
+    }
+
+    static List<BuiltinCountdown> all(LocalDate today, Map<LocalDate, Boolean> holidayTable, List<Holiday> dynamicHolidays) {
         List<BuiltinCountdown> result = new ArrayList<>();
-        Holiday holiday = nextHoliday(today);
+        Holiday holiday = nextHoliday(today, dynamicHolidays);
         result.add(new BuiltinCountdown("weekend", "距离周末", nextWeekend(today), "COUNTDOWN", "🌤️", "#4d78db", 0));
         result.add(new BuiltinCountdown("holiday", "距离" + holiday.name(), holiday.date(),
                 "FESTIVAL", holidayIcon(holiday.name()), "#e2685f", 1));
@@ -109,6 +113,16 @@ final class BuiltinCountdowns {
     }
 
     static Holiday nextHoliday(LocalDate today) {
+        return nextHoliday(today, List.of());
+    }
+
+    static Holiday nextHoliday(LocalDate today, List<Holiday> dynamicHolidays) {
+        if (dynamicHolidays != null && !dynamicHolidays.isEmpty()) {
+            var dynamicMatch = dynamicHolidays.stream()
+                    .filter(holiday -> holiday != null && holiday.date() != null && !holiday.date().isBefore(today))
+                    .min(Comparator.comparing(Holiday::date));
+            if (dynamicMatch.isPresent()) return dynamicMatch.get();
+        }
         return HOLIDAYS.stream()
                 .filter(holiday -> !holiday.date().isBefore(today))
                 .min(Comparator.comparing(Holiday::date))

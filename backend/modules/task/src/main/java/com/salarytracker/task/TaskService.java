@@ -1172,26 +1172,67 @@ public class TaskService {
         return new BatchResult(changed.size(), changed);
     }
 
+    private static final long SPARSE_SORT_STEP = 1024L;
+    private static final long SPARSE_SORT_LIMIT = 1_000_000_000L;
+
     @Transactional
     public TaskItem sort(String publicId, SortCommand command, String ifMatch) {
         long userId = currentUser.id();
         TaskItem before = taskForUser(userId, publicId);
         long expected = requiredRevision(ifMatch);
         if (before.revision() != expected) throw new ConflictException("任务版本已变化", before.revision());
-        List<String> ordered = jdbcTemplate.query("SELECT public_id FROM task WHERE user_id=? AND list_id=(SELECT list_id FROM task WHERE public_id=? AND user_id=?) " +
+        List<SortSlot> siblings = jdbcTemplate.query(
+                "SELECT public_id, sort_order FROM task WHERE user_id=? AND list_id=(SELECT list_id FROM task WHERE public_id=? AND user_id=?) " +
                         "AND deleted=FALSE AND status=? AND public_id<>? ORDER BY sort_order,created_at,id",
-                (row, number) -> row.getString(1), userId, publicId, userId, before.status(), publicId);
-        int order = Math.min(command == null || command.sortOrder() == null ? before.sortOrder() : Math.max(0, command.sortOrder()), ordered.size());
-        ordered.add(order, publicId);
+                (row, number) -> new SortSlot(row.getString(1), row.getLong(2)),
+                userId, publicId, userId, before.status(), publicId);
+        int targetIndex = Math.min(command == null || command.sortOrder() == null ? before.sortOrder() : Math.max(0, command.sortOrder()), siblings.size());
+        Long prev = targetIndex > 0 ? siblings.get(targetIndex - 1).sortOrder() : null;
+        Long next = targetIndex < siblings.size() ? siblings.get(targetIndex).sortOrder() : null;
+        Long candidate = computeSparseSortOrder(prev, next);
+        if (candidate != null) {
+            int changed = jdbcTemplate.update(
+                    "UPDATE task SET sort_order=?,revision=revision+1 WHERE public_id=? AND user_id=? AND deleted=FALSE AND revision=?",
+                    candidate, publicId, userId, expected);
+            if (changed != 1) throw new ConflictException("任务排序失败", expected);
+            TaskItem updated = taskForUser(userId, publicId);
+            changeLog.append(userId, UUID.randomUUID().toString(), publicId, "UPSERT", syncEntity(updated, false));
+            return updated;
+        }
+        // 空隙耗尽或历史稠密 0/1/2 数据：按 1024 稀疏步长重平衡一次，后续拖拽均为 O(1)
+        List<String> ordered = new ArrayList<>(siblings.size() + 1);
+        for (SortSlot slot : siblings) ordered.add(slot.publicId());
+        ordered.add(targetIndex, publicId);
         for (int index = 0; index < ordered.size(); index++) {
             String id = ordered.get(index);
-            int changed = jdbcTemplate.update("UPDATE task SET sort_order=?,revision=revision+1 WHERE public_id=? AND user_id=? AND deleted=FALSE", index, id, userId);
+            long sparseOrder = (index + 1L) * SPARSE_SORT_STEP;
+            int changed = jdbcTemplate.update("UPDATE task SET sort_order=?,revision=revision+1 WHERE public_id=? AND user_id=? AND deleted=FALSE",
+                    sparseOrder, id, userId);
             if (changed != 1) throw new ConflictException("任务排序失败", expected);
             TaskItem changedItem = taskForUser(userId, id);
             changeLog.append(userId, UUID.randomUUID().toString(), id, "UPSERT", syncEntity(changedItem, false));
         }
-        TaskItem item = taskForUser(userId, publicId);
-        return item;
+        return taskForUser(userId, publicId);
+    }
+
+    private static Long computeSparseSortOrder(Long prev, Long next) {
+        long candidate;
+        if (prev == null && next == null) {
+            candidate = SPARSE_SORT_STEP;
+        } else if (prev == null) {
+            if (next > 1) candidate = next / 2;
+            else return null;
+        } else if (next == null) {
+            candidate = prev + SPARSE_SORT_STEP;
+        } else {
+            if (next - prev <= 1) return null;
+            candidate = prev + (next - prev) / 2;
+        }
+        if (candidate <= 0 || candidate > SPARSE_SORT_LIMIT) return null;
+        return candidate;
+    }
+
+    private record SortSlot(String publicId, long sortOrder) {
     }
 
     private void ensureRecurringTaskCanReopen(long userId, TaskItem current) {

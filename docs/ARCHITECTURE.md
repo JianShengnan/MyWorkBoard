@@ -1146,3 +1146,12 @@ Agent 普通请求与 SSE 均持久化结构化响应。查询历史 assistant �
 
 计算逻辑全部抽成无 Vue 依赖的纯函数（`components/tools/*.js`），面板只做输入绑定与展示，因此单测可以直接 `node --test`。
 金额一律用整数分推进，末期吸收舍入残差，保证 `Σ本金 = 贷款额` 且末月余额为 0——浮点月供列表最后差几分钱是最容易被用户抓到的缺陷。
+
+
+---
+
+## 任务域高增长流水表保留与按月分区演进预案（P3）
+
+- **当前保留策略（已生效）**：`TaskRetentionScheduler` 每日 03:30 在 `@SchedulerLock` 下按 `LIMIT 5000` 分批清理 `task_sync_oplog`（90 天）、`task_activity`（12 个月）、`push_delivery`（30 天）、`task_reminder_fire`（180 天）、`task_inbox_message`（过期）、`task_import_batch`（过期）、`feishu_*` 日志与超期软删附件磁盘文件。
+- **分区触发阈值**：当 `task_sync_oplog`、`task_activity` 或 `push_delivery` 任一单表常驻行数接近 **500 万行**、或每日 `DELETE ... LIMIT 5000` 耗时超过 5 分钟时，启用 MySQL 按月 `RANGE COLUMNS(created_at)` 分区（利用 `ALTER TABLE ... DROP PARTITION` 实现毫秒级零锁清理）。
+- **前置注意**：MySQL 分区表要求分区键 `created_at` 必须包含在所有 `PRIMARY KEY` 与 `UNIQUE KEY` 中（例如 `PRIMARY KEY (id, created_at)`、`UNIQUE KEY (user_id, sync_seq, created_at)`），切换前需通过独立影子表 + 在线双写/低峰切表完成。

@@ -715,11 +715,19 @@ public class TaskEfficiencyService {
             Long existing = jdbc.queryForObject("SELECT COUNT(*) FROM countdown WHERE user_id=? AND builtin_key=?",
                     Long.class, userId, builtin.key());
             if (existing != null && existing > 0) {
-                jdbc.update("UPDATE countdown SET title=?,target_date=?,icon_value=?,icon_color=?,revision=revision+1 " +
+                int rolled = jdbc.update("UPDATE countdown SET title=?,target_date=?,icon_value=?,icon_color=?,revision=revision+1 " +
                                 "WHERE user_id=? AND builtin_key=? AND deleted_at IS NULL " +
                                 "AND (title<>? OR target_date<>? OR icon_value<>?)",
                         builtin.title(), target, builtin.icon(), builtin.color(), userId, builtin.key(),
                         builtin.title(), target, builtin.icon());
+                if (rolled > 0) {
+                    List<Countdown> refreshed = jdbc.query("SELECT * FROM countdown WHERE user_id=? AND builtin_key=? AND deleted_at IS NULL",
+                            (row, idx) -> countdown(row), userId, builtin.key());
+                    if (!refreshed.isEmpty()) {
+                        Countdown updated = refreshed.get(0);
+                        changeLog.append(userId, UUID.randomUUID().toString(), "countdown", updated.publicId(), "UPSERT", syncEntity(updated, false));
+                    }
+                }
                 continue;
             }
             jdbc.update("INSERT INTO countdown(public_id,user_id,title,target_date,kind,group_id,repeat_yearly,is_pinned,color,note," +
@@ -1196,13 +1204,19 @@ public class TaskEfficiencyService {
         return String.join(",", result);
     }
 
-    /** 封面图只接受内联图片或站内路径，限制长度避免把同步载荷撑爆 */
+    /** 封面图只接受安全光栅格式（png/jpeg/webp/gif）或站内/HTTPS 路径，拒绝 SVG 内联脚本，限制长度避免撑爆同步载荷 */
     private String coverImage(String raw) {
         String value = raw == null ? "" : raw.trim();
         if (value.isEmpty()) return null;
         if (value.length() > 1_600_000) throw new IllegalArgumentException("封面图片过大，请压缩后重试");
-        if (!value.startsWith("data:image/") && !value.startsWith("/") && !value.startsWith("https://")) {
-            throw new IllegalArgumentException("封面图片格式无效");
+        String lower = value.toLowerCase(Locale.ROOT);
+        boolean safeRasterDataUri = lower.startsWith("data:image/png;")
+                || lower.startsWith("data:image/jpeg;")
+                || lower.startsWith("data:image/jpg;")
+                || lower.startsWith("data:image/webp;")
+                || lower.startsWith("data:image/gif;");
+        if (!safeRasterDataUri && !value.startsWith("/") && !value.startsWith("https://")) {
+            throw new IllegalArgumentException("封面图片仅支持 PNG/JPEG/WebP/GIF 或站内/HTTPS 路径");
         }
         return value;
     }

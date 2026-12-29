@@ -35,11 +35,14 @@ mybatis-plus:
 
 app:
   public-base-url: ${APP_PUBLIC_BASE_URL:}
-  # CalDAV（Radicale）：url 是后端内部地址，客户端用 https://jsn1024.cn/dav/
+  # CalDAV（Radicale）：url 是后端内部地址，public-url 为客户端公网地址（外置配置，不硬编码域名）
   caldav:
     url: ${CALDAV_URL:}
+    public-url: ${APP_CALDAV_PUBLIC_URL:}
     username: ${CALDAV_USERNAME:}
     password: ${CALDAV_PASSWORD:}
+  security:
+    secret-key: ${APP_SECURITY_SECRET_KEY:${JWT_SECRET:salary-tracker-phase0-change-this-secret-at-least-32-bytes}}
   mcp:
     enabled: ${APP_MCP_ENABLED:true}
     write-enabled: ${APP_MCP_WRITE_ENABLED:false}
@@ -64,3 +67,4 @@ app:
 
 task:
   lunar-enabled: ${TASK_LUNAR_ENABLED:true}
+  attachments-dir: ${TASK_ATTACHMENTS_DIR:${java.io.tmpdir}/salary-tracker-attachments}
