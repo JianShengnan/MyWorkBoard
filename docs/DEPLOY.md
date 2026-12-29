@@ -1,5 +1,19 @@
 # 部署说明
 
+## 2026-12-29 任务域全链路整改（P0–P3）与拟物下拉框联合发布（3f47e76）
+
+- 提交 `3f47e76` 已推送至远程 `origin/main`（`e952fa7..3f47e76`，共 6 个提交），本轮为前后端 + 数据库联合发布：
+  - 数据库（Flyway `V73`–`V75`）：修复 `habit.remind_at` 截断、软删标签唯一键与 `focus_session` 外键 `ON DELETE SET NULL`，新增 `user_task_stats` 汇总表与每用户单调游标 `task_sync_cursor`；补齐提醒/任务/专注/活动/收件箱/保留清理复合与覆盖索引及 `ngram` 全文索引；移除废弃表 `task_recurrence_instance`、`task.sort_order` 升 `BIGINT`、统一 `feishu_calendar_*` 排序规则并补齐 `user_id` 外键。
+  - 后端：每用户行锁单调 `sync_seq`、提醒事务提交后异步推送、附件 MIME/扩展名校验与 `nosniff`、推送出站 SSRF 防护、CalDAV XXE 防护与多用户目录隔离、AES-256-GCM 密钥落库加密（`TaskSecretCipher`）、每日 03:30 批量保留清理（`TaskRetentionScheduler`）、批量查询消除 N+1、流式 Excel 导入、稀疏中点 `BIGINT` 排序与 `TaskFeedExtraEventsProvider` 跨模块 SPI 解耦。
+  - 前端：`sync-engine` 排序与 `REJECTED`/`FORBIDDEN` 本地回滚、拓扑 `pushTier` 同步、跨账号隔离与内存/监听器泄漏修复、Map 索引化与协作逻辑抽离（`useTaskDetailCollaboration`）、任务域弹窗与筛选下拉框统一切换为 `TactileSelect` 并补齐全局明暗下拉回退样式。
+- 发布前数据库逻辑备份：`backups/salary-before-3f47e76-20261229-162222.sql.gz`（18 MB，带 `--no-tablespaces`，`gzip -t` 校验通过）；`salary-mysql`（`mysql:8.0`，Up 6 weeks healthy）容器与数据卷全程未重建。
+- 生产镜像（`linux/amd64`）：
+  - `salary-backend:3f47e76`：由本地 Maven 产物 `salary-tracker-backend.jar` 上传至 `/home/ubuntu/salary-tracker/releases/3f47e76/` 在服务器本机构建，镜像 ID `sha256:3ac5c7212b13026bf837938374b756609338fec8669da3f6b62035498e4f34e7`（177,068,599 字节）；
+  - `salary-frontend:3f47e76`：由 `deploy/Dockerfile.frontend.runtime` 与本地 `npm run build` 产物构建并流式上传，镜像 ID `sha256:f0b2dfec3971a30e66aa305fa216f6bcb8011894be8f6e3c5150ff6e348552f3`（69,765,337 字节），入口产物 `/assets/index-C_y0VCy8.js` 与 `/assets/index-Bqs4ii7I.css`。
+- 回滚物资：旧镜像保留为 `salary-backend:pre-3f47e76`（原 `1b92be2`）与 `salary-frontend:pre-3f47e76`（原 `2e84bc0`），编排备份为 `docker-compose.prod.yml.bak.3f47e76`，`DEPLOYED_RELEASE` 已更新为 `3f47e76`。
+- 执行 `docker compose --env-file .env -f docker-compose.prod.yml up -d --no-deps backend frontend` 切换容器：Flyway 成功校验 77 项迁移并应用 `V73`、`V74`、`V75` 至 `v75`（耗时 39.8s），后端 54.8s 正常启动无报错，全部容器 `Up`。
+- 公网验收：`https://jsn1024.cn/api/health`（`200`，`{"ok":true}`）、`/`（`200`，入口已切换为 `/assets/index-C_y0VCy8.js` 与 `/assets/index-Bqs4ii7I.css`）、`/tasks/today`（`200`）、`/assets/index-C_y0VCy8.js`（`200`）、`/assets/index-Bqs4ii7I.css`（`200`）、`/api/v1/holidays?year=2026`（`200`）、未认证 `/api/v1/tasks/sync/pull`（`401`）。
+
 ## 2026-12-29 任务域全面 3D 轻拟物手账风格升级发布（2e84bc0）
 
 - 提交 `2e84bc0` 已推送至远程 `origin/main`（`533a410..2e84bc0`），本轮为纯前端样式升级：任务工作台三栏（`TaskWorkspaceView.vue`、`TaskRow.vue`、`TaskModuleRail.vue`）及日历/习惯/倒数纪念日/四象限/专注/统计全套任务域子页统一升级为 3D 轻拟物手账风格（暖石/主题画布、浮起立体手账卡、内凹物理槽、3D 键帽按钮与按压反馈、微凹/3D 复选框及浮起弹层），并修复移动端详情标签药丸被全局按钮高度撑高的问题。`git diff 533a410..2e84bc0 -- backend` 为空。
