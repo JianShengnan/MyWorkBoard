@@ -1,5 +1,13 @@
 # 部署说明
 
+## 2026-12-29 习惯全量展示、收支微图交互、双列时间选择器与日历/导航修复发布（7c62ec8）
+
+- 提交 `7c62ec8` 已推送至远程 `origin/main`（`bf52b42..7c62ec8`），本轮为纯前端修复：首页今日手账全量展示习惯、首页近 14 日收支曲线新增图例/网格/悬停读数交互、工时打卡移动端日期导航单行对齐、双列独立滚动时间选择器（时步进 1 / 分步进 15）、任务日历月视图色块解除全局 36px 按钮撑高消除重叠、以及任务域 768px+ 平板隐藏底栏消除双导航冲突。`git diff bf52b42..7c62ec8 -- backend` 为空。
+- 仅构建并替换 `salary-frontend` 容器，`salary-backend`（`salary-backend:2ae597e`，Up 15 hours）与 `salary-mysql`（`mysql:8.0`，Up 6 weeks healthy）全程未动。
+- 前端镜像 `salary-frontend:7c62ec8`（`linux/amd64`，镜像 ID `sha256:b05a9fb3fa4e6d0a6496529dc894bddb1ffdd087efb6b242f25f0ca2fb347c89`，69,728,991 字节），入口产物 `/assets/index-CL5Tapmi.js` 与 `/assets/index-Dp3Om2tz.css`。
+- 回滚物资：旧前端镜像保留为 `salary-frontend:pre-7c62ec8`（原 `2ae597e`），编排备份为 `docker-compose.prod.yml.bak.7c62ec8`，`DEPLOYED_RELEASE` 已更新为 `7c62ec8`。
+- 验收（服务器本机 `https://127.0.0.1` 与公网 `https://jsn1024.cn` 一致）：`/api/health` 返回 `{"ok":true}`；`/`、`/punch`、`/calendar`、`/tasks/stats`、`/assets/index-CL5Tapmi.js` 均返回 HTTP 200；`/index.html` 保持 `cache-control: no-cache, must-revalidate` 且已加载新 bundle。
+
 ## 2026-12-28 首页浮窗/曲线、红入绿出、负债统计、分类图标库与统一日期时间选择器发布（2ae597e）
 
 - 提交 `2ae597e` 已推送至远程 `origin/main`（`1074388..2ae597e`）。本轮包含前端体验升级（首页总览平滑曲线与悬浮详情浮窗、全站收入红/支出绿配色、负债账户与借入应付款统计修复、报表卡片统一排行条重构、64 个 Lucide 分类图标库与中文搜索、工时与账本统一的 `TactileDatePicker` 和半小时 `TactileTimePicker`、移动端任务详情复选框与标签删除按钮比例修复）及后端 1 处图标名校验放宽（`LedgerBookService.java` 支持合法 kebab-case 图标名）；无数据库 schema / Flyway 变更。
