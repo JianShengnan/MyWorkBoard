@@ -1,5 +1,12 @@
 # 部署说明
 
+## 2026-12-29 窄桌面左侧栏修复、两层预算级联下拉与首页任务/习惯组件复用发布（bfc1ecd）
+
+- 提交 `bfc1ecd` 已推送至远程 `origin/main`（`0d68e30..bfc1ecd`，含 `f10f454`、`bfc1ecd`），本轮为纯前端更新：`git diff 0d68e30..bfc1ecd -- backend` 为空。涵盖任务工作台 `901–1279px` 左侧栏 320px 截断修复、两层预算范围级联下拉 `BudgetScopePicker`（账本预算设置与首页预算执行小组件共用）、首页任务小组件复用 `CalendarTaskCard`（`inline` 模式）完整编辑能力，以及首页与任务域共享 `HabitContextMenu` 右键菜单并新增「标记为未完成」。
+- 仅构建并替换 `salary-frontend` 容器，`salary-backend`（`salary-backend:3f47e76`）与 `salary-mysql`（`mysql:8.0`，Up 6 weeks healthy）全程未动。
+- 前端镜像 `salary-frontend:bfc1ecd`（`linux/amd64`，镜像 ID `sha256:1689f9370ea48bd5e5814f5ee4801e5a20c84b3a8039e2992427db6c93718d3d`，69,781,727 字节，入口产物 `/assets/index-CpQPbXFT.js` 与 `/assets/index-cY7kGUcp.css`）；回滚物资：`salary-frontend:pre-bfc1ecd`（原 `3f47e76`）、编排备份 `docker-compose.prod.yml.bak.bfc1ecd`，`DEPLOYED_RELEASE` 已更新为 `bfc1ecd`。
+- 公网验收：`https://jsn1024.cn/api/health`（`200`）、`/`（`200`，已切换至新 bundle）、`/tasks/today`（`200`）、`/ledger`（`200`）、`/assets/index-CpQPbXFT.js`（`200`）、`/assets/index-cY7kGUcp.css`（`200`）、`/api/v1/holidays?year=2026`（`200`）。
+
 ## 2026-12-29 任务域全链路整改（P0–P3）与拟物下拉框联合发布（3f47e76）
 
 - 提交 `3f47e76` 已推送至远程 `origin/main`（`e952fa7..3f47e76`，共 6 个提交），本轮为前后端 + 数据库联合发布：
