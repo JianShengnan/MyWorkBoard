@@ -560,27 +560,55 @@ onBeforeUnmount(() => {
   --accent-soft: var(--tactile-accent-soft, #f7eae4);
   --accent-contrast: var(--on-accent, #ffffff);
 }
+.quadrant-page {
+  background: var(--canvas-grad, var(--paper));
+}
 .quadrant-head h1 {
   font-family: "Iowan Old Style", "New York", Georgia, "Songti SC", "STSong", serif;
   font-size: 22px;
   font-weight: 700;
   letter-spacing: -0.015em;
 }
+.qn-icon-btn {
+  width: 30px;
+  height: 30px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  transition: transform 0.14s var(--ease-tactile, ease), background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease, color 0.14s ease;
+}
+.qn-icon-btn:hover {
+  border-color: var(--line);
+  background: linear-gradient(180deg, var(--btn-surface-top, var(--card)), var(--btn-surface-bot, var(--paper)));
+  color: var(--ink);
+  box-shadow: inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, 0.78)), 0 1.5px 0 var(--btn-lip, var(--line2));
+}
+.qn-icon-btn:active {
+  transform: translateY(1px);
+}
 .quadrant-card {
   border-radius: var(--card-radius, 18px);
   background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card)));
   box-shadow: var(--card-shadow);
+}
+.qn-check {
+  background: var(--well-bg, var(--paper));
+  box-shadow: var(--well-shadow);
+}
+.qn-check.done,
+.qn-box.on {
+  border-color: transparent;
+  background: linear-gradient(180deg, var(--accent-top, var(--tactile-accent, #b85d3b)), var(--accent-bot, var(--tactile-accent, #b85d3b)));
+  color: var(--on-accent, #ffffff);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 1.5px 0 var(--accent-lip, #7d391f);
 }
 .qn-row:hover,
 .qn-group-head:hover {
   background: var(--well-bg, var(--paper));
 }
 .qn-chip {
+  border: 1px solid var(--line);
   background: var(--well-bg, var(--paper));
-}
-.qn-check.done,
-.qn-box.on {
-  color: var(--on-accent, #ffffff);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
 }
 .qn-menu,
 .qn-submenu {

@@ -871,11 +871,41 @@ watch(() => allHabits.value.length, () => {
   --accent-soft: var(--tactile-accent-soft, #f7eae4);
   --accent-contrast: var(--on-accent, #ffffff);
 }
+.hp {
+  background: var(--canvas-grad, var(--paper));
+}
 .hp-title {
   font-family: "Iowan Old Style", "New York", Georgia, "Songti SC", "STSong", serif;
   font-size: 20px;
   font-weight: 700;
   letter-spacing: -0.015em;
+}
+.hp-actions { gap: 6px; }
+.hp-icon-btn {
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: linear-gradient(180deg, var(--btn-surface-top, var(--card)), var(--btn-surface-bot, var(--paper)));
+  color: var(--ink2);
+  box-shadow: inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, 0.78)), 0 2px 0 var(--btn-lip, var(--line2)), 0 4px 10px -3px rgba(42, 34, 24, 0.08);
+  transition: transform 0.14s var(--ease-tactile, ease), box-shadow 0.14s ease, color 0.14s ease;
+}
+.hp-icon-btn:hover {
+  background: linear-gradient(180deg, var(--btn-surface-top, var(--card)), var(--btn-surface-bot, var(--paper)));
+  color: var(--ink);
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, 0.88)), 0 3px 0 var(--btn-lip, var(--line2)), 0 8px 16px -4px rgba(42, 34, 24, 0.12);
+}
+.hp-icon-btn:active {
+  transform: translateY(1.5px);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.14), 0 0.5px 0 var(--btn-lip, var(--line2));
+}
+.hp-batch {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card)));
+  box-shadow: var(--card-shadow);
 }
 .hp-menu,
 .hp-context,
@@ -888,5 +918,8 @@ watch(() => allHabits.value.length, () => {
 .hp-context button.on,
 .hp-menu button.on {
   color: var(--accent-ink, var(--tactile-accent, #b85d3b));
+}
+@media (prefers-reduced-motion: reduce) {
+  .hp-icon-btn { transition: none !important; transform: none !important; }
 }
 </style>

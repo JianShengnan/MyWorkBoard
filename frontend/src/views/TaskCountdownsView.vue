@@ -461,6 +461,7 @@ onBeforeUnmount(() => {
   flex-direction: column;
   padding: 20px 30px 24px;
   overflow-y: auto;
+  background: var(--canvas-grad, var(--paper));
   --cd-accent: var(--tactile-accent, #b85d3b);
   --accent: var(--tactile-accent, #b85d3b);
   --accent-soft: var(--tactile-accent-soft, #f7eae4);
@@ -498,22 +499,32 @@ onBeforeUnmount(() => {
   height: 34px;
   min-height: 34px;
   place-items: center;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--ink2);
-  cursor: pointer;
-  transition: transform .12s ease, background .14s ease, box-shadow .14s ease;
-}
-.cd-icon:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
-.cd-icon.is-add {
   border: 1px solid var(--line);
+  border-radius: 11px;
   background: linear-gradient(180deg, var(--btn-surface-top, var(--card)), var(--btn-surface-bot, var(--paper)));
-  color: var(--ink);
-  box-shadow: inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, .7)), 0 2px 0 var(--btn-lip, var(--line2));
+  color: var(--ink2);
+  box-shadow: inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, .78)), 0 2px 0 var(--btn-lip, var(--line2)), 0 4px 10px -3px rgba(42, 34, 24, .08);
+  cursor: pointer;
+  transition: transform .14s var(--ease-tactile, ease), background .14s ease, box-shadow .14s ease, border-color .14s ease, color .14s ease;
 }
-.cd-icon.is-add:hover { border-color: color-mix(in srgb, var(--tactile-accent, #b85d3b) 42%, var(--line)); }
-.cd-icon.is-add:active { transform: translateY(1.5px); box-shadow: inset 0 1px 2px rgba(24, 18, 12, .12), 0 0.5px 0 var(--btn-lip, var(--line2)); }
+.cd-icon:hover {
+  border-color: color-mix(in oklab, var(--tactile-accent, #b85d3b) 35%, var(--line2));
+  color: var(--ink);
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, .88)), 0 3px 0 var(--btn-lip, var(--line2)), 0 8px 16px -4px rgba(42, 34, 24, .12);
+}
+.cd-icon:active {
+  transform: translateY(1.5px);
+  box-shadow: inset 0 1px 2px rgba(24, 18, 12, .14), 0 0.5px 0 var(--btn-lip, var(--line2));
+}
+.cd-icon.is-add {
+  border-color: transparent;
+  background: linear-gradient(180deg, var(--accent-top, var(--tactile-accent, #b85d3b)), var(--accent-bot, var(--tactile-accent, #b85d3b)));
+  color: var(--on-accent, #ffffff);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 2.5px 0 var(--accent-lip, #7d391f), 0 6px 14px -4px color-mix(in oklab, var(--tactile-accent, #b85d3b) 40%, transparent);
+}
+.cd-icon.is-add:hover { filter: brightness(1.04); color: var(--on-accent, #ffffff); border-color: transparent; }
+.cd-icon.is-add:active { transform: translateY(1.5px); box-shadow: inset 0 1px 2px rgba(24, 18, 12, .2), 0 0.5px 0 var(--accent-lip, #7d391f); }
 .cd-menu {
   position: absolute;
   z-index: 30;
@@ -553,20 +564,31 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 30px;
-  min-height: 30px;
+  height: 32px;
+  min-height: 32px;
   padding: 0 14px;
-  border: 0;
-  border-radius: 15px;
+  border: 1px solid transparent;
+  border-radius: 11px;
   background: transparent;
   color: var(--ink2);
   font: inherit;
-  font-size: 14px;
+  font-size: 13.5px;
   cursor: pointer;
-  transition: background .14s ease, color .14s ease;
+  transition: background .14s ease, color .14s ease, border-color .14s ease, box-shadow .14s ease, transform .14s var(--ease-tactile, ease);
 }
-.cd-tabs > button:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
-.cd-tabs > button.on { background: var(--tactile-accent-soft, #f7eae4); color: var(--accent-ink, var(--cd-accent)); font-weight: 600; }
+.cd-tabs > button:hover {
+  border-color: var(--line);
+  background: linear-gradient(180deg, var(--btn-surface-top, var(--card)), var(--btn-surface-bot, var(--paper)));
+  color: var(--ink);
+  box-shadow: inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, .75)), 0 1.5px 0 var(--btn-lip, var(--line2));
+}
+.cd-tabs > button.on {
+  border-color: color-mix(in oklab, var(--tactile-accent, #b85d3b) 30%, var(--line));
+  background: linear-gradient(180deg, color-mix(in oklab, var(--tactile-accent-soft, #f7eae4) 88%, var(--surface-top, var(--card))), var(--tactile-accent-soft, #f7eae4));
+  color: var(--accent-ink, var(--cd-accent));
+  font-weight: 700;
+  box-shadow: inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, .68)), 0 2px 0 color-mix(in oklab, var(--tactile-accent, #b85d3b) 22%, var(--btn-lip, var(--line2))), 0 4px 10px -4px color-mix(in oklab, var(--tactile-accent, #b85d3b) 24%, transparent);
+}
 .cd-tab-icon { font-size: 13px; line-height: 1; }
 .cd-tabs > .cd-tab-add {
   width: 26px;

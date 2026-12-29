@@ -875,13 +875,15 @@ function message(error) {
   --accent-soft: var(--tactile-accent-soft, #f7eae4);
   --accent-contrast: var(--on-accent, #ffffff);
   display: grid; align-content: start; gap: 14px; padding: 20px 30px 60px; color: var(--ink);
+  min-height: 100vh;
+  background: var(--canvas-grad, var(--paper));
 }
 
 .ts-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; min-height: 38px; }
 .ts-head h1 { margin: 0; font-family: "Iowan Old Style", "New York", Georgia, "Songti SC", "STSong", serif; font-size: 1.45rem; font-weight: 700; letter-spacing: -.015em; }
 .ts-tabs { display: inline-flex; padding: 3px; border: 1px solid var(--line); border-radius: 12px; background: var(--well-bg, var(--paper)); box-shadow: var(--well-shadow); }
 .ts-tabs button { min-height: 28px; padding: 0 16px; border: 0; border-radius: 9px; background: transparent; color: var(--ink2); font: inherit; font-size: 13px; cursor: pointer; transition: background .15s, color .15s, box-shadow .15s; }
-.ts-tabs button.on { background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card))); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgba(24, 18, 12, .12); }
+.ts-tabs button.on { background: linear-gradient(180deg, var(--btn-surface-top, var(--card)), var(--btn-surface-bot, var(--paper))); color: var(--accent-ink, var(--tactile-accent, #b85d3b)); font-weight: 700; box-shadow: inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, .75)), 0 1.5px 0 var(--btn-lip, var(--line2)), 0 3px 8px rgba(42, 34, 24, .09); }
 .ts-done {
   justify-self: end; min-height: 34px; padding: 0 22px; border: 0; border-radius: 999px;
   background: linear-gradient(180deg, var(--accent-top, #c96a46), var(--accent-bot, #a84f2f));
@@ -933,8 +935,8 @@ function message(error) {
 .ts-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .ts-seg { display: inline-flex; padding: 3px; border: 1px solid var(--line); border-radius: 11px; background: var(--well-bg, var(--paper)); box-shadow: var(--well-shadow); }
 .ts-seg button { min-height: 26px; padding: 0 14px; border: 0; border-radius: 8px; background: transparent; color: var(--ink2); font: inherit; font-size: 12.5px; cursor: pointer; }
-.ts-seg button.on { background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card))); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgba(24, 18, 12, .12); }
-.ts-stepper { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px; border-radius: 13px; background: color-mix(in srgb, var(--ink) 5%, transparent); font-weight: 400; }
+.ts-seg button.on { background: linear-gradient(180deg, var(--btn-surface-top, var(--card)), var(--btn-surface-bot, var(--paper))); color: var(--accent-ink, var(--tactile-accent, #b85d3b)); font-weight: 700; box-shadow: inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, .75)), 0 1.5px 0 var(--btn-lip, var(--line2)), 0 3px 8px rgba(42, 34, 24, .09); }
+.ts-stepper { display: inline-flex; align-items: center; gap: 2px; padding: 3px 5px; border: 1px solid var(--line); border-radius: 13px; background: var(--well-bg, var(--paper)); box-shadow: var(--well-shadow); font-weight: 400; }
 .ts-stepper button { display: grid; width: 20px; height: 20px; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--ink2); cursor: pointer; }
 .ts-stepper button:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
 .ts-stepper strong { padding: 0 4px; color: var(--ink2); font-size: 11.5px; font-weight: 500; white-space: nowrap; }

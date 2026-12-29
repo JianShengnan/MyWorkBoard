@@ -11042,13 +11042,18 @@ const SidebarSection = {
   --accent-contrast: var(--on-accent, #ffffff);
 }
 .clone-task-shell {
-  background: var(--surface-bot, var(--card));
+  background: var(--canvas-grad, var(--paper));
 }
 .clone-task-sidebar {
-  background: color-mix(in srgb, var(--paper) 46%, var(--surface-top, var(--card)));
+  background: linear-gradient(180deg, var(--surface-top, var(--card)) 0%, var(--surface-bot, var(--paper)) 100%);
+  box-shadow: 2px 0 18px -8px rgba(42, 34, 24, 0.11), inset -1px 0 0 var(--btn-top-highlight, rgba(255, 255, 255, 0.55));
 }
 .clone-detail-pane {
-  background: var(--surface-top, var(--card));
+  background: linear-gradient(180deg, var(--surface-top, var(--card)) 0%, var(--surface-bot, var(--card)) 100%);
+  box-shadow: -3px 0 18px -8px rgba(42, 34, 24, 0.11), inset 1px 0 0 var(--btn-top-highlight, rgba(255, 255, 255, 0.55));
+}
+.clone-detail-divider::after {
+  background: color-mix(in oklab, var(--line2) 70%, transparent);
 }
 .clone-title-block h1 {
   font-family: "Iowan Old Style", "New York", Georgia, "Songti SC", "STSong", serif;
@@ -11061,49 +11066,307 @@ const SidebarSection = {
 }
 .clone-primary-nav a,
 .clone-nav-item {
-  border-radius: 10px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, transform 0.14s var(--ease-tactile, ease);
 }
 .clone-primary-nav a:hover,
 .clone-nav-item:hover {
-  background: var(--well-bg, var(--paper));
+  border-color: var(--line);
+  background: linear-gradient(180deg, var(--btn-surface-top, var(--card)), var(--btn-surface-bot, var(--paper)));
   color: var(--ink);
+  box-shadow: inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, 0.72)), 0 1.5px 0 var(--btn-lip, var(--line2));
 }
 .clone-primary-nav a.active,
 .clone-nav-item.active {
-  background: var(--tactile-accent-soft, var(--accent-soft));
+  border-color: color-mix(in oklab, var(--tactile-accent, #b85d3b) 28%, var(--line));
+  background: linear-gradient(180deg, color-mix(in oklab, var(--tactile-accent-soft, var(--accent-soft)) 88%, var(--surface-top, var(--card))), var(--tactile-accent-soft, var(--accent-soft)));
   color: var(--accent-ink, var(--tactile-accent, #b85d3b));
-  box-shadow: inset 3px 0 0 var(--tactile-accent, #b85d3b);
+  font-weight: 700;
+  box-shadow: inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, 0.65)), inset 3px 0 0 var(--tactile-accent, #b85d3b), 0 1.5px 0 color-mix(in oklab, var(--tactile-accent, #b85d3b) 18%, var(--btn-lip, var(--line2))), 0 4px 10px -4px color-mix(in oklab, var(--tactile-accent, #b85d3b) 22%, transparent);
+}
+.clone-primary-nav small {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--well-bg, var(--paper));
+  box-shadow: var(--well-shadow);
+  color: var(--ink2);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.clone-primary-nav a.active small {
+  background: color-mix(in oklab, var(--tactile-accent, #b85d3b) 14%, var(--surface-top, var(--card)));
+  color: var(--accent-ink, var(--tactile-accent, #b85d3b));
+  box-shadow: inset 0 1px 2px rgba(42, 34, 24, 0.08);
+}
+.clone-mini-calendar {
+  margin-top: 6px;
+  padding: 10px 7px 6px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--well-bg, var(--paper));
+  box-shadow: var(--well-shadow);
+}
+.clone-mini-calendar-head button {
+  border: 1px solid transparent;
+  border-radius: 7px;
+  transition: background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease, transform 0.14s var(--ease-tactile, ease);
+}
+.clone-mini-calendar-head button:hover {
+  border-color: var(--line);
+  background: linear-gradient(180deg, var(--btn-surface-top, var(--card)), var(--btn-surface-bot, var(--paper)));
+  box-shadow: inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, 0.72)), 0 1.5px 0 var(--btn-lip, var(--line2));
 }
 .clone-mini-calendar-grid > a.today:not(.selected) > span {
-  background: var(--tactile-accent, #b85d3b);
+  background: linear-gradient(180deg, var(--accent-top, var(--tactile-accent, #b85d3b)), var(--accent-bot, var(--tactile-accent, #b85d3b)));
   color: var(--on-accent, #ffffff);
   font-weight: 700;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 2px 0 var(--accent-lip, #7d391f);
 }
 .clone-mini-calendar-grid > a.selected {
   color: var(--accent-ink, var(--tactile-accent, #b85d3b));
 }
 .clone-mini-calendar-grid > a.selected > span {
-  background: var(--tactile-accent-soft, var(--accent-soft));
+  background: linear-gradient(180deg, var(--btn-surface-top, var(--card)), var(--tactile-accent-soft, var(--accent-soft)));
   color: var(--accent-ink, var(--tactile-accent, #b85d3b));
   font-weight: 700;
+  box-shadow: inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, 0.72)), 0 1.5px 0 color-mix(in oklab, var(--tactile-accent, #b85d3b) 25%, var(--btn-lip, var(--line2)));
 }
 .clone-mini-calendar-grid > a > i {
   background: var(--tactile-accent, #b85d3b);
 }
+.clone-icon-button,
+.clone-search-save,
+.clone-completion-filter-trigger {
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: linear-gradient(180deg, var(--btn-surface-top, var(--card)), var(--btn-surface-bot, var(--paper)));
+  color: var(--ink2);
+  box-shadow: inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, 0.78)), 0 2px 0 var(--btn-lip, var(--line2)), 0 4px 10px -3px rgba(42, 34, 24, 0.08);
+  transition: transform 0.14s var(--ease-tactile, ease), box-shadow 0.14s var(--ease-tactile, ease), border-color 0.15s ease, color 0.15s ease;
+}
+.clone-icon-button:hover,
+.clone-search-save:hover,
+.clone-completion-filter-trigger:hover,
+.clone-completion-filter-trigger[aria-expanded="true"] {
+  border-color: color-mix(in oklab, var(--tactile-accent, #b85d3b) 35%, var(--line2));
+  background: linear-gradient(180deg, var(--btn-surface-top, var(--card)), var(--btn-surface-bot, var(--paper)));
+  color: var(--ink);
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, 0.88)), 0 3px 0 var(--btn-lip, var(--line2)), 0 8px 16px -4px rgba(42, 34, 24, 0.12);
+}
+.clone-icon-button:active,
+.clone-search-save:active,
+.clone-completion-filter-trigger:active {
+  transform: translateY(1.5px);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.14), 0 0.5px 0 var(--btn-lip, var(--line2));
+}
 .clone-quick-add {
-  border-radius: 13px;
-  background: var(--surface-top, var(--card));
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card)));
   box-shadow: var(--card-shadow);
 }
 .clone-quick-add.is-collapsed {
   border-color: var(--line);
+  border-radius: 14px;
   background: var(--well-bg, var(--paper));
   box-shadow: var(--well-shadow);
 }
 .clone-quick-add:focus-within,
 .clone-quick-add.is-collapsed:focus-within {
-  border-color: color-mix(in srgb, var(--tactile-accent, #b85d3b) 55%, var(--line));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tactile-accent, #b85d3b) 15%, transparent);
+  border-color: color-mix(in oklab, var(--tactile-accent, #b85d3b) 55%, var(--line));
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--tactile-accent, #b85d3b) 15%, transparent), var(--card-shadow);
+}
+.clone-task-groups {
+  gap: 18px;
+}
+.clone-group-heading {
+  padding: 2px 4px 6px;
+  font-weight: 650;
+}
+.clone-group-heading span {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--well-bg, var(--paper));
+  box-shadow: var(--well-shadow);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.clone-completed-group {
+  border-top: 0;
+}
+.clone-task-rows,
+.clone-efficiency-rows {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: linear-gradient(180deg, var(--surface-top, var(--card)) 0%, var(--surface-bot, var(--card)) 100%);
+  box-shadow: var(--card-shadow);
+  overflow: hidden;
+}
+.clone-efficiency-row {
+  border-bottom-color: color-mix(in oklab, var(--line) 74%, transparent);
+}
+.clone-efficiency-row:last-child {
+  border-bottom-color: transparent;
+}
+.clone-efficiency-check {
+  border-radius: 7px;
+  background: var(--well-bg, var(--paper));
+  box-shadow: var(--well-shadow);
+  transition: transform 0.14s var(--ease-tactile, ease), border-color 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
+}
+.clone-efficiency-check:hover {
+  border-color: var(--tactile-accent, #b85d3b);
+}
+.clone-efficiency-check.checked {
+  border-color: transparent;
+  background: linear-gradient(180deg, var(--accent-top, var(--tactile-accent, #b85d3b)), var(--accent-bot, var(--tactile-accent, #b85d3b)));
+  color: var(--on-accent, #ffffff);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 2px 0 var(--accent-lip, #7d391f);
+}
+.clone-efficiency-badge {
+  border: 1px solid color-mix(in oklab, var(--tactile-accent, #b85d3b) 20%, var(--line));
+  background: linear-gradient(180deg, var(--btn-surface-top, var(--card)), var(--tactile-accent-soft, var(--accent-soft)));
+  box-shadow: inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, 0.72)), 0 1.5px 3px rgba(42, 34, 24, 0.08);
+}
+.clone-detail-toolbar {
+  background: linear-gradient(180deg, var(--surface-top, var(--card)), color-mix(in oklab, var(--surface-bot, var(--card)) 88%, var(--paper)));
+  box-shadow: inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, 0.65));
+}
+.clone-detail-pane > header.clone-detail-toolbar .clone-detail-status-tool {
+  border-radius: 6px;
+  background: var(--well-bg, var(--paper));
+  box-shadow: var(--well-shadow);
+  transition: transform 0.14s var(--ease-tactile, ease), border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.clone-detail-pane > header.clone-detail-toolbar .clone-detail-status-tool.completed {
+  border-color: transparent;
+  background: linear-gradient(180deg, var(--accent-top, var(--tactile-accent, #b85d3b)), var(--accent-bot, var(--tactile-accent, #b85d3b)));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 1.5px 0 var(--accent-lip, #7d391f);
+}
+.clone-detail-toolbar .clone-detail-tool,
+.clone-detail-toolbar .clone-detail-priority-tool,
+.clone-detail-toolbar .clone-detail-back {
+  border: 1px solid transparent;
+  border-radius: 9px;
+  transition: background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease, color 0.14s ease, transform 0.14s var(--ease-tactile, ease);
+}
+.clone-detail-toolbar .clone-detail-tool:hover,
+.clone-detail-toolbar .clone-detail-priority-tool:hover,
+.clone-detail-toolbar .clone-detail-back:hover {
+  border-color: var(--line);
+  background: linear-gradient(180deg, var(--btn-surface-top, var(--card)), var(--btn-surface-bot, var(--paper)));
+  color: var(--ink);
+  box-shadow: inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, 0.75)), 0 1.5px 0 var(--btn-lip, var(--line2));
+}
+.clone-detail-toolbar .clone-detail-tool:active,
+.clone-detail-toolbar .clone-detail-priority-tool:active {
+  transform: translateY(1px);
+}
+.clone-detail-checklist-progress {
+  height: 6px;
+  background: var(--well-bg, var(--paper));
+  box-shadow: var(--well-shadow);
+}
+.clone-detail-checklist-progress span {
+  background: linear-gradient(90deg, var(--accent-top, var(--tactile-accent, #b85d3b)), var(--accent-bot, var(--tactile-accent, #b85d3b)));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32);
+}
+.clone-detail-subtask-check {
+  background: var(--well-bg, var(--paper));
+  box-shadow: var(--well-shadow);
+}
+.clone-detail-subtask-row.completed .clone-detail-subtask-check {
+  border-color: transparent;
+  background: linear-gradient(180deg, var(--accent-top, var(--tactile-accent, #b85d3b)), var(--accent-bot, var(--tactile-accent, #b85d3b)));
+  color: var(--on-accent, #ffffff);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 1.5px 0 var(--accent-lip, #7d391f);
+}
+.clone-detail-tag {
+  border: 1px solid color-mix(in oklab, var(--task-tag-color, var(--tactile-accent, #b85d3b)) 24%, var(--line));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.48), 0 1.5px 3px rgba(42, 34, 24, 0.06);
+}
+.clone-detail-tag-name {
+  min-height: 0;
+  min-width: 0;
+  line-height: 1.35;
+}
+.clone-comment,
+.clone-attachment-list li,
+.clone-batch-fields {
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--well-bg, var(--paper));
+  box-shadow: var(--well-shadow);
+}
+.clone-batch-actions button {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: linear-gradient(180deg, var(--btn-surface-top, var(--card)), var(--btn-surface-bot, var(--paper)));
+  box-shadow: inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, 0.78)), 0 2px 0 var(--btn-lip, var(--line2)), 0 4px 10px -3px rgba(42, 34, 24, 0.08);
+  transition: transform 0.14s var(--ease-tactile, ease), box-shadow 0.14s ease, border-color 0.14s ease;
+}
+.clone-batch-actions button:hover:not(:disabled) {
+  border-color: color-mix(in oklab, var(--tactile-accent, #b85d3b) 38%, var(--line));
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, 0.88)), 0 3px 0 var(--btn-lip, var(--line2)), 0 8px 16px -4px rgba(42, 34, 24, 0.12);
+}
+.clone-batch-actions button:active:not(:disabled) {
+  transform: translateY(1.5px);
+}
+.clone-detail-footer {
+  background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--paper)));
+  box-shadow: inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, 0.65));
+}
+.clone-detail-footer button {
+  border: 1px solid transparent;
+  border-radius: 9px;
+  transition: background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease, color 0.14s ease, transform 0.14s var(--ease-tactile, ease);
+}
+.clone-detail-footer button:hover,
+.clone-detail-footer button[aria-pressed="true"] {
+  border-color: var(--line);
+  background: linear-gradient(180deg, var(--btn-surface-top, var(--card)), var(--btn-surface-bot, var(--paper)));
+  color: var(--accent-ink, var(--tactile-accent, #b85d3b));
+  box-shadow: inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, 0.72)), 0 1.5px 0 var(--btn-lip, var(--line2));
+}
+.clone-detail-footer button:active {
+  transform: translateY(1px);
+}
+.clone-detail-comment-composer {
+  border-radius: 13px;
+  background: var(--well-bg, var(--paper));
+  box-shadow: var(--well-shadow);
+}
+.clone-detail-comment-composer button {
+  border-radius: 9px;
+  background: linear-gradient(180deg, var(--accent-top, var(--tactile-accent, #b85d3b)), var(--accent-bot, var(--tactile-accent, #b85d3b)));
+  color: var(--on-accent, #ffffff);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 2px 0 var(--accent-lip, #7d391f);
+}
+.clone-floating-menu,
+.clone-context-menu,
+.clone-detail-more-menu,
+.clone-detail-list-picker,
+.clone-detail-activity-panel,
+.clone-detail-block-menu,
+.clone-detail-link-picker,
+.clone-toolbar-popover,
+.clone-quick-action-panel:not(.is-date),
+.clone-quick-flyout,
+.clone-tag-flyout,
+.clone-quick-suggestions,
+.clone-section-display-menu,
+.clone-completion-filter-menu,
+.clone-display-settings,
+.clone-task-template-dialog,
+.clone-board-quick-dialog {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: linear-gradient(180deg, var(--surface-top, var(--card)) 0%, var(--surface-bot, var(--card)) 100%);
+  box-shadow: var(--card-shadow-hover);
 }
 .clone-primary-button,
 .clone-folder-form footer > .clone-primary-button,
@@ -11132,25 +11395,22 @@ const SidebarSection = {
   transform: translateY(1.5px);
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2), 0 0.5px 0 var(--accent-lip, #7d391f);
 }
-.clone-detail-subtask-row.completed .clone-detail-subtask-check {
-  color: var(--on-accent, #ffffff);
-}
 .clone-inline-board {
-  background: var(--well-bg, var(--paper));
+  background: var(--canvas-grad, var(--well-bg, var(--paper)));
 }
 .clone-inline-board-column-head {
-  background: var(--well-bg, var(--paper));
+  background: transparent;
 }
 .clone-inline-board-card {
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 16px;
   background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card)));
   box-shadow: var(--card-shadow);
 }
 .clone-inline-board-card:hover,
 .clone-inline-board-card.selected {
   transform: none;
-  border-color: color-mix(in srgb, var(--tactile-accent, #b85d3b) 48%, var(--line));
+  border-color: color-mix(in oklab, var(--tactile-accent, #b85d3b) 48%, var(--line));
   background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card)));
   box-shadow: var(--card-shadow-hover);
 }
@@ -11166,6 +11426,13 @@ const SidebarSection = {
 }
 @media (prefers-reduced-motion: reduce) {
   .clone-primary-button,
+  .clone-icon-button,
+  .clone-search-save,
+  .clone-completion-filter-trigger,
+  .clone-batch-actions button,
+  .clone-detail-toolbar .clone-detail-tool,
+  .clone-detail-toolbar .clone-detail-priority-tool,
+  .clone-detail-footer button,
   .clone-quick-add form button.clone-quick-submit,
   .clone-board-quick-actions > .clone-board-quick-submit {
     transition: none !important;

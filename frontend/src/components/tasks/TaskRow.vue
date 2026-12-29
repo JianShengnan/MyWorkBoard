@@ -552,15 +552,57 @@ const doneItems = computed(() => (props.task.checklist || []).filter((item) => i
   --accent-soft: var(--tactile-accent-soft, #f7eae4);
   --accent-contrast: var(--on-accent, #ffffff);
 }
-.clone-task-row:hover {
-  border-radius: 8px;
+.clone-task-row:last-child {
   border-bottom-color: transparent;
-  background: var(--well-bg, var(--paper));
+}
+.clone-task-row:hover {
+  background: color-mix(in oklab, var(--well-bg, var(--paper)) 76%, var(--surface-top, var(--card)));
 }
 .clone-task-row.selected {
-  border-radius: 8px;
-  border-bottom-color: transparent;
-  background: var(--tactile-accent-soft, var(--accent-soft));
+  background: linear-gradient(180deg, color-mix(in oklab, var(--tactile-accent-soft, var(--accent-soft)) 86%, var(--surface-top, var(--card))), var(--tactile-accent-soft, var(--accent-soft)));
+  box-shadow: inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, 0.58)), inset 3px 0 0 var(--tactile-accent, #b85d3b);
+}
+.clone-check::before {
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  background: var(--well-bg, var(--paper));
+  box-shadow: var(--well-shadow);
+  transition: transform 0.14s var(--ease-tactile, ease), border-color 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
+}
+.clone-check:hover::before {
+  border-color: var(--tactile-accent, #b85d3b);
+}
+.clone-task-row.checked .clone-check::before {
+  border-color: transparent;
+  background: linear-gradient(180deg, var(--accent-top, var(--tactile-accent, #b85d3b)), var(--accent-bot, var(--tactile-accent, #b85d3b)));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 1.5px 0 var(--accent-lip, #7d391f);
+}
+.clone-task-row.checked .clone-check {
+  color: var(--on-accent, #ffffff);
+}
+.clone-task-tag {
+  border: 1px solid color-mix(in oklab, var(--task-tag-color, var(--tactile-accent, #b85d3b)) 24%, var(--line));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.48), 0 1px 2px rgba(42, 34, 24, 0.06);
+}
+.clone-task-tag-count {
+  border: 1px solid var(--line);
+  background: var(--well-bg, var(--paper));
+  box-shadow: var(--well-shadow);
+}
+.clone-row-more {
+  border: 1px solid transparent;
+  border-radius: 9px;
+  transition: background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease, color 0.14s ease, transform 0.14s var(--ease-tactile, ease);
+}
+.clone-row-more:hover {
+  border-color: var(--line);
+  background: linear-gradient(180deg, var(--btn-surface-top, var(--card)), var(--btn-surface-bot, var(--paper)));
+  color: var(--ink);
+  box-shadow: inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, 0.72)), 0 1.5px 0 var(--btn-lip, var(--line2));
+}
+.clone-row-more:active {
+  transform: translateY(1px);
 }
 .clone-task-date.today {
   color: var(--accent-ink, var(--tactile-accent, var(--ink2)));

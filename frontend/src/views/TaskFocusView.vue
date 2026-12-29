@@ -1064,6 +1064,9 @@ onBeforeUnmount(() => {
   --accent-soft: var(--tactile-accent-soft, #f7eae4);
   --accent-contrast: var(--on-accent, #ffffff);
 }
+.focus-page {
+  background: var(--canvas-grad, var(--paper));
+}
 .focus-pane-head h1,
 .focus-side-title,
 .focus-records > header h2 {

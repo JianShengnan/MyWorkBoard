@@ -231,14 +231,25 @@ void dayLabel
 
 .hr {
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 16px;
   background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card)));
   box-shadow: var(--card-shadow);
+}
+.hr:hover {
+  border-color: var(--line2);
+  box-shadow: var(--card-shadow-hover);
 }
 .hr.is-active {
   border-color: var(--tactile-accent, #b85d3b);
   background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card)));
   box-shadow: var(--card-shadow-hover);
+}
+.hr-icon {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72), 0 2px 5px rgba(42, 34, 24, 0.12);
+}
+.hr-check {
+  background: var(--well-bg, var(--paper));
+  box-shadow: var(--well-shadow);
 }
 .hr.is-picked {
   border-color: color-mix(in srgb, var(--tactile-accent, #b85d3b) 55%, transparent);
@@ -247,12 +258,14 @@ void dayLabel
 .hr-total svg { color: var(--accent-ink, var(--tactile-accent, #b85d3b)); }
 .hr-check:not(:disabled):hover { transform: scale(1.06); border-color: var(--tactile-accent, #b85d3b); }
 .hr-check.is-done {
-  border-color: var(--tactile-accent, #b85d3b);
-  background: var(--tactile-accent, #b85d3b);
+  border-color: transparent;
+  background: linear-gradient(180deg, var(--accent-top, var(--tactile-accent, #b85d3b)), var(--accent-bot, var(--tactile-accent, #b85d3b)));
   color: var(--on-accent, #ffffff);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 2px 0 var(--accent-lip, #7d391f);
 }
 .hr.is-settled .hr-check.is-done {
   background: color-mix(in srgb, var(--tactile-accent, #b85d3b) 48%, var(--card));
+  box-shadow: none;
 }
 .hr-more:focus-visible { outline: 2px solid var(--tactile-accent, #b85d3b); outline-offset: -3px; }
 </style>

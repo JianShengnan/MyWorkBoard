@@ -2153,10 +2153,11 @@ onBeforeUnmount(() => {
   --accent-contrast: var(--on-accent, #ffffff);
 }
 .cal-shell {
-  background: var(--surface-bot, var(--card));
+  background: var(--canvas-grad, var(--paper));
 }
 .cal-head {
-  background: var(--surface-top, var(--card));
+  background: linear-gradient(180deg, var(--surface-top, var(--card)), var(--surface-bot, var(--card)));
+  box-shadow: 0 2px 12px -6px rgba(42, 34, 24, 0.10), inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, 0.65));
 }
 .cal-title {
   font-family: "Iowan Old Style", "New York", Georgia, "Songti SC", "STSong", serif;
@@ -2170,12 +2171,14 @@ onBeforeUnmount(() => {
 .cal-text-btn {
   border-radius: 10px;
   background: linear-gradient(180deg, var(--btn-surface-top, var(--card)), var(--btn-surface-bot, var(--paper)));
-  box-shadow: inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, 0.72)), 0 1.5px 0 var(--btn-lip, var(--line2));
+  box-shadow: inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, 0.78)), 0 2px 0 var(--btn-lip, var(--line2)), 0 4px 10px -3px rgba(42, 34, 24, 0.08);
   transition: transform 0.14s var(--ease-tactile, ease), filter 0.15s ease, box-shadow 0.14s ease;
 }
 .cal-text-btn:hover {
   background: linear-gradient(180deg, var(--btn-surface-top, var(--card)), var(--btn-surface-bot, var(--paper)));
   filter: brightness(1.02);
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, 0.88)), 0 3px 0 var(--btn-lip, var(--line2)), 0 8px 16px -4px rgba(42, 34, 24, 0.12);
 }
 .cal-text-btn:active {
   transform: translateY(1.5px);
@@ -2184,7 +2187,7 @@ onBeforeUnmount(() => {
 .cal-nav {
   border-radius: 10px;
   background: linear-gradient(180deg, var(--btn-surface-top, var(--card)), var(--btn-surface-bot, var(--paper)));
-  box-shadow: inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, 0.72)), 0 1.5px 0 var(--btn-lip, var(--line2));
+  box-shadow: inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, 0.78)), 0 2px 0 var(--btn-lip, var(--line2)), 0 4px 10px -3px rgba(42, 34, 24, 0.08);
 }
 .cal-nav button:focus-visible {
   outline: 2px solid var(--tactile-accent, var(--accent));
@@ -2192,10 +2195,21 @@ onBeforeUnmount(() => {
   box-shadow: none;
 }
 .cal-icon-btn {
-  border-radius: 9px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: linear-gradient(180deg, var(--btn-surface-top, var(--card)), var(--btn-surface-bot, var(--paper)));
+  box-shadow: inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, 0.78)), 0 2px 0 var(--btn-lip, var(--line2)), 0 4px 10px -3px rgba(42, 34, 24, 0.08);
+  transition: transform 0.14s var(--ease-tactile, ease), box-shadow 0.14s ease, color 0.14s ease;
 }
 .cal-icon-btn:hover {
-  background: var(--well-bg, var(--paper));
+  background: linear-gradient(180deg, var(--btn-surface-top, var(--card)), var(--btn-surface-bot, var(--paper)));
+  color: var(--ink);
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 var(--btn-top-highlight, rgba(255, 255, 255, 0.88)), 0 3px 0 var(--btn-lip, var(--line2)), 0 8px 16px -4px rgba(42, 34, 24, 0.12);
+}
+.cal-icon-btn:active {
+  transform: translateY(1.5px);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.14), 0 0.5px 0 var(--btn-lip, var(--line2));
 }
 .cal-menu,
 .cal-day-popover {
