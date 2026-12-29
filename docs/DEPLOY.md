@@ -1,5 +1,12 @@
 # 部署说明
 
+## 2026-12-29 任务域全面 3D 轻拟物手账风格升级发布（2e84bc0）
+
+- 提交 `2e84bc0` 已推送至远程 `origin/main`（`533a410..2e84bc0`），本轮为纯前端样式升级：任务工作台三栏（`TaskWorkspaceView.vue`、`TaskRow.vue`、`TaskModuleRail.vue`）及日历/习惯/倒数纪念日/四象限/专注/统计全套任务域子页统一升级为 3D 轻拟物手账风格（暖石/主题画布、浮起立体手账卡、内凹物理槽、3D 键帽按钮与按压反馈、微凹/3D 复选框及浮起弹层），并修复移动端详情标签药丸被全局按钮高度撑高的问题。`git diff 533a410..2e84bc0 -- backend` 为空。
+- 仅构建并替换 `salary-frontend` 容器，`salary-backend`（`salary-backend:1b92be2`）与 `salary-mysql`（`mysql:8.0`，Up 6 weeks healthy）全程未动。
+- 前端镜像 `salary-frontend:2e84bc0`（`linux/amd64`，入口产物 `/assets/index-DUruqTdy.js`）；回滚物资：`salary-frontend:pre-2e84bc0`（原 `00a7fec`）、编排备份 `docker-compose.prod.yml.bak.2e84bc0`，`DEPLOYED_RELEASE` 已更新为 `2e84bc0`。
+- 公网验收：`https://jsn1024.cn/`（`200`）、`/tasks/today`（`200`）、`/assets/index-DUruqTdy.js`（`200`）、`/api/v1/holidays?year=2026`（`200`）。
+
 ## 2026-12-29 任务详情检查项同步回弹、转换追加与移动端样式修复发布（00a7fec）
 
 - 提交 `00a7fec` 已推送至远程 `origin/main`（`a36be63..00a7fec`），本轮为纯前端修复：`sync-engine` 飞行中修改快照检测与自动续推消除检查项添加闪烁/删除需多次的竞态、描述↔检查项转换保留原描述并追加、`TaskMilkdownEditorSurface` 外部同步静默避免多余防抖回写、窄屏子任务方框锁死 `17×17`、子任务右键菜单提至 `z-index: 360` 并补更多按钮、详情底栏按钮图标居中。`git diff a36be63..00a7fec -- backend` 为空。
