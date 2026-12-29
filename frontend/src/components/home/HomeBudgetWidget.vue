@@ -44,9 +44,9 @@
     <form v-if="editorOpen" class="bd-editor" @submit.prevent="save">
       <label class="bd-scope-field">
         <span>预算范围</span>
-        <TactileSelect
+        <BudgetScopePicker
           :model-value="selectedCategoryId"
-          :options="budgetScopeOptions"
+          :categories="expenseCategories"
           size="sm"
           placeholder="选择月度总预算或支出分类"
           aria-label="预算范围"
@@ -84,7 +84,7 @@
 import { computed, nextTick, ref } from 'vue'
 import { Plus } from 'lucide-vue-next'
 import HomeWidgetFrame from './HomeWidgetFrame.vue'
-import TactileSelect from '../ui/TactileSelect.vue'
+import BudgetScopePicker from '../ledger/BudgetScopePicker.vue'
 import { useLedgerStore } from '../../stores/ledger.js'
 import { message } from '../../services/message.js'
 import { budgetExecutions, monthKeyOf } from './homeMetrics.js'

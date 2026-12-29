@@ -1336,15 +1336,20 @@
       <button type="button" @click="duplicateTask(context.task); closeContext()"><Copy :size="14" />创建副本</button>
       <button type="button" class="danger" @click="deleteTask(context.task); closeContext()"><Trash2 :size="14" />删除任务</button>
     </div>
-    <div v-if="habitContext.open" class="clone-context-menu clone-task-row-menu" :style="{ left: `${habitContext.x}px`, top: `${habitContext.y}px` }" role="menu" @pointerdown.stop @click.stop>
-      <strong>{{ habitContext.habit?.name }}</strong>
-      <button type="button" @click="openHabitPane(habitContext.habit); closeHabitContext()"><Pencil :size="14" />打开详情</button>
-      <button type="button" @click="toggleHabitFromContext(habitContext.habit)"><CheckCircle2 :size="14" />{{ habitDone(habitContext.habit) ? '取消今天打卡' : '今天打卡' }}</button>
-      <button type="button" @click="skipHabitFromContext(habitContext.habit)"><Minus :size="14" />今天跳过</button>
-      <button type="button" @click="openHabitLogForContext(habitContext.habit)"><FileText :size="14" />记录日志</button>
-      <div class="clone-context-divider" aria-hidden="true"></div>
-      <button type="button" class="danger" @click="deleteHabitFromContext(habitContext.habit)"><Trash2 :size="14" />删除习惯</button>
-    </div>
+    <HabitContextMenu
+      :open="habitContext.open"
+      :habit="habitContext.habit"
+      :done="habitDone(habitContext.habit)"
+      :x="habitContext.x"
+      :y="habitContext.y"
+      @close="closeHabitContext"
+      @open-detail="openHabitPane"
+      @toggle-done="toggleHabitFromContext"
+      @skip="skipHabitFromContext"
+      @mark-missed="markHabitMissedFromContext"
+      @open-log="openHabitLogForContext"
+      @delete="deleteHabitFromContext"
+    />
     <div v-if="organizationMenuOpen" class="clone-context-menu clone-organization-menu" role="menu" :style="{ left: `${organizationMenu.x}px`, top: `${organizationMenu.y}px` }" @pointerdown.stop @click.stop>
       <template v-if="organizationMenu.kind === 'system' && organizationMenu.item.key === 'inbox'"><button type="button" @click="editInboxFromSystemMenu"><Pencil :size="14" />编辑</button></template>
       <template v-else-if="organizationMenu.kind === 'system'"><button type="button" @click="togglePinnedObject('system', organizationMenu.item)"><Pin :size="14" />{{ isPinnedObject('system', organizationMenu.item) ? '取消置顶' : '置顶' }}</button><button type="button" @click="organizationMenu.submenu = organizationMenu.submenu === 'display' ? '' : 'display'"><Eye :size="14" />显示选项<ChevronDown :size="13" /></button><div v-if="organizationMenu.submenu === 'display'" class="clone-context-submenu"><button v-for="option in displayOptionsFor('system', organizationMenu.item)" :key="option.value" type="button" @click="setDisplayOption('system', organizationMenu.item, option.value)">{{ option.label }}<Check v-if="getDisplayOption('system', organizationMenu.item) === option.value" :size="14" /></button></div></template>
@@ -1594,6 +1599,7 @@ import { entityVersion } from "../utils/entityVersion.js";
 import { dayState, todayKey } from "../components/habits/habitUtils.js";
 // 行内日期标签是热路径：格式化器按 options 缓存，别在每次渲染里重建 Intl 实例
 import { dayLabel, timeLabel } from "../utils/dateFormat.js";
+import HabitContextMenu from "../components/habits/HabitContextMenu.vue";
 import HabitDetailPane from "../components/habits/HabitDetailPane.vue";
 import HabitLogDialog from "../components/habits/HabitLogDialog.vue";
 import TaskRow from "../components/tasks/TaskRow.vue";
@@ -7174,6 +7180,10 @@ function toggleHabitFromContext(habit) { closeHabitContext(); if (habit) void to
 function skipHabitFromContext(habit) {
   closeHabitContext();
   if (habit) void store.checkinHabit(habit, { date: todayKey(), status: "SKIP", count: 0, amount: 0 });
+}
+function markHabitMissedFromContext(habit) {
+  closeHabitContext();
+  if (habit) void store.checkinHabit(habit, { date: todayKey(), status: "MISS", count: 0, amount: 0, mood: "", note: "", skipReason: "" });
 }
 async function openHabitLogForContext(habit) {
   closeHabitContext();

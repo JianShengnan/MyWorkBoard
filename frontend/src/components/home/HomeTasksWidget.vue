@@ -67,19 +67,48 @@
         class="tk-habit-pill"
         :class="`is-${stateOf(habit)}`"
         type="button"
-        :aria-label="`${habit.name} ${stateOf(habit) === 'done' ? '取消打卡' : '打卡'}`"
-        @mouseenter="hoveredDetail = `习惯 · ${habit.name} · 连续 ${streakOf(habit)} 天`"
-        @focusin="hoveredDetail = `习惯 · ${habit.name} · 连续 ${streakOf(habit)} 天`"
+        :aria-label="`${habit.name} ${stateOf(habit) === 'done' ? '取消打卡' : '打卡'}（右键更多操作）`"
+        @mouseenter="hoveredDetail = `习惯 · ${habit.name} · 连续 ${streakOf(habit)} 天 · 右键更多`"
+        @focusin="hoveredDetail = `习惯 · ${habit.name} · 连续 ${streakOf(habit)} 天 · 右键更多`"
         @click="toggleHabit(habit)"
+        @contextmenu.prevent="openHabitContext(habit, $event)"
       >
         <span class="tk-h-icon">
           <Check v-if="stateOf(habit) === 'done'" :size="11" />
+          <X v-else-if="stateOf(habit) === 'missed'" :size="11" />
+          <Minus v-else-if="stateOf(habit) === 'skip'" :size="11" />
           <span v-else>{{ habitIcon(habit) }}</span>
         </span>
         <span class="tk-h-wrap"><span class="tk-h-text">{{ habit.name }} · {{ streakOf(habit) }}天</span></span>
       </button>
       <span class="tk-h-ratio num">{{ habitDone }}/{{ habits.length }}</span>
     </div>
+
+    <HabitContextMenu
+      :open="habitContext.open"
+      :habit="habitContext.habit"
+      :done="habitContext.habit ? stateOf(habitContext.habit) === 'done' : false"
+      :x="habitContext.x"
+      :y="habitContext.y"
+      @close="closeHabitContext"
+      @open-detail="openHabitDetail"
+      @toggle-done="toggleHabit"
+      @skip="skipHabit"
+      @mark-missed="markHabitMissed"
+      @open-log="openHabitLog"
+      @delete="deleteHabit"
+    />
+
+    <HabitLogDialog
+      :open="Boolean(habitLogTarget)"
+      :habit="habitLogTarget?.habit || null"
+      :date="habitLogTarget?.date || ''"
+      :mood="habitLogTarget?.checkin?.mood || ''"
+      :note="habitLogTarget?.checkin?.note || ''"
+      :status="habitLogTarget?.checkin?.status || ''"
+      @close="habitLogTarget = null"
+      @save="saveHabitLog"
+    />
 
     <template #well>
       <span class="tk-well-text">{{ hoveredDetail || defaultWellText }}</span>
@@ -88,10 +117,13 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
-import { Check } from 'lucide-vue-next'
+import { computed, reactive, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { Check, Minus, X } from 'lucide-vue-next'
 import HomeWidgetFrame from './HomeWidgetFrame.vue'
 import HomeTaskEditor from './HomeTaskEditor.vue'
+import HabitContextMenu from '../habits/HabitContextMenu.vue'
+import HabitLogDialog from '../habits/HabitLogDialog.vue'
 import { useTasksStore } from '../../stores/tasks.js'
 import { message } from '../../services/message.js'
 import { dateKeyOf, overdueDays, taskBuckets } from './homeMetrics.js'
@@ -100,12 +132,15 @@ import { currentStreak, dayState, scheduledOn } from '../habits/habitUtils.js'
 defineProps({ editing: Boolean })
 
 const tasksStore = useTasksStore()
+const router = useRouter()
 const draft = ref('')
 const adding = ref(false)
 const addError = ref('')
 const editingId = ref('')
 const hoveredDetail = ref('')
 const todayKey = dateKeyOf(new Date())
+const habitContext = reactive({ open: false, habit: null, x: 0, y: 0 })
+const habitLogTarget = ref(null)
 
 const buckets = computed(() => taskBuckets(tasksStore.tasks, new Date()))
 const today = computed(() => buckets.value.today)
@@ -175,12 +210,109 @@ async function complete(task) {
   }
 }
 
+function todayCheckinOf(habit) {
+  return (tasksStore.habitCheckins || [])
+    .filter(row => row.habitId === habit?.publicId && String(row.date).slice(0, 10) === todayKey)
+    .pop() || null
+}
+
+function openHabitContext(habit, event) {
+  if (!habit || !event) return
+  habitContext.habit = habit
+  habitContext.x = event.clientX
+  habitContext.y = event.clientY
+  habitContext.open = true
+}
+
+function closeHabitContext() {
+  habitContext.open = false
+}
+
+function openHabitDetail(habit) {
+  router.push({ path: '/tasks/habits', query: habit?.publicId ? { habit: habit.publicId } : undefined })
+}
+
 async function toggleHabit(habit) {
   const done = stateOf(habit) === 'done'
+  const isQuantity = habit.targetType === 'QUANTITY'
   try {
-    await tasksStore.checkinHabit(habit, { date: todayKey, status: done ? 'CLEAR' : 'DONE' })
+    await tasksStore.checkinHabit(habit, {
+      date: todayKey,
+      status: done ? 'CLEAR' : 'DONE',
+      count: done ? 0 : 1,
+      amount: done ? 0 : (isQuantity ? Math.max(1, Number(habit.dailyTimes) || 1) : 0)
+    })
   } catch (error) {
     message.error(error?.response?.data?.detail || error?.message || '打卡失败')
+  }
+}
+
+async function skipHabit(habit) {
+  try {
+    await tasksStore.checkinHabit(habit, { date: todayKey, status: 'SKIP', count: 0, amount: 0 })
+  } catch (error) {
+    message.error(error?.response?.data?.detail || error?.message || '跳过失败')
+  }
+}
+
+async function markHabitMissed(habit) {
+  try {
+    await tasksStore.checkinHabit(habit, {
+      date: todayKey,
+      status: 'MISS',
+      count: 0,
+      amount: 0,
+      mood: '',
+      note: '',
+      skipReason: ''
+    })
+  } catch (error) {
+    message.error(error?.response?.data?.detail || error?.message || '标记未完成失败')
+  }
+}
+
+async function openHabitLog(habit) {
+  if (!habit) return
+  try {
+    let current = todayCheckinOf(habit)
+    if (!current || current.status === 'CLEAR') {
+      await tasksStore.checkinHabit(habit, {
+        date: todayKey,
+        status: 'DONE',
+        count: 1,
+        amount: habit.targetType === 'QUANTITY' ? Math.max(1, Number(habit.dailyTimes) || 1) : 0
+      })
+      current = todayCheckinOf(habit)
+    }
+    habitLogTarget.value = { habit, date: todayKey, checkin: current || null }
+  } catch (error) {
+    message.error(error?.response?.data?.detail || error?.message || '打开日志失败')
+  }
+}
+
+async function saveHabitLog({ mood, note }) {
+  const target = habitLogTarget.value
+  habitLogTarget.value = null
+  if (!target) return
+  const current = todayCheckinOf(target.habit) || target.checkin
+  if (!current) return
+  try {
+    await tasksStore.saveEfficiency('habit-checkin', { ...current, mood, note })
+    await tasksStore.syncNow().catch(() => {})
+    message.success('打卡日志已保存')
+  } catch (error) {
+    message.error(error?.response?.data?.detail || error?.message || '日志保存失败')
+  }
+}
+
+async function deleteHabit(habit) {
+  if (!habit) return
+  if (!window.confirm(`删除习惯「${habit.name}」？打卡记录会一起消失。`)) return
+  try {
+    await tasksStore.deleteHabit(habit)
+    message.success('习惯已删除')
+  } catch (error) {
+    message.error(error?.response?.data?.detail || error?.message || '删除习惯失败')
   }
 }
 
@@ -382,6 +514,16 @@ async function addTask() {
   border-color: color-mix(in srgb, var(--tactile-income, var(--up)) 24%, transparent);
   background: var(--income-soft);
   color: var(--tactile-income, var(--up));
+}
+.tk-habit-pill.is-missed {
+  border-color: color-mix(in srgb, var(--down, #b94a39) 28%, transparent);
+  background: color-mix(in srgb, var(--down, #b94a39) 10%, var(--card));
+  color: var(--down, #b94a39);
+}
+.tk-habit-pill.is-skip {
+  border-color: var(--line);
+  background: var(--well-bg);
+  color: var(--muted);
 }
 .tk-h-icon { display: inline-grid; place-items: center; font-size: 12px; }
 .tk-h-wrap {

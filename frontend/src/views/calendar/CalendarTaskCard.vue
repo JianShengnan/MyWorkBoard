@@ -1,10 +1,10 @@
 <template>
   <section
     class="ctc"
-    :class="{ 'is-mobile': mobile }"
-    :style="style"
-    role="dialog"
-    :aria-modal="mobile ? 'true' : undefined"
+    :class="{ 'is-mobile': mobile, 'is-inline': inline }"
+    :style="inline ? undefined : style"
+    :role="inline ? 'region' : 'dialog'"
+    :aria-modal="mobile && !inline ? 'true' : undefined"
     aria-label="任务详情"
     @click.stop="closeMenus"
   >
@@ -218,6 +218,8 @@ const props = defineProps({
   focusMinutes: { type: Number, default: 0 },
   // 手机断点（<=1023）：改成贴底全宽面板，桌面仍按父组件算出的浮层坐标定位
   mobile: { type: Boolean, default: false },
+  // 内联模式：用于首页任务小组件就地展开，复用完整任务编辑能力
+  inline: { type: Boolean, default: false },
   style: { type: Object, default: () => ({}) }
 })
 
@@ -600,6 +602,17 @@ function applyDate() {
   box-shadow: 0 20px 48px rgb(15 23 42 / 24%);
   color: var(--ink);
   overscroll-behavior: contain;
+}
+.ctc.is-inline {
+  position: static;
+  z-index: auto;
+  width: 100%;
+  max-height: none;
+  overflow: visible;
+  border-color: color-mix(in srgb, var(--tactile-accent, var(--accent)) 28%, var(--line));
+  border-radius: 13px;
+  background: linear-gradient(180deg, var(--surface-top, var(--card)) 0%, var(--surface-bot, var(--card)) 100%);
+  box-shadow: var(--card-shadow, 0 6px 18px rgb(15 23 42 / 8%));
 }
 .ctc-bar {
   display: flex;

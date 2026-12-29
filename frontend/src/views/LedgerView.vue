@@ -30,7 +30,7 @@
     </div>
     <Sheet v-model:open="editorOpen" :title="editing?'编辑交易':'记一笔'"><form class="form" @submit.prevent="saveTransaction"><LedgerTransactionEditor :model="form" :accounts="accounts" :categories="categories" :usage-transactions="ledgerStore.recentTransactions" :kinds="kindOptions" :merchant-options="merchantOptions" :member-options="memberOptions" :project-options="projectOptions" :lock-kind="editing?.kind==='TRANSFER'"/><div class="form-footer"><LedgerActionIcon action="close" label="取消记账" @click="editorOpen=false"/><LedgerActionIcon action="confirm" label="保存交易" type="submit" :disabled="pageLoading"/></div></form></Sheet>
     <Drawer v-model:open="managerOpen" title="账户与分类"><div class="manager-tabs"><button :class="{active:managerTab==='accounts'}" @click="managerTab='accounts'">账户</button><button :class="{active:managerTab==='categories'}" @click="managerTab='categories'">分类</button></div><div v-if="managerTab==='accounts'" class="form"><div v-for="a in accounts" :key="a.id" class="manager-row"><span><b>{{a.name}}</b><small>{{accountType(a.accountType)}} · ¥{{money(a.balance)}}</small></span><LedgerActionIcon action="delete" :label="`删除${a.name}`" @click="removeAccount(a)"/></div><form class="form" @submit.prevent="saveAccount"><input v-model="accountForm.name" class="ui-input" placeholder="账户名称" required/><select v-model="accountForm.accountType"><option value="cash">现金</option><option value="bank">银行卡</option><option value="card">信用卡</option><option value="wallet">电子钱包</option></select><input v-model="accountForm.openingBalance" class="ui-input" type="number" placeholder="期初余额"/><LedgerActionIcon action="add" label="添加账户" type="submit"/></form></div><div v-else class="form"><div v-for="c in categories" :key="c.id" class="manager-row"><span><b>{{categoryPath(c)}}</b><small>{{c.kind==='INCOME'?'收入':'支出'}}</small></span><LedgerActionIcon action="delete" :label="`删除${categoryPath(c)}`" @click="removeCategory(c)"/></div><form class="form" @submit.prevent="saveCategory"><input v-model="categoryForm.name" class="ui-input" placeholder="分类名称" required/><select v-model="categoryForm.kind"><option value="EXPENSE">支出</option><option value="INCOME">收入</option></select><select v-model="categoryForm.parentId"><option value="">一级分类</option><option v-for="c in parents" :key="c.id" :value="String(c.id)">{{c.name}}</option></select><LedgerActionIcon action="add" label="添加分类" type="submit"/></form></div></Drawer>
-    <Sheet v-model:open="budgetOpen" title="预算设置"><p class="ai-intro">可设置月度总预算，也可为一级或二级支出分类分别设置预算；流水保存后执行金额会自动更新。</p><div v-for="b in budgets" :key="b.id" class="manager-row"><span><b>{{b.category}}</b><small>¥{{money(b.spent)}} / ¥{{money(b.budget)}}</small></span><LedgerActionIcon action="delete" :label="`删除${b.category}预算`" @click="deleteBudgetFixed(b)"/></div><form class="form" @submit.prevent="saveBudget"><label>月份<input v-model="budgetForm.monthKey" class="ui-input" type="month" required/></label><label>预算范围<TactileSelect v-model="budgetForm.categoryId" :options="budgetCategoryOptions" placeholder="选择月度总预算或支出分类" aria-label="预算范围"/></label><label>金额<input v-model="budgetForm.amount" class="ui-input" type="number" min=".01" step=".01" required/></label><div class="form-footer"><LedgerActionIcon action="close" label="关闭预算设置" @click="budgetOpen=false"/><LedgerActionIcon action="confirm" label="保存预算" type="submit"/></div></form></Sheet>
+    <Sheet v-model:open="budgetOpen" title="预算设置"><p class="ai-intro">可设置月度总预算，也可为一级或二级支出分类分别设置预算；流水保存后执行金额会自动更新。</p><div v-for="b in budgets" :key="b.id" class="manager-row"><span><b>{{b.category}}</b><small>¥{{money(b.spent)}} / ¥{{money(b.budget)}}</small></span><LedgerActionIcon action="delete" :label="`删除${b.category}预算`" @click="deleteBudgetFixed(b)"/></div><form class="form" @submit.prevent="saveBudget"><label>月份<input v-model="budgetForm.monthKey" class="ui-input" type="month" required/></label><label>预算范围<BudgetScopePicker v-model="budgetForm.categoryId" :categories="expenseCategories" placeholder="选择月度总预算或支出分类" aria-label="预算范围"/></label><label>金额<input v-model="budgetForm.amount" class="ui-input" type="number" min=".01" step=".01" required/></label><div class="form-footer"><LedgerActionIcon action="close" label="关闭预算设置" @click="budgetOpen=false"/><LedgerActionIcon action="confirm" label="保存预算" type="submit"/></div></form></Sheet>
     <Sheet v-model:open="aiOpen" title="自然语言记账">
       <div class="ai-panel">
         <div class="ai-panel-intro"><div><span class="ai-eyebrow">AI ASSISTED ENTRY</span><h3>把一句话整理成流水</h3><p>识别后会先生成草稿。每一行都可以审核全部信息，确认后才会写入账本。</p></div><span class="ai-status"><i :class="{ready:!aiLoading}"></i>{{ aiLoading ? '识别中' : '待审核' }}</span></div>
@@ -99,7 +99,8 @@ import { CanvasRenderer } from 'echarts/renderers'
 import { message } from '../services/message.js'
 import { Upload } from '../icons.js'
 import { useRouter } from 'vue-router'
-import Card from '../components/ui/Card.vue'; import Table from '../components/ui/Table.vue'; import Sheet from '../components/ui/Sheet.vue'; import Drawer from '../components/ui/Drawer.vue'; import Dialog from '../components/ui/Dialog.vue'; import MonthPicker from '../components/ui/MonthPicker.vue'; import TactileDatePicker from '../components/ui/TactileDatePicker.vue'; import TactileSelect from '../components/ui/TactileSelect.vue'
+import Card from '../components/ui/Card.vue'; import Table from '../components/ui/Table.vue'; import Sheet from '../components/ui/Sheet.vue'; import Drawer from '../components/ui/Drawer.vue'; import Dialog from '../components/ui/Dialog.vue'; import MonthPicker from '../components/ui/MonthPicker.vue'; import TactileDatePicker from '../components/ui/TactileDatePicker.vue'
+import BudgetScopePicker from '../components/ledger/BudgetScopePicker.vue'
 import LedgerTransactionEditor from '../components/ledger/LedgerTransactionEditor.vue'
 import LedgerCategoryCombobox from '../components/ledger/LedgerCategoryCombobox.vue'
 import LedgerResourceIcon from '../components/ledger/LedgerResourceIcon.vue'
@@ -131,31 +132,6 @@ const dateNow=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneO
 const accounts=ref([]),categories=ref([]),transactions=ref([]),optionTransactions=ref([]),budgets=ref([]),online=ref(navigator.onLine),syncing=ref(false),filter=ref('all'),categoryScope=ref('month'),categoryLevel=ref('primary'),pageLoading=ref(true)
 const editorOpen=ref(false),editing=ref(null),managerOpen=ref(false),managerTab=ref('accounts'),budgetOpen=ref(false),aiOpen=ref(false),aiText=ref(''),aiPreview=ref(null),aiLoading=ref(false),layoutOpen=ref(false),deleteTarget=ref(null),deleting=ref(false)
 const importState=reactive({active:false,progress:0,phase:'',detail:'',filename:'',processing:false})
-const budgetCategoryOptions=computed(()=>{
-  const primaries=expenseCategories.value.filter(c=>!c.parentId)
-  const childrenByParent=new Map()
-  for(const c of expenseCategories.value){
-    if(c.parentId){
-      const key=String(c.parentId)
-      if(!childrenByParent.has(key))childrenByParent.set(key,[])
-      childrenByParent.get(key).push(c)
-    }
-  }
-  const ordered=[]
-  const seen=new Set()
-  for(const parent of primaries){
-    ordered.push({value:String(parent.id),label:parent.name})
-    seen.add(String(parent.id))
-    for(const child of (childrenByParent.get(String(parent.id))||[])){
-      ordered.push({value:String(child.id),label:`${parent.name} / ${child.name}`})
-      seen.add(String(child.id))
-    }
-  }
-  for(const c of expenseCategories.value){
-    if(!seen.has(String(c.id)))ordered.push({value:String(c.id),label:categoryPath(c)})
-  }
-  return [{value:'',label:'月度总预算'},...ordered]
-})
 const form=reactive({kind:'EXPENSE',amount:'',occurredOn:today,accountId:'',targetAccountId:'',categoryId:'',payee:'',member:'',project:'',note:''}); const accountForm=reactive({name:'',accountType:'cash',openingBalance:''}); const categoryForm=reactive({name:'',kind:'EXPENSE',parentId:''}); const budgetForm=reactive({monthKey:selectedMonth.value,categoryId:'',amount:''})
 const widgetDefaults={summary:[{id:'income',label:'本月收入',visible:true},{id:'expense',label:'本月支出',visible:true},{id:'net',label:'本月结余',visible:true},{id:'asset',label:'总资产',visible:true}],content:[{id:'period-summary',label:'时间摘要',visible:true},{id:'daily',label:'本月每日支出',visible:true},{id:'budget',label:'本月支出与预算',visible:true},{id:'category',label:'支出分类',visible:true},{id:'budget-detail',label:'预算执行',visible:true},{id:'annual-bar',label:'年度收支柱状图',visible:true},{id:'annual-line',label:'年度收支走势',visible:true},{id:'calendar',label:'月度记账日历',visible:true},{id:'transactions',label:'最近交易',visible:true},{id:'accounts',label:'账户',visible:true}]}
 const widgetConfig=ref(loadWidgetConfig()); const widgetGroups=[{key:'summary',label:'汇总卡片'},{key:'content',label:'内容卡片'}]
