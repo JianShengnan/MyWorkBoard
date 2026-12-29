@@ -5,9 +5,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.salarytracker.identity.CurrentUserResolver;
 import com.salarytracker.platform.ConflictException;
 import com.salarytracker.platform.NotFoundException;
+import com.salarytracker.task.TaskSecretCipher;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,22 +38,36 @@ import java.util.stream.Collectors;
 public class PushService {
     private static final Logger log = LoggerFactory.getLogger(PushService.class);
     private static final Set<String> KINDS = Set.of("FEISHU", "BARK", "NTFY", "EMAIL");
+    private static final Set<String> SECRET_FIELDS = Set.of("secret", "token", "key");
+    private static final String SECRET_MASK = "••••••••";
 
     private final JdbcTemplate jdbc;
     private final CurrentUserResolver currentUser;
     private final ObjectMapper mapper;
     private final Map<String, PushSender> senders;
-    private final ExecutorService executor = Executors.newFixedThreadPool(2, runnable -> {
-        Thread thread = new Thread(runnable, "push-sender");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private final TaskSecretCipher cipher;
+    private final ExecutorService executor = new java.util.concurrent.ThreadPoolExecutor(
+            2, 2, 60L, java.util.concurrent.TimeUnit.SECONDS,
+            new java.util.concurrent.LinkedBlockingQueue<>(256),
+            runnable -> {
+                Thread thread = new Thread(runnable, "push-sender");
+                thread.setDaemon(true);
+                return thread;
+            },
+            new java.util.concurrent.ThreadPoolExecutor.DiscardOldestPolicy());
 
-    public PushService(JdbcTemplate jdbc, CurrentUserResolver currentUser, ObjectMapper mapper, List<PushSender> senders) {
+    @Autowired
+    public PushService(JdbcTemplate jdbc, CurrentUserResolver currentUser, ObjectMapper mapper,
+                       List<PushSender> senders, TaskSecretCipher cipher) {
         this.jdbc = jdbc;
         this.currentUser = currentUser;
         this.mapper = mapper;
         this.senders = senders.stream().collect(Collectors.toMap(PushSender::kind, Function.identity()));
+        this.cipher = cipher;
+    }
+
+    public PushService(JdbcTemplate jdbc, CurrentUserResolver currentUser, ObjectMapper mapper, List<PushSender> senders) {
+        this(jdbc, currentUser, mapper, senders, new TaskSecretCipher("salary-tracker-dev-secret-key-change-me"));
     }
 
     @PreDestroy
@@ -60,11 +76,11 @@ public class PushService {
     }
 
     public List<PushModels.Channel> channels() {
-        return queryChannels(currentUser.id(), null);
+        return queryChannels(currentUser.id(), null, true);
     }
 
     public List<PushModels.Channel> channels(long userId) {
-        return queryChannels(userId, null);
+        return queryChannels(userId, null, true);
     }
 
     @Transactional
@@ -72,7 +88,11 @@ public class PushService {
         long userId = currentUser.id();
         String normalized = normalizeKind(kind);
         if (command == null) throw new IllegalArgumentException("推送配置不能为空");
-        Map<String, String> config = sanitize(normalized, command.config());
+        Map<String, String> existing = queryChannels(userId, normalized, false).stream()
+                .findFirst().map(PushModels.Channel::config).orElse(Map.of());
+        Map<String, String> merged = mergePreservedSecrets(command.config(), existing);
+        Map<String, String> config = sanitize(normalized, merged);
+        Map<String, String> encrypted = encryptSecrets(config);
         Long currentRevision = jdbc.query("SELECT revision FROM push_channel WHERE user_id=? AND kind=?",
                 result -> result.next() ? result.getLong(1) : null, userId, normalized);
         if (currentRevision != null && command.revision() != null && command.revision() != currentRevision) {
@@ -82,11 +102,11 @@ public class PushService {
         try {
             jdbc.update("INSERT INTO push_channel(public_id,user_id,kind,enabled,config) VALUES(?,?,?,?,?) " +
                             "ON DUPLICATE KEY UPDATE enabled=VALUES(enabled),config=VALUES(config),revision=revision+1",
-                    UUID.randomUUID().toString(), userId, normalized, enabled, mapper.writeValueAsString(config));
+                    UUID.randomUUID().toString(), userId, normalized, enabled, mapper.writeValueAsString(encrypted));
         } catch (com.fasterxml.jackson.core.JsonProcessingException exception) {
             throw new IllegalArgumentException("推送配置无法保存");
         }
-        List<PushModels.Channel> rows = queryChannels(userId, normalized);
+        List<PushModels.Channel> rows = queryChannels(userId, normalized, true);
         if (rows.isEmpty()) throw new IllegalStateException("推送通道保存失败");
         return rows.get(0);
     }
@@ -100,7 +120,7 @@ public class PushService {
     public PushModels.TestResult test(String kind) {
         long userId = currentUser.id();
         String normalized = normalizeKind(kind);
-        List<PushModels.Channel> rows = queryChannels(userId, normalized);
+        List<PushModels.Channel> rows = queryChannels(userId, normalized, false);
         if (rows.isEmpty()) throw new NotFoundException("尚未配置该推送通道");
         PushModels.Channel channel = rows.get(0);
         PushSender sender = senders.get(normalized);
@@ -209,7 +229,7 @@ public class PushService {
                 logDelivery(userId, "-", event, "SKIPPED", title, "静默时段");
                 return;
             }
-            List<PushModels.Channel> targets = queryChannels(userId, null).stream()
+            List<PushModels.Channel> targets = queryChannels(userId, null, false).stream()
                     .filter(channel -> channel.enabled() && channel.ready()).toList();
             if (targets.isEmpty()) return;
             PushModels.Message message = new PushModels.Message(payload.title(), payload.kicker(), payload.body(),
@@ -222,7 +242,6 @@ public class PushService {
                 if (sender == null) continue;
                 executor.execute(() -> deliver(userId, sender, channel, event, message));
             }
-            jdbc.update("DELETE FROM push_delivery WHERE user_id=? AND created_at<TIMESTAMPADD(DAY,-30,CURRENT_TIMESTAMP(3))", userId);
         } catch (Exception exception) {
             log.warn("推送分发失败 userId={} event={}: {}", userId, event, exception.getMessage());
         }
@@ -263,24 +282,63 @@ public class PushService {
                 userId, kind, event, status, PushHttp.truncate(title, 200), PushHttp.truncate(detail, 500));
     }
 
-    private List<PushModels.Channel> queryChannels(long userId, String kind) {
+    private List<PushModels.Channel> queryChannels(long userId, String kind, boolean maskSecrets) {
         String sql = "SELECT id,kind,enabled,config,last_test_at,last_test_ok,last_error,last_sent_at,revision " +
                 "FROM push_channel WHERE user_id=?" + (kind == null ? "" : " AND kind=?") + " ORDER BY FIELD(kind,'FEISHU','BARK','NTFY','EMAIL'),id";
         Object[] args = kind == null ? new Object[]{userId} : new Object[]{userId, kind};
         return jdbc.query(sql, (row, number) -> {
-            Map<String, String> config = parse(row.getString("config"));
+            Map<String, String> decrypted = decryptSecrets(parse(row.getString("config")));
             String rowKind = row.getString("kind");
             PushSender sender = senders.get(rowKind);
             Timestamp testAt = row.getTimestamp("last_test_at");
             Timestamp sentAt = row.getTimestamp("last_sent_at");
             Object testOk = row.getObject("last_test_ok");
+            Map<String, String> exposed = maskSecrets ? maskSecrets(decrypted) : decrypted;
             return new PushModels.Channel(row.getLong("id"), rowKind, row.getBoolean("enabled"),
-                    sender != null && sender.ready(config), config,
+                    sender != null && sender.ready(decrypted), exposed,
                     testAt == null ? null : testAt.toInstant().toString(),
                     testOk == null ? null : row.getBoolean("last_test_ok"),
                     row.getString("last_error"),
                     sentAt == null ? null : sentAt.toInstant().toString(), row.getLong("revision"));
         }, args);
+    }
+
+    private Map<String, String> mergePreservedSecrets(Map<String, String> input, Map<String, String> existing) {
+        Map<String, String> merged = new LinkedHashMap<>(input == null ? Map.of() : input);
+        for (String field : SECRET_FIELDS) {
+            String value = merged.get(field);
+            if (SECRET_MASK.equals(value) && existing.containsKey(field)) {
+                merged.put(field, existing.get(field));
+            }
+        }
+        return merged;
+    }
+
+    private Map<String, String> encryptSecrets(Map<String, String> config) {
+        Map<String, String> result = new LinkedHashMap<>(config);
+        for (String field : SECRET_FIELDS) {
+            String value = result.get(field);
+            if (value != null && !value.isEmpty()) result.put(field, cipher.encrypt(value));
+        }
+        return result;
+    }
+
+    private Map<String, String> decryptSecrets(Map<String, String> config) {
+        Map<String, String> result = new LinkedHashMap<>(config);
+        for (String field : SECRET_FIELDS) {
+            String value = result.get(field);
+            if (value != null && !value.isEmpty()) result.put(field, cipher.decrypt(value));
+        }
+        return result;
+    }
+
+    private Map<String, String> maskSecrets(Map<String, String> config) {
+        Map<String, String> result = new LinkedHashMap<>(config);
+        for (String field : SECRET_FIELDS) {
+            String value = result.get(field);
+            if (value != null && !value.isEmpty()) result.put(field, SECRET_MASK);
+        }
+        return result;
     }
 
     private Map<String, String> parse(String json) {

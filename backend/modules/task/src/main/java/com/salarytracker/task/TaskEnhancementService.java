@@ -154,7 +154,7 @@ public class TaskEnhancementService {
                         "AND (MATCH(title,description) AGAINST (? IN NATURAL LANGUAGE MODE) " +
                         "OR title LIKE ? OR description LIKE ?) ORDER BY updated_at DESC LIMIT 100",
                 (r, n) -> r.getString(1), currentUser.id(), query, like, like);
-        List<TaskModels.TaskItem> taskRows = ids.stream().map(tasks::get).toList();
+        List<TaskModels.TaskItem> taskRows = tasks.getBatch(ids);
         List<TaskModels.TaskList> lists = tasks.listLists().stream().filter(v -> contains(v.name(), query)).limit(30).toList();
         List<TaskModels.TaskTag> tags = tasks.listTags().stream().filter(v -> contains(v.name(), query)).limit(30).toList();
         return new SearchResult(taskRows, lists, tags, query);
@@ -166,10 +166,10 @@ public class TaskEnhancementService {
         if (end.isBefore(start) || end.isAfter(start.plusYears(1))) throw new IllegalArgumentException("统计范围无效");
         long userId = currentUser.id();
         Object[] bounds = { userId, start, end.plusDays(1) };
-        long created = count("SELECT COUNT(*) FROM task WHERE user_id=? AND created_at>=? AND created_at<?", bounds);
-        long completed = count("SELECT COUNT(*) FROM task WHERE user_id=? AND completed_at>=? AND completed_at<?", bounds);
-        long overdue = count("SELECT COUNT(*) FROM task WHERE user_id=? AND completed_at>=? AND completed_at<? AND due_at<completed_at", bounds);
-        Double hours = jdbc.queryForObject("SELECT COALESCE(AVG(TIMESTAMPDIFF(SECOND,created_at,completed_at))/3600,0) FROM task WHERE user_id=? AND completed_at>=? AND completed_at<?", Double.class, bounds);
+        long created = count("SELECT COUNT(*) FROM task WHERE user_id=? AND deleted=FALSE AND created_at>=? AND created_at<?", bounds);
+        long completed = count("SELECT COUNT(*) FROM task WHERE user_id=? AND deleted=FALSE AND status='COMPLETED' AND completed_at>=? AND completed_at<?", bounds);
+        long overdue = count("SELECT COUNT(*) FROM task WHERE user_id=? AND deleted=FALSE AND status='COMPLETED' AND completed_at>=? AND completed_at<? AND due_at<completed_at", bounds);
+        Double hours = jdbc.queryForObject("SELECT COALESCE(AVG(TIMESTAMPDIFF(SECOND,created_at,completed_at))/3600,0) FROM task WHERE user_id=? AND deleted=FALSE AND status='COMPLETED' AND completed_at>=? AND completed_at<?", Double.class, bounds);
         Integer focus = jdbc.queryForObject("SELECT COALESCE(SUM(actual_minutes),0) FROM focus_session WHERE user_id=? AND status='COMPLETED' AND started_at>=? AND started_at<?", Integer.class, bounds);
         long total = created + count("SELECT COUNT(*) FROM task WHERE user_id=? AND created_at<? AND status='OPEN' AND deleted=FALSE", userId, start);
         return new Stats(start.toString(), end.toString(), created, completed, overdue, total == 0 ? 0 : completed * 100d / total,
@@ -268,12 +268,14 @@ public class TaskEnhancementService {
         String format=command==null?"csv":enumValue(command.format(),List.of("CSV","XLSX","ICS"),"CSV"); boolean completed=command!=null&&Boolean.TRUE.equals(command.includeCompleted());
         List<TaskModels.TaskItem> rows=openTasks(10000).stream().filter(v->completed||!"COMPLETED".equals(v.status())).toList();
         if("ICS".equals(format)){StringBuilder out=new StringBuilder("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//MyWorkBoard//Tasks//CN\r\n");for(var row:rows){out.append("BEGIN:VEVENT\r\nUID:").append(row.publicId()).append("\r\nSUMMARY:").append(ics(row.title())).append("\r\n");if(row.dueAt()!=null)out.append("DTEND:").append(DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneId.of("UTC")).format(Instant.parse(row.dueAt()))).append("\r\n");out.append("END:VEVENT\r\n");}return out.append("END:VCALENDAR\r\n").toString().getBytes(StandardCharsets.UTF_8);}
-        List<List<String>> data=rows.stream().map(v->List.of(safe(v.title()),safe(v.description()),safe(listName(v.listId())),safe(v.dueAt()),v.priority(),v.status(),safe(String.join(";",v.tagIds())),safe(v.rrule()))).toList();
+        Map<String, String> listNames = new LinkedHashMap<>();
+        tasks.listLists().forEach(l -> listNames.put(l.publicId(), l.name()));
+        List<List<String>> data=rows.stream().map(v->List.of(safe(v.title()),safe(v.description()),safe(listNames.getOrDefault(v.listId(), "")),safe(v.dueAt()),v.priority(),v.status(),safe(String.join(";",v.tagIds())),safe(v.rrule()))).toList();
         List<String> head=List.of("标题","描述","清单","到期时间","优先级","状态","标签","重复规则"); if("XLSX".equals(format)){ByteArrayOutputStream out=new ByteArrayOutputStream();EasyExcel.write(out).head(head.stream().map(List::of).toList()).sheet("任务").doWrite(data);return out.toByteArray();}
         StringBuilder out=new StringBuilder("\ufeff").append(String.join(",",head)).append('\n'); data.forEach(row->out.append(row.stream().map(this::csvCell).reduce((a,b)->a+","+b).orElse("")).append('\n'));return out.toString().getBytes(StandardCharsets.UTF_8);
     }
 
-    private List<TaskModels.TaskItem> openTasks(int limit){return jdbc.query("SELECT public_id FROM task WHERE user_id=? AND deleted=FALSE ORDER BY updated_at DESC LIMIT ?",(r,n)->r.getString(1),currentUser.id(),limit).stream().map(tasks::get).toList();}
+    private List<TaskModels.TaskItem> openTasks(int limit){return tasks.getBatch(jdbc.query("SELECT public_id FROM task WHERE user_id=? AND deleted=FALSE ORDER BY updated_at DESC LIMIT ?",(r,n)->r.getString(1),currentUser.id(),limit));}
     private SmartFilter filterForUser(String id){List<SmartFilter> rows=jdbc.query("SELECT * FROM task_filter WHERE public_id=? AND user_id=?",(r,n)->filter(r),id,currentUser.id());if(rows.isEmpty())throw new NotFoundException("智能清单不存在");return rows.get(0);}
     private SmartFilter filter(java.sql.ResultSet r)throws java.sql.SQLException{return new SmartFilter(r.getString("public_id"),r.getString("name"),r.getString("filter_mode"),split(r.getString("list_ids")),split(r.getString("tag_ids")),r.getString("tag_mode"),split(r.getString("task_types")),split(r.getString("priorities")),r.getString("task_status"),r.getString("due_range"),r.getString("due_start"),r.getString("due_end"),r.getString("keyword"),r.getBoolean("include_subtasks"),r.getBoolean("match_all_tags"),r.getInt("sort_order"),r.getBoolean("pinned"),r.getString("icon"),parseRules(r.getString("rules_json")),r.getLong("revision"));}
     private boolean matches(SmartFilter f,TaskModels.TaskItem t,Map<String,String> objectTypes,Set<String> hiddenFromSmartLists){

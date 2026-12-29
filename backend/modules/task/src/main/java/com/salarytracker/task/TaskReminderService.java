@@ -134,11 +134,11 @@ public class TaskReminderService {
     @SchedulerLock(name = "taskReminderScan", lockAtMostFor = "PT25S", lockAtLeastFor = "PT1S")
     public void scan() {
         List<Long> ids = jdbc.query("SELECT r.id FROM task_reminder r JOIN task t ON t.id=r.task_id " +
-                "WHERE r.cancelled_at IS NULL AND r.remind_at<=TIMESTAMPADD(SECOND,30,CURRENT_TIMESTAMP(3)) " +
-                "AND (r.sent_at IS NULL OR r.daily_until_done=TRUE) AND t.deleted=FALSE AND t.status='OPEN'",
+                "JOIN task_list l ON l.id=t.list_id " +
+                "WHERE r.pending_remind_at<=TIMESTAMPADD(SECOND,30,CURRENT_TIMESTAMP(3)) " +
+                "AND t.deleted=FALSE AND l.deleted=FALSE AND t.status='OPEN'",
                 (row, number) -> row.getLong(1));
         for (Long id : ids) fire(id);
-        stream.heartbeat();
     }
 
     /** 检查项级提醒：扫描到点且未触发的检查项，写入站内消息并标记已触发 */
@@ -146,20 +146,21 @@ public class TaskReminderService {
     @SchedulerLock(name = "taskChecklistReminderScan", lockAtMostFor = "PT25S", lockAtLeastFor = "PT1S")
     public void scanChecklist() {
         List<Long> ids = jdbc.query("SELECT c.id FROM task_checklist_item c JOIN task t ON t.id=c.task_id " +
-                        "WHERE c.remind_at IS NOT NULL AND c.fired_at IS NULL AND c.deleted=FALSE " +
-                        "AND t.deleted=FALSE AND t.status='OPEN' " +
-                        "AND c.remind_at<=CURRENT_TIMESTAMP(3)",
+                        "JOIN task_list l ON l.id=t.list_id " +
+                        "WHERE c.fired_at IS NULL AND c.deleted=FALSE AND c.remind_at<=CURRENT_TIMESTAMP(3) " +
+                        "AND t.deleted=FALSE AND l.deleted=FALSE AND t.status='OPEN'",
                 (row, number) -> row.getLong(1));
         for (Long id : ids) fireChecklist(id);
     }
 
     public void fireChecklist(long checklistId) {
         ChecklistFired fired = executeInTx(() -> {
-            List<Object[]> rows = jdbc.query("SELECT c.id,c.user_id,c.title,t.id task_id,t.public_id task_public_id,t.title task_title " +
-                            "FROM task_checklist_item c JOIN task t ON t.id=c.task_id " +
-                            "WHERE c.id=? AND c.fired_at IS NULL AND c.deleted=FALSE AND t.deleted=FALSE FOR UPDATE",
+            List<Object[]> rows = jdbc.query("SELECT c.id,c.user_id,c.title,c.remind_at,t.id task_id,t.public_id task_public_id,t.title task_title " +
+                            "FROM task_checklist_item c JOIN task t ON t.id=c.task_id JOIN task_list l ON l.id=t.list_id " +
+                            "WHERE c.id=? AND c.fired_at IS NULL AND c.deleted=FALSE AND t.deleted=FALSE AND l.deleted=FALSE FOR UPDATE",
                     (row, number) -> new Object[]{row.getLong("id"), row.getLong("user_id"), row.getString("title"),
-                            row.getLong("task_id"), row.getString("task_public_id"), row.getString("task_title")}, checklistId);
+                            row.getTimestamp("remind_at"), row.getLong("task_id"), row.getString("task_public_id"),
+                            row.getString("task_title")}, checklistId);
             if (rows.isEmpty()) return null;
             Object[] ref = rows.get(0);
             int claimed = jdbc.update("UPDATE task_checklist_item SET fired_at=CURRENT_TIMESTAMP(3),revision=revision+1 " +
@@ -167,11 +168,12 @@ public class TaskReminderService {
             if (claimed == 0) return null;
             long userId = (Long) ref[1];
             String itemTitle = (String) ref[2];
-            long taskId = (Long) ref[3];
-            String taskPublicId = (String) ref[4];
-            String taskTitle = (String) ref[5];
+            Timestamp remindAtTs = (Timestamp) ref[3];
+            long taskId = (Long) ref[4];
+            String taskPublicId = (String) ref[5];
+            String taskTitle = (String) ref[6];
             String messageId = UUID.randomUUID().toString();
-            String dedupe = "checklist-reminder:" + checklistId + ":" + System.currentTimeMillis();
+            String dedupe = "checklist-reminder:" + checklistId + ":" + (remindAtTs == null ? "0" : remindAtTs.toInstant().toEpochMilli());
             jdbc.update("INSERT IGNORE INTO task_inbox_message(public_id,user_id,category,type,title,body,level,task_id,deep_link,dedupe_key,expires_at) " +
                             "VALUES(?,?,'REMINDER','CHECKLIST_DUE',?,?,'INFO',?,?,?,TIMESTAMPADD(DAY,90,CURRENT_TIMESTAMP(3)))",
                     messageId, userId, taskTitle, itemTitle, taskId, "/tasks/all?task=" + taskPublicId, dedupe);
@@ -193,13 +195,15 @@ public class TaskReminderService {
         TaskFired fired = executeInTx(() -> {
             List<FireRef> rows = jdbc.query("SELECT r.id,r.user_id,r.channel,r.remind_at,r.daily_until_done,t.id task_id," +
                             "t.public_id task_public_id,t.title,t.timezone FROM task_reminder r JOIN task t ON t.id=r.task_id " +
-                            "WHERE r.id=? AND r.cancelled_at IS NULL AND t.deleted=FALSE AND t.status='OPEN' FOR UPDATE",
+                            "JOIN task_list l ON l.id=t.list_id " +
+                            "WHERE r.id=? AND r.cancelled_at IS NULL AND t.deleted=FALSE AND l.deleted=FALSE AND t.status='OPEN' FOR UPDATE",
                     (row, number) -> new FireRef(row.getLong("id"), row.getLong("user_id"), row.getString("channel"),
                             row.getTimestamp("remind_at").toInstant(), row.getBoolean("daily_until_done"), row.getLong("task_id"),
                             row.getString("task_public_id"), row.getString("title"), row.getString("timezone")), reminderId);
             if (rows.isEmpty()) return null;
             FireRef ref = rows.get(0);
-            LocalDate fireDate = ref.remindAt().atZone(ZoneId.of(ref.timezone())).toLocalDate();
+            ZoneId zone = safeZone(ref.timezone());
+            LocalDate fireDate = ref.remindAt().atZone(zone).toLocalDate();
             int inserted = jdbc.update("INSERT IGNORE INTO task_reminder_fire(reminder_id,user_id,fire_date,channel,result) VALUES(?,?,?,?,?)",
                     ref.id(), ref.userId(), fireDate, ref.channel(), "SENT");
             if (inserted == 0) return null;
@@ -208,8 +212,13 @@ public class TaskReminderService {
             jdbc.update("INSERT IGNORE INTO task_inbox_message(public_id,user_id,category,type,title,body,level,task_id,deep_link,dedupe_key,expires_at) " +
                             "VALUES(?,?,'REMINDER','TASK_DUE',?,?,'INFO',?,?,?,TIMESTAMPADD(DAY,90,CURRENT_TIMESTAMP(3)))",
                     messageId, ref.userId(), ref.title(), "任务提醒", ref.taskId(), "/tasks/all?task=" + ref.taskPublicId(), dedupe);
-            jdbc.update(ref.daily() ? "UPDATE task_reminder SET sent_at=CURRENT_TIMESTAMP(3),remind_at=TIMESTAMPADD(DAY,1,remind_at),revision=revision+1 WHERE id=?"
-                    : "UPDATE task_reminder SET sent_at=CURRENT_TIMESTAMP(3),revision=revision+1 WHERE id=?", ref.id());
+            if (ref.daily()) {
+                Instant nextRemindAt = nextDailyRemindAt(ref.remindAt(), zone, Instant.now());
+                jdbc.update("UPDATE task_reminder SET sent_at=CURRENT_TIMESTAMP(3),remind_at=?,revision=revision+1 WHERE id=?",
+                        Timestamp.from(nextRemindAt), ref.id());
+            } else {
+                jdbc.update("UPDATE task_reminder SET sent_at=CURRENT_TIMESTAMP(3),revision=revision+1 WHERE id=?", ref.id());
+            }
             jdbc.update("INSERT INTO task_activity(public_id,user_id,task_id,event_type,summary) VALUES(?,?,?,?,?)",
                     UUID.randomUUID().toString(), ref.userId(), ref.taskId(), "REMINDER_FIRED", "触发了任务提醒");
             List<TaskModels.InboxMessage> message = jdbc.query("SELECT m.public_id,m.category,m.type,m.title,m.body,m.level,t.public_id task_public_id," +
@@ -225,6 +234,23 @@ public class TaskReminderService {
 
     private <T> T executeInTx(java.util.function.Supplier<T> action) {
         return transactions == null ? action.get() : transactions.execute(status -> action.get());
+    }
+
+    private static ZoneId safeZone(String raw) {
+        try {
+            return raw == null || raw.isBlank() ? ZoneId.of("Asia/Shanghai") : ZoneId.of(raw);
+        } catch (Exception ignored) {
+            return ZoneId.of("Asia/Shanghai");
+        }
+    }
+
+    /** 按任务本地时区推进下一次每日提醒，同时跨过停机期间积压的多天，避免补发风暴与夏令时漂移。 */
+    private static Instant nextDailyRemindAt(Instant current, ZoneId zone, Instant now) {
+        java.time.ZonedDateTime candidate = current.atZone(zone).plusDays(1);
+        while (!candidate.toInstant().isAfter(now)) {
+            candidate = candidate.plusDays(1);
+        }
+        return candidate.toInstant();
     }
 
     private record ChecklistFired(long userId, String taskPublicId, String itemTitle, PushContent.TaskNotice notice,

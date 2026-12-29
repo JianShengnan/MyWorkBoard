@@ -30,22 +30,28 @@ public class TaskFeedService {
     private static final DateTimeFormatter ICS_DATE = DateTimeFormatter.BASIC_ISO_DATE;
     private final JdbcTemplate jdbc;
     private final CurrentUserResolver currentUser;
+    private final TaskSecretCipher cipher;
     private final SecureRandom random = new SecureRandom();
     private final Map<String, Window> limits = new ConcurrentHashMap<>();
 
-    public TaskFeedService(JdbcTemplate jdbc, CurrentUserResolver currentUser) {
+    @org.springframework.beans.factory.annotation.Autowired
+    public TaskFeedService(JdbcTemplate jdbc, CurrentUserResolver currentUser, TaskSecretCipher cipher) {
         this.jdbc = jdbc;
         this.currentUser = currentUser;
+        this.cipher = cipher;
+    }
+
+    public TaskFeedService(JdbcTemplate jdbc, CurrentUserResolver currentUser) {
+        this(jdbc, currentUser, new TaskSecretCipher("salary-tracker-dev-secret-key-change-me"));
     }
 
     /**
-     * 订阅状态。地址原文会一起返回：只存哈希时，用户刷新页面就再也看不到地址，
-     * 想复制只能重新生成，旧地址立即失效——这个代价比「数据库里多一个只读令牌」更大。
+     * 订阅状态：库表内以 AES-256-GCM 密文存储令牌，读取时解密拼装链接以兼顾易用性与静态安全。
      */
     public FeedToken status(String baseUrl) {
         List<FeedToken> rows = jdbc.query("SELECT token_hint,token_value,created_at,last_accessed_at " +
                         "FROM task_feed_token WHERE user_id=? AND revoked_at IS NULL ORDER BY id DESC LIMIT 1",
-                (result, row) -> new FeedToken(true, result.getString(1), url(baseUrl, result.getString(2)),
+                (result, row) -> new FeedToken(true, result.getString(1), url(baseUrl, cipher.decrypt(result.getString(2))),
                         instant(result.getTimestamp(3)), instant(result.getTimestamp(4))), currentUser.id());
         return rows.isEmpty() ? new FeedToken(false, null, null, null, null) : rows.get(0);
     }
@@ -69,7 +75,6 @@ public class TaskFeedService {
         return new FeedToken(false, null, null, null, null);
     }
 
-    @Transactional
     public String feed(String rawToken, String remoteAddress) {
         if (rawToken == null || !rawToken.matches("[A-Za-z0-9_-]{43}")) throw new NotFoundException("订阅不存在");
         String tokenHash = hash(rawToken);
@@ -89,8 +94,8 @@ public class TaskFeedService {
                         "(SELECT COUNT(*) FROM task_checklist_item c WHERE c.task_id=t.id AND c.deleted=FALSE " +
                         " AND c.completed=TRUE) " +
                         "FROM task t JOIN task_list l ON l.id=t.list_id " +
-                        "WHERE t.user_id=? AND t.deleted=FALSE AND t.status='OPEN' AND t.due_at IS NOT NULL " +
-                        "ORDER BY t.due_at,t.id",
+                        "WHERE t.user_id=? AND t.deleted=FALSE AND l.deleted=FALSE AND t.status='OPEN' AND t.due_at IS NOT NULL " +
+                        "ORDER BY t.due_at,t.id LIMIT 5000",
                 (result, row) -> new FeedTask(result.getLong(1), result.getString(2), result.getString(3),
                         result.getString(4), result.getTimestamp(5).toInstant(),
                         result.getTimestamp(6) == null ? null : result.getTimestamp(6).toInstant(),
@@ -343,7 +348,7 @@ public class TaskFeedService {
                         result.getString(9), result.getString(10)), userId, Date.valueOf(since));
         String stamp = ICS_TIME.format(Instant.now());
         for (LedgerEvent item : rows) {
-            boolean income = !"EXPENSE".equals(item.kind());
+            boolean income = "INCOME".equals(item.kind()) || "BORROW_IN".equals(item.kind()) || "COLLECT_DEBT".equals(item.kind());
             String amount = money(item.currency(), item.amount());
             String label = item.payee() != null && !item.payee().isBlank() ? item.payee().trim()
                     : (!item.category().isBlank() ? item.category() : (income ? "收入" : "支出"));
@@ -407,7 +412,7 @@ public class TaskFeedService {
         String raw = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         String hint = raw.substring(0, 4) + "…" + raw.substring(raw.length() - 4);
         jdbc.update("INSERT INTO task_feed_token(user_id,token_hash,token_hint,token_value) VALUES(?,?,?,?)",
-                currentUser.id(), hash(raw), hint, raw);
+                currentUser.id(), hash(raw), hint, cipher.encrypt(raw));
         return new FeedToken(true, hint, url(baseUrl, raw), Instant.now().toString(), null);
     }
 

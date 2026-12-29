@@ -7,6 +7,7 @@ import { useAppStore } from './app.js'
 import { loadFocusPresets, saveFocusPresets } from '../utils/focusPresets.js'
 
 let ticker
+let autoCompleteAttemptedId = ''
 
 function dateKey(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
@@ -78,12 +79,21 @@ export const useTaskFocusStore = defineStore('task-focus', {
   },
   actions: {
     installTicker() {
-      if (ticker || typeof window === 'undefined') return
+      if (ticker || typeof window === 'undefined' || !this.current) return
       ticker = window.setInterval(() => {
+        if (!this.current) {
+          this.stopTicker()
+          return
+        }
         this.now = Date.now()
-        // 正计时不会自动结束，番茄计时到点自动完成
+        // 正计时不会自动结束，番茄计时到点自动完成（单会话防失败死循环重试）
         if (this.current && !this.isCountUp && this.remainingSeconds === 0) this.complete()
       }, 1000)
+    },
+    stopTicker() {
+      if (!ticker) return
+      window.clearInterval(ticker)
+      ticker = undefined
     },
     scopeKey() {
       const app = useAppStore()
@@ -95,6 +105,8 @@ export const useTaskFocusStore = defineStore('task-focus', {
       saveFocusPresets(this.scopeKey(), list)
     },
     reset() {
+      this.stopTicker()
+      autoCompleteAttemptedId = ''
       this.current = null
       this.settings = null
       this.stats = null
@@ -104,7 +116,6 @@ export const useTaskFocusStore = defineStore('task-focus', {
     async refresh() {
       const app = useAppStore()
       if (!app.authUser || app.offlineSession) return
-      this.installTicker()
       this.error = ''
       this.loadPresets()
       try {
@@ -113,6 +124,8 @@ export const useTaskFocusStore = defineStore('task-focus', {
         this.settings = settings
         this.stats = stats
         this.now = Date.now()
+        if (this.current) this.installTicker()
+        else this.stopTicker()
         await this.reloadSessions()
       } catch (error) {
         this.error = error?.response?.data?.detail || error?.message || '专注数据加载失败'
@@ -177,7 +190,9 @@ export const useTaskFocusStore = defineStore('task-focus', {
           ...(taskId ? { taskId } : {}),
           ...(habitId ? { habitId } : {})
         })
+        autoCompleteAttemptedId = ''
         this.now = Date.now()
+        this.installTicker()
         await this.reloadSessions()
         return this.current
       } catch (error) {
@@ -193,13 +208,24 @@ export const useTaskFocusStore = defineStore('task-focus', {
       try {
         await apiFinishFocus(this.current.publicId, status, this.current.revision)
         this.current = null
+        autoCompleteAttemptedId = ''
+        this.stopTicker()
         this.stats = await apiGetFocusStats()
         await this.reloadSessions()
       } finally {
         this.loading = false
       }
     },
-    async complete() { if (this.current && !this.loading) await this.finish('COMPLETED') },
+    async complete() {
+      if (!this.current || this.loading) return
+      if (autoCompleteAttemptedId === this.current.publicId) return
+      autoCompleteAttemptedId = this.current.publicId
+      try {
+        await this.finish('COMPLETED')
+      } catch (error) {
+        this.error = error?.response?.data?.detail || error?.message || '结束专注失败，请稍后重试'
+      }
+    },
     async abort() { await this.finish('ABORTED') },
     /** 补记：给起止时间 + 关联任务/习惯 + 笔记 */
     async createRecord({ taskId, habitId, startedAt, endedAt, note }) {

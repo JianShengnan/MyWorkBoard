@@ -6859,30 +6859,42 @@ function resetCollaboration() {
   attachmentProgress.value = 0;
   pendingAttachment.value = null;
 }
+let detailActivityEpoch = 0;
+let detailCollaborationEpoch = 0;
+
 async function loadActivity(task) {
-  if (!task?.publicId || !store.online) {
+  const epoch = ++detailActivityEpoch;
+  const taskId = task?.publicId;
+  if (!taskId || !store.online) {
     activities.value = [];
+    activityLoading.value = false;
     return;
   }
   activityLoading.value = true;
   try {
-    activities.value = (await apiListTaskActivity(task.publicId, { size: 20 }))?.items || [];
+    const res = await apiListTaskActivity(taskId, { size: 20 });
+    if (epoch !== detailActivityEpoch || (editing.value || selectedTask.value)?.publicId !== taskId) return;
+    activities.value = res?.items || [];
   } catch (error) {
+    if (epoch !== detailActivityEpoch) return;
     store.error = error?.response?.data?.detail || error?.message || "活动记录加载失败";
   } finally {
-    activityLoading.value = false;
+    if (epoch === detailActivityEpoch) activityLoading.value = false;
   }
 }
 async function loadCollaboration(task) {
+  const epoch = ++detailCollaborationEpoch;
+  const taskId = task?.publicId;
   comments.value = [];
   attachments.value = [];
   commentError.value = "";
   attachmentError.value = "";
-  if (!task?.publicId || !store.online) return;
+  if (!taskId || !store.online) return;
   const [commentResult, attachmentResult] = await Promise.allSettled([
-    apiListTaskComments(task.publicId, { size: 50 }),
-    apiListTaskAttachments(task.publicId),
+    apiListTaskComments(taskId, { size: 50 }),
+    apiListTaskAttachments(taskId),
   ]);
+  if (epoch !== detailCollaborationEpoch || (editing.value || selectedTask.value)?.publicId !== taskId) return;
   if (commentResult.status === "fulfilled") comments.value = commentResult.value?.items || [];
   else commentError.value = commentResult.reason?.response?.data?.detail || commentResult.reason?.message || "评论加载失败";
   if (attachmentResult.status === "fulfilled") attachments.value = attachmentResult.value || [];
@@ -6979,7 +6991,7 @@ async function downloadAttachment(file) {
     link.href = url;
     link.download = file.fileName;
     link.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   } catch (error) {
     attachmentError.value = error?.response?.data?.detail || error?.message || "下载附件失败";
   }

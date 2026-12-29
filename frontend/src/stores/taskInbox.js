@@ -22,16 +22,29 @@ export const useTaskInboxStore = defineStore('taskInbox', {
     },
     connect() {
       if (typeof window === 'undefined' || streamController) return
-      streamController = new AbortController()
-      apiStreamTaskInbox(message => { this.messages.unshift(message); this.unread += 1 }, () => {
-        this.connected = true; clearInterval(pollingTimer); pollingTimer = undefined
-      }, streamController.signal).catch(() => {
-        if (streamController?.signal.aborted) return
+      const controller = new AbortController()
+      streamController = controller
+      const scheduleReconnect = () => {
+        if (controller.signal.aborted || streamController !== controller) return
         this.connected = false
-        if (!pollingTimer) pollingTimer = window.setInterval(() => this.refresh(), 30_000)
         streamController = undefined
+        if (!pollingTimer) pollingTimer = window.setInterval(() => this.refresh(), 30_000)
+        clearTimeout(reconnectTimer)
         reconnectTimer = window.setTimeout(() => this.connect(), 30_000)
-      })
+      }
+      apiStreamTaskInbox(message => {
+        const key = message?.publicId || message?.id
+        if (key && this.messages.some(item => (item?.publicId || item?.id) === key)) return
+        this.messages.unshift(message)
+        if (this.messages.length > 200) this.messages.length = 200
+        this.unread += 1
+      }, () => {
+        this.connected = true
+        clearInterval(pollingTimer)
+        pollingTimer = undefined
+      }, controller.signal)
+        .catch(() => {})
+        .finally(scheduleReconnect)
     },
     disconnect() {
       streamController?.abort()

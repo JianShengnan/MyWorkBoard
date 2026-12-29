@@ -1087,7 +1087,12 @@ export const useTasksStore = defineStore('tasks', {
               break
             }
             result = await scoped.sync(SCOPE)
-            if (result?.resetRequired) result = await scoped.sync(SCOPE)
+            if (result?.resetRequired) {
+              result = await scoped.sync(SCOPE)
+              if (epoch === sessionEpoch && scoped === engine) {
+                await this.downloadTasksWhenLocalEmpty()
+              }
+            }
             const reconciliation = await reconcileSafeListConflicts(scoped)
             if (reconciliation.requeued && reconcilePass < 1) {
               reconcilePass += 1
@@ -1125,7 +1130,10 @@ export const useTasksStore = defineStore('tasks', {
           if (epoch === sessionEpoch) {
             this.syncError = syncFailureMessage(error)
             await this.hydrate()
-            scheduleSyncRetry(this, epoch)
+            const status = error?.response?.status
+            if (status !== 401 && status !== 403) {
+              scheduleSyncRetry(this, epoch)
+            }
           }
         } finally {
           if (activeSyncPromise?.promise === promise) {

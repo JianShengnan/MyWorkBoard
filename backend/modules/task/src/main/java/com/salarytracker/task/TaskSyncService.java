@@ -51,9 +51,15 @@ public class TaskSyncService {
         this.efficiency = efficiency;
     }
 
+    private static final int MAX_PUSH_BATCH = 200;
+
     public SyncPushResponse push(List<SyncOperation> operations) {
+        List<SyncOperation> list = operations == null ? List.of() : operations;
+        if (list.size() > MAX_PUSH_BATCH) {
+            throw new IllegalArgumentException("单次同步最多提交 " + MAX_PUSH_BATCH + " 条变更");
+        }
         List<SyncOperationResult> results = new ArrayList<>();
-        for (SyncOperation operation : operations == null ? List.<SyncOperation>of() : operations) {
+        for (SyncOperation operation : list) {
             results.add(apply(operation));
         }
         return new SyncPushResponse(results,
@@ -161,7 +167,7 @@ public class TaskSyncService {
                 return result(opId, operation.entityType(), entityId, SyncStatus.DUPLICATE, null, null, null);
             }
             return result(opId, entityType, entityId, SyncStatus.REJECTED, null, null, "资源标识、名称或操作已存在");
-        } catch (IllegalArgumentException exception) {
+        } catch (IllegalArgumentException | ArithmeticException exception) {
             return result(opId, entityType, entityId, SyncStatus.REJECTED, null, null, exception.getMessage());
         }
     }

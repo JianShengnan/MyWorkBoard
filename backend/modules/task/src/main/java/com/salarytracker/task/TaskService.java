@@ -184,9 +184,15 @@ public class TaskService {
         if (before.revision() != expected) throw new ConflictException("清单分组版本已变化", before.revision());
         Long id = jdbcTemplate.queryForObject("SELECT id FROM task_list_group WHERE public_id=? AND user_id=?", Long.class,
                 validUuid(publicId, "publicId"), userId);
+        List<String> affectedLists = jdbcTemplate.query("SELECT public_id FROM task_list WHERE user_id=? AND group_id=? AND deleted=FALSE",
+                (row, n) -> row.getString(1), userId, id);
         jdbcTemplate.update("UPDATE task_list SET group_id=NULL,revision=revision+1 WHERE user_id=? AND group_id=?", userId, id);
         int deleted = jdbcTemplate.update("DELETE FROM task_list_group WHERE id=? AND user_id=? AND revision=?", id, userId, expected);
         if (deleted == 0) throw new ConflictException("清单分组版本已变化", before.revision());
+        for (String affectedListId : affectedLists) {
+            TaskList updatedList = listForUser(userId, affectedListId, false);
+            changeLog.append(userId, UUID.randomUUID().toString(), "task-list", affectedListId, "UPSERT", syncEntity(updatedList, false));
+        }
         invalidateDictionaries(userId);
     }
 
@@ -471,6 +477,39 @@ public class TaskService {
                 currentUser.id(), Timestamp.from(to), Timestamp.from(from), Timestamp.from(from), Timestamp.from(to));
     }
 
+    /** 批量按 publicId 顺序水合任务及其标签/检查项/子任务进度，消除导出/看板/搜索的 N+1 查询风暴。 */
+    List<TaskItem> getBatch(List<String> publicIds) {
+        if (publicIds == null || publicIds.isEmpty()) return List.of();
+        long userId = currentUser.id();
+        Map<String, TaskItem> byPublicId = new LinkedHashMap<>();
+        int chunkSize = 500;
+        for (int offset = 0; offset < publicIds.size(); offset += chunkSize) {
+            List<String> chunk = publicIds.subList(offset, Math.min(offset + chunkSize, publicIds.size()));
+            String placeholders = String.join(",", Collections.nCopies(chunk.size(), "?"));
+            List<Object> args = new ArrayList<>(chunk.size() + 1);
+            args.add(userId);
+            args.addAll(chunk);
+            List<Long> dbIds = new ArrayList<>(chunk.size());
+            List<Map<String, Object>> raw = jdbcTemplate.queryForList("SELECT " + TASK_COLUMNS +
+                    " FROM task t JOIN task_list l ON l.id=t.list_id WHERE t.user_id=? AND t.public_id IN (" + placeholders + ")", args.toArray());
+            for (Map<String, Object> row : raw) dbIds.add(((Number) row.get("task_id")).longValue());
+            TaskEnrichment enrichment = loadEnrichment(dbIds, userId);
+            jdbcTemplate.query("SELECT " + TASK_COLUMNS +
+                    " FROM task t JOIN task_list l ON l.id=t.list_id WHERE t.user_id=? AND t.public_id IN (" + placeholders + ")",
+                    (result, rowNum) -> {
+                        TaskItem item = task(result, enrichment);
+                        byPublicId.put(item.publicId(), item);
+                        return item;
+                    }, args.toArray());
+        }
+        List<TaskItem> ordered = new ArrayList<>(publicIds.size());
+        for (String id : publicIds) {
+            TaskItem item = byPublicId.get(id);
+            if (item != null) ordered.add(item);
+        }
+        return ordered;
+    }
+
     @Transactional
     public TaskItem reschedule(String publicId, RescheduleCommand command, String ifMatch) {
         if (command == null) throw new IllegalArgumentException("改期内容不能为空");
@@ -479,7 +518,7 @@ public class TaskService {
                 command.startAt(), command.dueAt(), command.allDay() == null ? current.allDay() : command.allDay(),
                 current.timezone(), command.durationMinutes(), current.parentId(), current.tagIds(),
                 current.checklist().stream().map(item -> new TaskModels.ChecklistCommand(item.publicId(), item.title(),
-                        item.completed(), item.sortOrder())).toList(), current.rrule(), current.recurrenceAnchor(),
+                        item.completed(), item.sortOrder(), item.remindAt())).toList(), current.rrule(), current.recurrenceAnchor(),
                 current.sortOrder(), current.itemKind());
         return update(publicId, update, ifMatch);
     }
@@ -971,7 +1010,7 @@ public class TaskService {
         Long parentDatabaseId = resolveParentId(userId, parentId, publicId);
         if (parentDatabaseId != null && jdbcTemplate.queryForObject("SELECT list_id FROM task WHERE id=?", Long.class,
                 parentDatabaseId) != listDatabaseId) {
-            if (!before.listId().equals(command.listId())) parentDatabaseId = null;
+            if (command.listId() != null && !before.listId().equals(command.listId())) parentDatabaseId = null;
             else throw new IllegalArgumentException("子任务与父任务必须位于同一清单");
         }
         ValidatedTask values = validate(command, before);
@@ -1127,7 +1166,7 @@ public class TaskService {
                 if ("TAGS".equals(action)) {
                     List<String> tags = new ArrayList<>(before.tagIds());
                     if (command.tagIds() != null) command.tagIds().stream().filter(tag -> !tags.contains(tag)).forEach(tags::add);
-                    replaceTagsAndChecklist(userId, target.publicId(), tags, before.checklist().stream().map(i -> new TaskModels.ChecklistCommand(i.publicId(), i.title(), i.completed(), i.sortOrder())).toList());
+                    replaceTagsAndChecklist(userId, target.publicId(), tags, null);
                 }
                 TaskItem item = taskForUser(userId, target.publicId());
                 changeLog.append(userId, UUID.randomUUID().toString(), target.publicId(), "UPSERT", syncEntity(item, false));
@@ -1260,6 +1299,7 @@ public class TaskService {
                 value(command.notificationOverdue(), before.notificationOverdue()), summary, quietStart, quietEnd,
                 value(command.feedIncludeDescription(), before.feedIncludeDescription()), timezone, currentUser.id(), expected);
         if (changed != 1) throw new ConflictException("任务设置版本已变化", before.revision());
+        zoneCache.remove(currentUser.id());
         return settings();
     }
 
@@ -1510,13 +1550,23 @@ public class TaskService {
 
     @Scheduled(fixedDelay = 30000, initialDelay = 10000)
     @SchedulerLock(name = "taskRecurrenceScan", lockAtMostFor = "PT25S", lockAtLeastFor = "PT1S")
-    @Transactional
     public void scanDueRecurrences() {
         List<ScheduledRecurrence> due = jdbcTemplate.query("SELECT " + TASK_COLUMNS +
-                        " FROM task t JOIN task_list l ON l.id=t.list_id WHERE t.deleted=FALSE AND t.status='OPEN' " +
-                        "AND t.recurrence_anchor='DUE_DATE' AND t.planned_due_at<=CURRENT_TIMESTAMP(3)",
+                        " FROM task t JOIN task_list l ON l.id=t.list_id " +
+                        "WHERE t.deleted=FALSE AND l.deleted=FALSE AND t.status='OPEN' " +
+                        "AND t.recurrence_anchor='DUE_DATE' AND t.planned_due_at<=CURRENT_TIMESTAMP(3) " +
+                        "AND NOT EXISTS (SELECT 1 FROM task nxt WHERE nxt.user_id=t.user_id AND nxt.series_id=t.series_id " +
+                        "AND nxt.series_sequence>t.series_sequence) " +
+                        "ORDER BY t.planned_due_at, t.id LIMIT 200",
                 (result, rowNum) -> new ScheduledRecurrence(result.getLong("user_id"), task(result)));
-        for (ScheduledRecurrence recurrence : due) generateNextInstance(recurrence.userId(), recurrence.task(), Instant.now());
+        for (ScheduledRecurrence recurrence : due) {
+            try {
+                generateNextInstance(recurrence.userId(), recurrence.task(), Instant.now());
+            } catch (RuntimeException exception) {
+                org.slf4j.LoggerFactory.getLogger(TaskService.class)
+                        .warn("扫描生成重复任务下一实例失败 task={}: {}", recurrence.task().publicId(), exception.getMessage());
+            }
+        }
     }
 
     @Scheduled(cron = "0 20 3 * * *")
@@ -1780,7 +1830,11 @@ public class TaskService {
         long now = System.currentTimeMillis();
         CachedZone cached = zoneCache.get(userId);
         if (cached != null && cached.expiresAt() > now) return cached.zone();
-        String timezone = jdbcTemplate.queryForObject("SELECT timezone FROM app_user WHERE id=?", String.class, userId);
+        List<String> settingZones = jdbcTemplate.query("SELECT timezone FROM task_setting WHERE user_id=?",
+                (row, n) -> row.getString(1), userId);
+        String timezone = !settingZones.isEmpty() && settingZones.get(0) != null && !settingZones.get(0).isBlank()
+                ? settingZones.get(0)
+                : jdbcTemplate.queryForObject("SELECT timezone FROM app_user WHERE id=?", String.class, userId);
         ZoneId zone;
         try {
             zone = ZoneId.of(timezone == null || timezone.isBlank() ? "Asia/Shanghai" : timezone);

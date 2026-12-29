@@ -764,10 +764,12 @@ export class SyncEngine {
       this.memory.get(store)?.delete(String(key))
       return
     }
-    return new Promise(resolve => {
+    return new Promise((resolve, reject) => {
       const tx = db.transaction(store, 'readwrite')
       tx.objectStore(store).delete(String(key))
       tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(tx.error)
+      tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction aborted'))
     })
   }
 }

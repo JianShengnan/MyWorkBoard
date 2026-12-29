@@ -784,7 +784,7 @@ async function exportExcel() {
     link.href = url
     link.download = `专注记录_${exportDialog.from}_${exportDialog.to}.xls`
     link.click()
-    URL.revokeObjectURL(url)
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
     exportDialog.open = false
     message.success(`已导出 ${rows.length} 条记录`)
   } catch (error) {

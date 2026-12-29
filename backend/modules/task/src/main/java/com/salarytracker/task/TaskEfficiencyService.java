@@ -111,7 +111,7 @@ public class TaskEfficiencyService {
         List<FocusSession> rows = jdbc.query("SELECT f.*,t.public_id task_public_id,t.title task_title," +
                         "h.public_id habit_public_id,h.name habit_title FROM focus_session f " +
                         "LEFT JOIN task t ON t.id=f.task_id LEFT JOIN habit h ON h.id=f.habit_id " +
-                        "WHERE f.user_id=? AND f.status='RUNNING'",
+                        "WHERE f.running_user_id=?",
                 (row, index) -> focusSession(row), currentUser.id());
         return rows.isEmpty() ? null : rows.get(0);
     }
@@ -149,7 +149,10 @@ public class TaskEfficiencyService {
         long explicitMinutes = 0;
         if (explicit) {
             if (!explicitEnd.isAfter(explicitStart)) throw new IllegalArgumentException("结束时间需要晚于开始时间");
-            if (explicitStart.isAfter(dbNow())) throw new IllegalArgumentException("不能新增未来时间的专注记录");
+            Instant now = dbNow();
+            if (explicitStart.isAfter(now) || explicitEnd.isAfter(now)) {
+                throw new IllegalArgumentException("不能新增未来时间的专注记录");
+            }
             explicitMinutes = Math.max(1, Math.round(java.time.Duration.between(explicitStart, explicitEnd).toSeconds() / 60.0));
             planned = (int) Math.min(180, explicitMinutes);
             started = explicitStart;
@@ -242,7 +245,10 @@ public class TaskEfficiencyService {
             if (requestStart == null) throw new IllegalArgumentException("开始时间格式不正确");
             if (requestEnd == null) throw new IllegalArgumentException("请同时填写结束时间");
             if (!requestEnd.isAfter(requestStart)) throw new IllegalArgumentException("结束时间需要晚于开始时间");
-            if (requestStart.isAfter(dbNow())) throw new IllegalArgumentException("开始时间不能晚于当前时间");
+            Instant now = dbNow();
+            if (requestStart.isAfter(now) || requestEnd.isAfter(now)) {
+                throw new IllegalArgumentException("起止时间不能晚于当前时间");
+            }
             long minutes = Math.max(1, Math.round(java.time.Duration.between(requestStart, requestEnd).toSeconds() / 60.0));
             started = requestStart;
             ended = requestEnd;
@@ -254,10 +260,16 @@ public class TaskEfficiencyService {
                         "WHERE public_id=? AND user_id=? AND revision=?", note, taskId, habitId,
                 Timestamp.from(started), ended == null ? null : Timestamp.from(ended), actual, planned, status, publicId, userId, expected);
         if (changed == 0) throw new ConflictException("专注记录版本已变化", before.revision());
-        // 任务上的累计专注时长要跟着差额走，否则任务详情里的「专注时长」会和记录对不上
-        if ("COMPLETED".equals(status) && actual != before.actualMinutes() && taskId != null) {
-            int diff = actual - ("COMPLETED".equals(before.status()) ? before.actualMinutes() : 0);
-            if (diff != 0) adjustTaskFocus(userId, taskId, diff);
+        // 任务上的累计专注时长要跟着任务换绑与时长变化精确同步，避免残留旧任务时长或算错差值
+        Long beforeTaskId = before.taskId() == null || before.taskId().isBlank() ? null : taskId(userId, before.taskId());
+        int beforeMinutes = "COMPLETED".equals(before.status()) ? before.actualMinutes() : 0;
+        int afterMinutes = "COMPLETED".equals(status) ? actual : 0;
+        if (java.util.Objects.equals(beforeTaskId, taskId)) {
+            int diff = afterMinutes - beforeMinutes;
+            if (diff != 0 && taskId != null) adjustTaskFocus(userId, taskId, diff);
+        } else {
+            if (beforeTaskId != null && beforeMinutes > 0) adjustTaskFocus(userId, beforeTaskId, -beforeMinutes);
+            if (taskId != null && afterMinutes > 0) adjustTaskFocus(userId, taskId, afterMinutes);
         }
         return focusById(userId, publicId);
     }
@@ -283,7 +295,12 @@ public class TaskEfficiencyService {
         long expected = revision(ifMatch);
         if (before.revision() != expected) throw new ConflictException("专注记录版本已变化", before.revision());
         if ("RUNNING".equals(before.status())) throw new IllegalArgumentException("请先结束进行中的专注");
-        jdbc.update("DELETE FROM focus_session WHERE public_id=? AND user_id=? AND revision=?", publicId, userId, expected);
+        int deleted = jdbc.update("DELETE FROM focus_session WHERE public_id=? AND user_id=? AND revision=?", publicId, userId, expected);
+        if (deleted == 0) throw new ConflictException("专注记录版本已变化", before.revision());
+        if ("COMPLETED".equals(before.status()) && before.actualMinutes() > 0 && before.taskId() != null && !before.taskId().isBlank()) {
+            Long beforeTaskId = taskId(userId, before.taskId());
+            if (beforeTaskId != null) adjustTaskFocus(userId, beforeTaskId, -before.actualMinutes());
+        }
     }
 
     public FocusStats focusStats() {
@@ -313,7 +330,7 @@ public class TaskEfficiencyService {
                         row.getLong(7), row.getLong(8)
                 },
                 todayTs, todayTs, weekTs, weekTs, monthTs, monthTs, userId);
-        List<FocusDaily> recent = jdbc.query("SELECT DATE(CONVERT_TZ(started_at,'+00:00',?)) day,COUNT(*) total,SUM(actual_minutes) minutes " +
+        List<FocusDaily> recent = jdbc.query("SELECT DATE(CONVERT_TZ(started_at,'+08:00',?)) day,COUNT(*) total,SUM(actual_minutes) minutes " +
                         "FROM focus_session WHERE user_id=? AND status='COMPLETED' AND started_at>=? GROUP BY day ORDER BY day",
                 (row, index) -> new FocusDaily(row.getDate(1).toLocalDate().toString(), row.getLong(2), row.getLong(3)),
                 zoneOffset(zone), userId, Timestamp.from(today.minusDays(6).atStartOfDay(zone).toInstant()));
@@ -417,16 +434,25 @@ public class TaskEfficiencyService {
         HabitCheckin existing = optionalCheckinForDay(userId, publicId, date);
         if (existing == null) {
             if (baseRevision > 0) throw new NotFoundException("习惯打卡不存在");
-            jdbc.update("INSERT INTO habit_checkin(public_id,habit_id,user_id,checkin_date,count,status,amount,mood,note,skip_reason) " +
-                            "SELECT ?,id,?,?,?,?,?,?,?,? FROM habit WHERE public_id=? AND user_id=?",
-                    checkinId, userId, Date.valueOf(date), count, status, amount, mood, note, skipReason, publicId, userId);
+            try {
+                jdbc.update("INSERT INTO habit_checkin(public_id,habit_id,user_id,checkin_date,count,status,amount,mood,note,skip_reason) " +
+                                "SELECT ?,id,?,?,?,?,?,?,?,? FROM habit WHERE public_id=? AND user_id=?",
+                        checkinId, userId, Date.valueOf(date), count, status, amount, mood, note, skipReason, publicId, userId);
+            } catch (DuplicateKeyException duplicate) {
+                HabitCheckin latest = optionalCheckinForDay(userId, publicId, date);
+                throw new ConflictException("习惯打卡版本已变化", latest == null ? 1 : latest.revision());
+            }
         } else {
             if (!existing.publicId().equals(checkinId) || existing.revision() != baseRevision) {
                 throw new ConflictException("习惯打卡版本已变化", existing.revision());
             }
-            jdbc.update("UPDATE habit_checkin SET count=?,status=?,amount=?,mood=?,note=?,skip_reason=?,revision=revision+1 " +
+            int updated = jdbc.update("UPDATE habit_checkin SET count=?,status=?,amount=?,mood=?,note=?,skip_reason=?,revision=revision+1 " +
                             "WHERE public_id=? AND user_id=? AND revision=?",
                     count, status, amount, mood, note, skipReason, checkinId, userId, baseRevision);
+            if (updated == 0) {
+                HabitCheckin latest = optionalCheckinForDay(userId, publicId, date);
+                throw new ConflictException("习惯打卡版本已变化", latest == null ? existing.revision() : latest.revision());
+            }
         }
         // 是否达标：完成量习惯看累计量，普通习惯看是否至少打过一次
         boolean completed = habitDone(habit, status, count, amount);
@@ -442,11 +468,13 @@ public class TaskEfficiencyService {
         Habit habit = habitById(userId, publicId);
         ZoneId zone = zone(userId);
         LocalDate today = LocalDate.now(zone);
-        LocalDate start = parseDate(from, LocalDate.parse(habit.startDate()));
+        LocalDate habitStart = LocalDate.parse(habit.startDate());
+        LocalDate start = parseDate(from, habitStart);
         LocalDate end = parseDate(to, today.plusDays(1));
-        List<HabitCheckin> rows = checkins(userId, publicId, start, end);
+        List<HabitCheckin> allRows = checkins(userId, publicId, habitStart, today.plusDays(1));
+        List<HabitCheckin> rows = (from == null && to == null) ? allRows : checkins(userId, publicId, start, end);
         Map<LocalDate, HabitCheckin> byDate = new HashMap<>();
-        rows.forEach(item -> byDate.put(LocalDate.parse(item.date()), item));
+        allRows.forEach(item -> byDate.put(LocalDate.parse(item.date()), item));
         if ("WEEKLY_N".equals(habit.frequency()) || "MONTHLY_N".equals(habit.frequency())) {
             return periodicHabitStats(habit, rows, today);
         }
@@ -510,7 +538,9 @@ public class TaskEfficiencyService {
         Map<String, Integer> done = new HashMap<>();
         jdbc.query("SELECT c.checkin_date,COUNT(*) FROM habit_checkin c JOIN habit h ON h.id=c.habit_id " +
                         "WHERE c.user_id=? AND c.checkin_date>=? AND c.checkin_date<? AND c.status='DONE' " +
-                        "AND c.count>=h.target_count AND h.deleted_at IS NULL AND h.is_archived=FALSE GROUP BY c.checkin_date",
+                        "AND ((h.target_type='QUANTITY' AND c.amount>=GREATEST(1,h.daily_times)) " +
+                        "     OR (h.target_type<>'QUANTITY' AND c.count>=1)) " +
+                        "AND h.deleted_at IS NULL AND h.is_archived=FALSE GROUP BY c.checkin_date",
                 (RowCallbackHandler) row -> done.put(row.getDate(1).toLocalDate().toString(), row.getInt(2)),
                 userId, Date.valueOf(from), Date.valueOf(toExclusive));
         List<HabitCalendarDay> result = new ArrayList<>();
@@ -891,7 +921,14 @@ public class TaskEfficiencyService {
             if (!scheduled(habit, day)) continue;
             HabitCheckin item = rows.get(day);
             if (item != null && "SKIP".equals(item.status())) continue;
-            if (item != null && habitDone(habit, item.status(), item.count(), item.amount())) current++; else break;
+            if (item != null && habitDone(habit, item.status(), item.count(), item.amount())) {
+                current++;
+            } else if (day.equals(today)) {
+                // 今天尚未打卡时不应把截至昨天的连续打卡直接归零
+                continue;
+            } else {
+                break;
+            }
         }
         return new Streak(current, longest);
     }

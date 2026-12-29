@@ -203,6 +203,10 @@ public class CalDavService {
             ZoneId zone = zone(userId);
             String collection = collection(userId);
             ensureCollection(collection);
+
+            // 先拉远端回写客户端改动，再构建本地期望态，避免旧快照覆盖刚回写的客户端编辑
+            int pulled = pull(userId, collection, zone);
+
             List<Desired> desired = new ArrayList<>(taskEvents(userId, zone));
             desired.addAll(countdownEvents(userId, zone));
             desired.addAll(dayEvents(userId, zone));
@@ -215,9 +219,6 @@ public class CalDavService {
                                         result.getString(4)));
                         return null;
                     }, userId);
-
-            // 先拉远端：客户端改过的先回写，再做本地导出，避免两边互相覆盖
-            int pulled = pull(userId, collection, zone);
 
             int created = 0;
             int updated = 0;
@@ -409,21 +410,22 @@ public class CalDavService {
             for (Map<String, Object> row : jdbc.queryForList(
                     "SELECT DATE(f.started_at) d, COALESCE(t.title,h.name,'专注') title, SUM(f.actual_minutes) m " +
                             "FROM focus_session f LEFT JOIN task t ON t.id=f.task_id LEFT JOIN habit h ON h.id=f.habit_id " +
-                            "WHERE f.user_id=? AND f.started_at>=? AND f.started_at<? AND f.actual_minutes>0 " +
+                            "WHERE f.user_id=? AND f.status='COMPLETED' AND f.started_at>=? AND f.started_at<? AND f.actual_minutes>0 " +
                             "GROUP BY DATE(f.started_at), COALESCE(t.title,h.name,'专注') ORDER BY m DESC",
-                    userId, Timestamp.valueOf(from.atStartOfDay()), Timestamp.valueOf(to.atStartOfDay()))) {
+                    userId, Timestamp.from(from.atStartOfDay(zone).toInstant()), Timestamp.from(to.atStartOfDay(zone).toInstant()))) {
                 String day = String.valueOf(row.get("d"));
                 focus.computeIfAbsent(day, key -> new ArrayList<>())
                         .add(row.get("title") + " " + hoursText(number(row.get("m"))));
             }
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException exception) {
+            log.warn("CalDAV 读取专注记录失败 user={}: {}", userId, exception.getMessage());
         }
 
         try {
             for (Map<String, Object> row : jdbc.queryForList(
                     "SELECT x.occurred_on d, COALESCE(c.name,'未分类') name, x.amount, x.note " +
                             "FROM ledger_transaction x LEFT JOIN ledger_category c ON c.id=x.category_id " +
-                            "WHERE x.user_id=? AND x.kind='EXPENSE' AND x.occurred_on>=? AND x.occurred_on<? " +
+                            "WHERE x.user_id=? AND x.deleted=FALSE AND x.kind='EXPENSE' AND x.occurred_on>=? AND x.occurred_on<? " +
                             "ORDER BY x.occurred_on, x.amount DESC",
                     userId, java.sql.Date.valueOf(from), java.sql.Date.valueOf(to))) {
                 String day = String.valueOf(row.get("d"));
@@ -692,10 +694,11 @@ public class CalDavService {
             LocalDate endDay = parsed.dtEnd() == null ? startDay : LocalDate.parse(parsed.dtEnd(), DATE);
             newStart = startDay.atStartOfDay(zone).toInstant();
             // iCal 的 DTEND 是不含的次日，减一天才是占用的最后一天
-            newDue = endDay.minusDays(1).atStartOfDay(zone).toInstant();
+            LocalDate inclusiveEnd = (parsed.dtEnd() != null && endDay.isAfter(startDay)) ? endDay.minusDays(1) : startDay;
+            newDue = inclusiveEnd.atStartOfDay(zone).toInstant();
         } else {
-            newStart = parseInstant(parsed.dtStart());
-            newDue = parseInstant(parsed.dtEnd());
+            newStart = parseInstant(parsed.dtStart(), parsed.startTzid(), zone);
+            newDue = parseInstant(parsed.dtEnd(), parsed.endTzid(), zone);
             if (newDue == null) newDue = newStart;
         }
         if (newStart == null) return false;
@@ -716,7 +719,7 @@ public class CalDavService {
                     finalStart.toString(), finalDue.toString(), finalAllDay, current.timezone(),
                     null, current.parentId(), current.tagIds(),
                     current.checklist().stream().map(item -> new TaskModels.ChecklistCommand(
-                            item.publicId(), item.title(), item.completed(), item.sortOrder())).toList(),
+                            item.publicId(), item.title(), item.completed(), item.sortOrder(), item.remindAt())).toList(),
                     current.rrule(), current.recurrenceAnchor(), current.sortOrder(), current.itemKind());
             tasks.update(publicId, command, String.valueOf(current.revision()));
         });
@@ -741,7 +744,7 @@ public class CalDavService {
         }
     }
 
-    private record Parsed(String summary, String dtStart, String dtEnd, boolean allDay) {
+    private record Parsed(String summary, String dtStart, String startTzid, String dtEnd, String endTzid, boolean allDay) {
     }
 
     /** 只解析 VEVENT 的顶层属性；续行（以空格开头）先拼回去，否则长标题会被截断。 */
@@ -750,7 +753,9 @@ public class CalDavService {
         String unfolded = ics.replace("\r\n ", "").replace("\n ", "");
         String summary = null;
         String start = null;
+        String startTzid = null;
         String end = null;
+        String endTzid = null;
         boolean allDay = false;
         boolean inEvent = false;
         for (String line : unfolded.split("\\r?\\n")) {
@@ -764,26 +769,47 @@ public class CalDavService {
             else if (line.startsWith("DTSTART")) {
                 int idx = line.indexOf(':');
                 if (idx > 0) {
-                    allDay = line.substring(0, idx).contains("VALUE=DATE");
+                    String meta = line.substring(0, idx);
+                    allDay = meta.contains("VALUE=DATE");
+                    startTzid = extractTzid(meta);
                     start = line.substring(idx + 1).trim();
                 }
             } else if (line.startsWith("DTEND")) {
                 int idx = line.indexOf(':');
-                if (idx > 0) end = line.substring(idx + 1).trim();
+                if (idx > 0) {
+                    endTzid = extractTzid(line.substring(0, idx));
+                    end = line.substring(idx + 1).trim();
+                }
             }
         }
         if (start == null) return null;
-        return new Parsed(summary, start, end, allDay);
+        return new Parsed(summary, start, startTzid, end, endTzid, allDay);
     }
 
-    private java.time.Instant parseInstant(String value) {
+    private static String extractTzid(String meta) {
+        int idx = meta.indexOf("TZID=");
+        if (idx < 0) return null;
+        String rest = meta.substring(idx + 5);
+        int semi = rest.indexOf(';');
+        return (semi >= 0 ? rest.substring(0, semi) : rest).replace("\"", "").trim();
+    }
+
+    private java.time.Instant parseInstant(String value, String tzid, ZoneId fallbackZone) {
         if (value == null || value.isBlank()) return null;
         try {
             if (value.endsWith("Z")) {
                 return java.time.LocalDateTime.parse(value.substring(0, value.length() - 1),
                         java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss")).toInstant(java.time.ZoneOffset.UTC);
             }
-            return LocalDate.parse(value, DATE).atStartOfDay(ZoneId.of("UTC")).toInstant();
+            if (value.contains("T")) {
+                ZoneId zone = fallbackZone;
+                if (tzid != null && !tzid.isBlank()) {
+                    try { zone = ZoneId.of(tzid); } catch (Exception ignored) { }
+                }
+                return java.time.LocalDateTime.parse(value,
+                        java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss")).atZone(zone).toInstant();
+            }
+            return LocalDate.parse(value, DATE).atStartOfDay(fallbackZone).toInstant();
         } catch (RuntimeException exception) {
             return null;
         }
