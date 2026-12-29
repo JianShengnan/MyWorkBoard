@@ -117,17 +117,26 @@ public class PushService {
                             new PushModels.Fact("提醒", "单次")),
                     List.of("把本周数据补进模板", "抄送组长确认"),
                     List.of(new PushModels.Action("查看全部提醒", "/tasks/inbox-notify")));
+            validateChannelTarget(normalized, channel.config());
             sender.send(channel.config(), sample, "TEST");
             jdbc.update("UPDATE push_channel SET last_test_at=CURRENT_TIMESTAMP(3),last_test_ok=TRUE,last_error=NULL WHERE id=?",
                     channel.id());
             logDelivery(userId, normalized, "TEST", "SENT", "通道测试", null);
             return new PushModels.TestResult(true, "发送成功");
-        } catch (Exception exception) {
-            String detail = PushHttp.truncate(exception.getMessage(), 300);
+        } catch (IllegalArgumentException exception) {
+            String detail = PushHttp.truncate(exception.getMessage(), 200);
             jdbc.update("UPDATE push_channel SET last_test_at=CURRENT_TIMESTAMP(3),last_test_ok=FALSE,last_error=? WHERE id=?",
                     detail, channel.id());
             logDelivery(userId, normalized, "TEST", "FAILED", "通道测试", detail);
             return new PushModels.TestResult(false, detail);
+        } catch (Exception exception) {
+            String internalDetail = PushHttp.truncate(exception.getMessage(), 300);
+            String safeMessage = "推送通道发送失败，请检查目标配置与网络连通性";
+            log.warn("推送通道测试失败 userId={} kind={}: {}", userId, normalized, internalDetail);
+            jdbc.update("UPDATE push_channel SET last_test_at=CURRENT_TIMESTAMP(3),last_test_ok=FALSE,last_error=? WHERE id=?",
+                    safeMessage, channel.id());
+            logDelivery(userId, normalized, "TEST", "FAILED", "通道测试", safeMessage);
+            return new PushModels.TestResult(false, safeMessage);
         }
     }
 
@@ -221,6 +230,7 @@ public class PushService {
 
     private void deliver(long userId, PushSender sender, PushModels.Channel channel, String event, PushModels.Message message) {
         try {
+            validateChannelTarget(channel.kind(), channel.config());
             sender.send(channel.config(), message, event);
             jdbc.update("UPDATE push_channel SET last_sent_at=CURRENT_TIMESTAMP(3),last_error=NULL WHERE id=?", channel.id());
             logDelivery(userId, channel.kind(), event, "SENT", message.title(), null);
@@ -229,6 +239,22 @@ public class PushService {
             jdbc.update("UPDATE push_channel SET last_error=? WHERE id=?", detail, channel.id());
             logDelivery(userId, channel.kind(), event, "FAILED", message.title(), detail);
             log.info("推送失败 userId={} kind={}: {}", userId, channel.kind(), detail);
+        }
+    }
+
+    private void validateChannelTarget(String kind, Map<String, String> config) {
+        if (config == null) return;
+        switch (kind) {
+            case "FEISHU" -> PushHttp.validateOutboundUrl(config.get("webhook"), PushHttp.FEISHU_ALLOWED_HOSTS, true);
+            case "BARK" -> {
+                String server = PushHttp.text(config.get("server"));
+                if (!server.isEmpty()) PushHttp.validateOutboundUrl(server, java.util.Set.of(), true);
+            }
+            case "NTFY" -> {
+                String server = PushHttp.text(config.get("server"));
+                if (!server.isEmpty()) PushHttp.validateOutboundUrl(server, java.util.Set.of(), true);
+            }
+            default -> { }
         }
     }
 
@@ -273,17 +299,17 @@ public class PushService {
             case "FEISHU" -> {
                 String webhook = clean(input.get("webhook"), 500);
                 if (webhook.isEmpty()) throw new IllegalArgumentException("飞书 Webhook 不能为空");
-                if (!webhook.startsWith("http://") && !webhook.startsWith("https://")) {
-                    throw new IllegalArgumentException("飞书 Webhook 需要以 http(s):// 开头");
-                }
+                PushHttp.validateOutboundUrl(webhook, PushHttp.FEISHU_ALLOWED_HOSTS, true);
                 config.put("webhook", webhook);
                 config.put("secret", clean(input.get("secret"), 200));
             }
             case "BARK" -> {
                 String key = clean(input.get("key"), 200);
                 if (key.isEmpty()) throw new IllegalArgumentException("Bark Device Key 不能为空");
+                String server = clean(input.get("server"), 300);
+                if (!server.isEmpty()) PushHttp.validateOutboundUrl(server, java.util.Set.of(), true);
                 config.put("key", key);
-                config.put("server", clean(input.get("server"), 300));
+                config.put("server", server);
             }
             case "NTFY" -> {
                 String topic = clean(input.get("topic"), 120);
@@ -292,8 +318,10 @@ public class PushService {
                 if (!topic.matches("^[A-Za-z0-9_-]{4,}$")) {
                     throw new IllegalArgumentException("ntfy 主题只能用字母、数字、下划线和短横线，至少 4 位");
                 }
+                String server = clean(input.get("server"), 300);
+                if (!server.isEmpty()) PushHttp.validateOutboundUrl(server, java.util.Set.of(), true);
                 config.put("topic", topic);
-                config.put("server", clean(input.get("server"), 300));
+                config.put("server", server);
                 config.put("token", clean(input.get("token"), 300));
             }
             case "EMAIL" -> {

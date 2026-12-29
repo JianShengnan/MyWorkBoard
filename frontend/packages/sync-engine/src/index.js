@@ -228,7 +228,8 @@ export class SyncEngine {
             baseRevision: item.baseRevision,
             base,
             payload: stripLocal(item.record),
-            createdAt: pending?.createdAt || now
+            createdAt: pending?.createdAt || now,
+            seq: pending?.seq ?? nextOplogSeq()
           })
         }
       }
@@ -261,7 +262,8 @@ export class SyncEngine {
               baseRevision: item.baseRevision,
               base,
               payload: stripLocal(item.record),
-              createdAt: pending?.createdAt || now
+              createdAt: pending?.createdAt || now,
+              seq: pending?.seq ?? nextOplogSeq()
             })
           }
           if (pending) {
@@ -281,6 +283,7 @@ export class SyncEngine {
   async pendingOperations(bookId) {
     return (await this.readAll('oplog'))
       .filter(item => !bookId || String(item.bookId) === String(bookId))
+      .sort(compareOplogOrder)
       .map(stripLocal)
   }
 
@@ -393,6 +396,20 @@ export class SyncEngine {
             createdAt: new Date().toISOString()
           })
           await this.removeStore('oplog', operation.opId)
+          // 服务端拒绝或无权限时回滚本地乐观写入，避免 UI 永久残留无法同步的脏数据
+          const entityStore = this.storeName(operation.entityType)
+          const key = entityKey(bookId, operation.entityId)
+          if (operation.base) {
+            await this.write(entityStore, {
+              ...operation.base,
+              key,
+              id: operation.entityId,
+              bookId
+            })
+          } else {
+            await this.removeStore(entityStore, key)
+          }
+          this.markTouched(entityStore, key)
         }
       }
       if (!retried) break
@@ -510,15 +527,20 @@ export class SyncEngine {
       }
       await this.writeMany(store, [...writes.values()])
       // 记录本轮真正落库的 key：调用方据此做增量刷新，不必把整库重读重排一遍
-      const touched = this.touchedKeys || (this.touchedKeys = new Map())
-      let touchedStore = touched.get(store)
-      if (!touchedStore) {
-        touchedStore = new Set()
-        touched.set(store, touchedStore)
-      }
-      for (const key of [...writes.keys(), ...purged]) touchedStore.add(String(key))
+      for (const key of [...writes.keys(), ...purged]) this.markTouched(store, key)
     }))
     return results
+  }
+
+  markTouched(store, key) {
+    if (!store || key === undefined || key === null) return
+    const touched = this.touchedKeys || (this.touchedKeys = new Map())
+    let touchedStore = touched.get(store)
+    if (!touchedStore) {
+      touchedStore = new Set()
+      touched.set(store, touchedStore)
+    }
+    touchedStore.add(String(key))
   }
 
   /**
@@ -811,6 +833,20 @@ function cloneSerializable(value, seen = new WeakMap()) {
     if (cloned !== undefined) result[key] = cloned
   }
   return result
+}
+
+let oplogSequence = 0
+
+function nextOplogSeq() {
+  oplogSequence += 1
+  return oplogSequence
+}
+
+function compareOplogOrder(left, right) {
+  const leftTime = String(left?.createdAt || '')
+  const rightTime = String(right?.createdAt || '')
+  if (leftTime !== rightTime) return leftTime.localeCompare(rightTime)
+  return Number(left?.seq || 0) - Number(right?.seq || 0)
 }
 
 function randomId() {

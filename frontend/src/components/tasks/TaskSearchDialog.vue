@@ -157,6 +157,7 @@ import {
   searchCriteriaFromQuery, searchCriteriaToQuery
 } from './taskSearch.js'
 import { useTasksStore } from '../../stores/tasks.js'
+import { scopedStorageKey } from '../../utils/accountScope.js'
 import { apiListTaskFilters } from '../../../packages/api-client/src/index.js'
 import { closeTaskSearch, searchDialogOpen, searchDialogSeed } from '../../utils/searchBus.js'
 
@@ -254,9 +255,13 @@ function close() {
   closeTaskSearch()
 }
 
+function historyStorageKey() {
+  return scopedStorageKey(HISTORY_KEY, store.accountScope)
+}
+
 function loadHistory() {
   try {
-    const raw = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]')
+    const raw = JSON.parse(localStorage.getItem(historyStorageKey()) || '[]')
     history.value = Array.isArray(raw) ? raw.filter(item => typeof item === 'string').slice(0, 8) : []
   } catch {
     history.value = []
@@ -267,12 +272,12 @@ function pushHistory(value) {
   const text = String(value || '').trim()
   if (!text) return
   history.value = [text, ...history.value.filter(item => item !== text)].slice(0, 8)
-  localStorage.setItem(HISTORY_KEY, JSON.stringify(history.value))
+  localStorage.setItem(historyStorageKey(), JSON.stringify(history.value))
 }
 
 function clearHistory() {
   history.value = []
-  localStorage.removeItem(HISTORY_KEY)
+  localStorage.removeItem(historyStorageKey())
 }
 
 function applyHistory(value) {

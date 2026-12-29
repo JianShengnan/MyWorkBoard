@@ -427,3 +427,42 @@ test('远端推回的实体是投影时保留本地已有字段（createdAt 不�
   assert.equal(task.createdAt, '2026-01-01T00:00:00.000Z')
   assert.equal(task.itemKind, 'TASK')
 })
+
+test('待推送 oplog 按创建时间与序号保持因果顺序（不随随机 opId 乱序）', async () => {
+  const { createTaskSyncEngine } = await import('./index.js')
+  const engine = createTaskSyncEngine({ dbName: 'tasks:causal-order' })
+  await engine.put('task-list', { id: 'list-1', name: '新清单', revision: 0 }, { bookId: 'tasks', opId: 'z-list-op' })
+  await engine.put('task', { id: 'task-1', listId: 'list-1', title: '清单下任务', revision: 0 }, { bookId: 'tasks', opId: 'a-task-op' })
+
+  const ops = await engine.pendingOperations('tasks')
+  assert.deepEqual(ops.map(op => op.opId), ['z-list-op', 'a-task-op'])
+})
+
+test('服务端 REJECTED 或 FORBIDDEN 时自动回滚本地乐观实体', async () => {
+  const { createTaskSyncEngine } = await import('./index.js')
+  const engine = createTaskSyncEngine({
+    dbName: 'tasks:reject-rollback',
+    transport: {
+      push: async (_bookId, operations) => ({
+        results: operations.map(op => ({
+          opId: op.opId,
+          status: op.entityId === 'existing-task' ? 'FORBIDDEN' : 'REJECTED',
+          message: 'rejected'
+        }))
+      }),
+      pull: async (_bookId, cursor) => ({ cursor, operations: [] })
+    }
+  })
+
+  await engine.put('task', { id: 'existing-task', title: '旧标题', revision: 1 }, { bookId: 'tasks', recordOp: false })
+  await engine.put('task', { id: 'existing-task', title: '非法修改', revision: 1 }, { bookId: 'tasks', opId: 'op-update', baseRevision: 1 })
+  await engine.put('task', { id: 'new-task', title: '非法新建', revision: 0 }, { bookId: 'tasks', opId: 'op-create', baseRevision: 0 })
+
+  const summary = await engine.sync('tasks')
+  assert.equal((await engine.get('task', 'existing-task', { bookId: 'tasks' })).title, '旧标题')
+  assert.equal(await engine.get('task', 'new-task', { bookId: 'tasks' }), undefined)
+  assert.equal((await engine.pendingOperations('tasks')).length, 0)
+  assert.equal((await engine.rejected('tasks')).length, 2)
+  assert.ok(summary.changed.tasks.includes('tasks:existing-task'))
+  assert.ok(summary.changed.tasks.includes('tasks:new-task'))
+})

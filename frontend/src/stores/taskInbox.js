@@ -33,7 +33,24 @@ export const useTaskInboxStore = defineStore('taskInbox', {
         reconnectTimer = window.setTimeout(() => this.connect(), 30_000)
       })
     },
-    disconnect() { streamController?.abort(); streamController = undefined; clearInterval(pollingTimer); clearTimeout(reconnectTimer); pollingTimer = undefined; reconnectTimer = undefined; this.connected = false },
+    disconnect() {
+      streamController?.abort()
+      streamController = undefined
+      clearInterval(pollingTimer)
+      clearTimeout(reconnectTimer)
+      pollingTimer = undefined
+      reconnectTimer = undefined
+      this.reset()
+    },
+    reset() {
+      this.messages = []
+      this.unread = 0
+      this.overdue = 0
+      this.total = 0
+      this.loading = false
+      this.connected = false
+      this.error = ''
+    },
     async markRead(ids) { const count = await apiReadTaskInbox({ ids, all: false }); await this.refresh(); return count },
     async markAllRead() { await apiReadTaskInbox({ ids: [], all: true }); await this.refresh() },
     async clearRead() { await apiClearTaskInbox(); await this.refresh() }

@@ -1805,7 +1805,7 @@ public class TaskService {
 
     private void ensureUniqueTagName(long userId, String name, String publicId) {
         long count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM task_tag WHERE user_id=? AND normalized_name=? " +
-                "AND (? IS NULL OR public_id<>?)", Long.class, userId, name.toLowerCase(Locale.ROOT), publicId, publicId);
+                "AND deleted=FALSE AND (? IS NULL OR public_id<>?)", Long.class, userId, name.toLowerCase(Locale.ROOT), publicId, publicId);
         if (count > 0) throw new ConflictException("标签名称已存在", 0);
     }
 
@@ -1829,7 +1829,9 @@ public class TaskService {
     }
 
     private int nextOrder(String table, long userId) {
-        if (!List.of("task_list", "task_tag").contains(table)) throw new IllegalArgumentException("排序资源无效");
+        if (!List.of("task_list", "task_list_group", "task_tag").contains(table)) {
+            throw new IllegalArgumentException("排序资源无效");
+        }
         return jdbcTemplate.queryForObject("SELECT COALESCE(MAX(sort_order),-1)+1 FROM " + table + " WHERE user_id=?",
                 Integer.class, userId);
     }

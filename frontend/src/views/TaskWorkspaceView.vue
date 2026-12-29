@@ -1435,12 +1435,6 @@
         <footer><button type="button" @click="focusEstimateOpen = false">取消</button><button type="submit" class="clone-primary-button">开始专注</button></footer>
       </form>
     </Dialog>
-    <Dialog v-model:open="focusEstimateOpen" title="预计番茄时长">
-      <form class="clone-template-form" @submit.prevent="confirmEstimatedFocus">
-        <label class="clone-focus-estimate-field">时长（分钟）<input v-model.number="focusEstimateMinutes" type="number" min="1" max="180" aria-label="预计番茄时长（分钟）" /></label>
-        <footer><button type="button" @click="focusEstimateOpen = false">取消</button><button type="submit" class="clone-primary-button">开始专注</button></footer>
-      </form>
-    </Dialog>
     <Dialog v-model:open="deleteTaskConfirmOpen" :title="deleteTaskTargets.length > 1 ? `删除 ${deleteTaskTargets.length} 项任务` : '删除任务'" content-class="clone-delete-task-dialog">
       <div class="clone-confirmation">
         <p v-if="deleteTaskTargets.length === 1">确定删除任务“{{ deleteTaskTargets[0].title }}”吗？</p>
@@ -1486,6 +1480,7 @@ import {
   provide,
   reactive,
   ref,
+  shallowRef,
   TransitionGroup,
   watch,
 } from "vue";
@@ -1625,6 +1620,7 @@ import { useDayClock } from "../utils/dayClock.js";
 import { uuid } from "../utils/uuid.js";
 import { copyText } from "../utils/clipboard.js";
 import { useTaskFocusStore } from "../stores/taskFocus.js";
+import { scopedStorageKey } from "../utils/accountScope.js";
 import { message } from "../services/message.js";
 import {
   apiGetTaskSidebarPreferences,
@@ -2019,7 +2015,19 @@ const filterDraftValid = computed(() => {
   }
   return organizationDialog.filter.dueRange !== "CUSTOM" || Boolean(organizationDialog.filter.dueStart && organizationDialog.filter.dueEnd && organizationDialog.filter.dueEnd > organizationDialog.filter.dueStart);
 });
-const selectedTask = ref(null);
+const selectedTaskId = ref("");
+const selectedTaskFallback = shallowRef(null);
+const selectedTask = computed({
+  get() {
+    if (!selectedTaskId.value) return null;
+    void store.tasks;
+    return store.getTaskById(selectedTaskId.value) || selectedTaskFallback.value;
+  },
+  set(task) {
+    selectedTaskId.value = task?.publicId || "";
+    selectedTaskFallback.value = task && !store.getTaskById(task.publicId) ? task : null;
+  },
+});
 // 笔记与任务共用一条记录：形态由所在清单类型决定（后续支持条目级类型）
 const isNoteSelected = computed(() => Boolean(selectedTask.value && isNoteTask(selectedTask.value)));
 const detailParentPickerOpen = ref(false);
@@ -6473,18 +6481,22 @@ const quickRepeatSnapshot = ref(null);
 const quickEndPanel = ref("");
 const quickEndCountDraft = ref(10);
 const quickEndCalendarMonth = ref(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
-const quickReminderRecent = ref((() => {
+function quickReminderRecentStorageKey() {
+  return scopedStorageKey(QUICK_REMINDER_RECENT_KEY, store.accountScope);
+}
+function loadQuickReminderRecent() {
   try {
-    const raw = JSON.parse(localStorage.getItem(QUICK_REMINDER_RECENT_KEY) || "[]");
+    const raw = JSON.parse(localStorage.getItem(quickReminderRecentStorageKey()) || "[]");
     return Array.isArray(raw) ? raw.filter(value => typeof value === "string") : [];
   } catch {
     return [];
   }
-})());
+}
+const quickReminderRecent = ref(loadQuickReminderRecent());
 function rememberQuickReminderPreset(preset) {
   if (!preset || preset === "CUSTOM") return;
   quickReminderRecent.value = [preset, ...quickReminderRecent.value.filter(value => value !== preset)].slice(0, 5);
-  try { localStorage.setItem(QUICK_REMINDER_RECENT_KEY, JSON.stringify(quickReminderRecent.value)); } catch { /* 忽略存储失败 */ }
+  try { localStorage.setItem(quickReminderRecentStorageKey(), JSON.stringify(quickReminderRecent.value)); } catch { /* 忽略存储失败 */ }
 }
 const quickShowEndRow = computed(() => Boolean(buildQuickRepeatRule(quickRepeat)));
 const quickEndLabel = computed(() => {
@@ -8292,17 +8304,14 @@ watch(
     }
   },
 );
-watch(
-  () => store.tasks,
-  () => {
-    if (selectedTask.value?.publicId)
-      selectedTask.value =
-        store.tasks.find(
-          (item) => item.publicId === selectedTask.value.publicId,
-        ) || null;
-  },
-  { deep: true },
-);
+let sidebarMediaQuery = null;
+let narrowDetailMediaQuery = null;
+
+watch(() => store.accountScope, () => {
+  loadSavedTaskTemplates();
+  quickReminderRecent.value = loadQuickReminderRecent();
+}, { immediate: true });
+
 onMounted(() => {
   // 完成音效的 AudioContext 首次创建要几百毫秒，别等用户点第一次「完成」时才建
   prewarmCompleteSound();
@@ -8318,7 +8327,6 @@ onMounted(() => {
   const sidebarPreferencesLoad = loadSidebarPreferences(filtersLoad);
   miniCalendarMonth.value = new Date(selectedDate.value.getFullYear(), selectedDate.value.getMonth(), 1);
   const storeInit = store.init({ waitForRemote: false });
-  watch(() => store.accountScope, loadSavedTaskTemplates, { immediate: true });
   const taskSettingsLoad = apiGetTaskSettings().then(settings => { if (settings) quickAddSettings.value = settings; }).catch(() => {});
   const miniCalendarLoad = loadMiniCalendar();
   void Promise.allSettled([storeInit, taskSettingsLoad, filtersLoad, sidebarPreferencesLoad, miniCalendarLoad]).then(results => {
@@ -8341,8 +8349,10 @@ onMounted(() => {
   window.addEventListener("keydown", onKeydown);
   window.addEventListener("popstate", onDetailHistoryPopState);
   window.addEventListener("task:manual-sync", handleManualSync);
-  window.matchMedia("(max-width: 900px)").addEventListener("change", handleSidebarViewportChange);
-  window.matchMedia("(max-width: 1279px)").addEventListener("change", handleNarrowDetailChange);
+  sidebarMediaQuery = window.matchMedia("(max-width: 900px)");
+  narrowDetailMediaQuery = window.matchMedia("(max-width: 1279px)");
+  sidebarMediaQuery.addEventListener("change", handleSidebarViewportChange);
+  narrowDetailMediaQuery.addEventListener("change", handleNarrowDetailChange);
 });
 watch(() => store.online, online => {
   if (online && pendingQuickAttachmentBatches.value.length) void retryQuickAttachments();
@@ -8382,8 +8392,10 @@ onBeforeUnmount(() => {
     inlineDescriptionSyncHold = null;
     void saveInlineDescription().catch(() => {}).finally(() => store.releaseSyncHold(token));
   }
-  window.matchMedia("(max-width: 900px)").removeEventListener("change", handleSidebarViewportChange);
-  window.matchMedia("(max-width: 1279px)").removeEventListener("change", handleNarrowDetailChange);
+  sidebarMediaQuery?.removeEventListener("change", handleSidebarViewportChange);
+  narrowDetailMediaQuery?.removeEventListener("change", handleNarrowDetailChange);
+  sidebarMediaQuery = null;
+  narrowDetailMediaQuery = null;
 });
 
 const SidebarSection = {

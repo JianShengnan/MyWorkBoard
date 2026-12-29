@@ -57,12 +57,26 @@ const PAGE_CONCURRENCY = 5
 const LOCAL_WRITE_BATCH = 500
 const LIST_GROUPS_CACHE_META_KEY = 'task-list-groups-cache'
 const COUNTDOWN_GROUPS_CACHE_META_KEY = 'countdown-groups-cache'
+function pushTier(operation) {
+  const isDelete = operation.operation === 'DELETE'
+  const type = operation.entityType
+  if (!isDelete) {
+    if (type === 'task-list' || type === 'task-tag' || type === 'habit' || type === 'countdown') return 0
+    if (type === 'habit-checkin') return 1
+    if (type === 'task') return operation.payload?.parentId ? 2 : 1
+    return 1
+  }
+  if (type === 'task') return operation.payload?.parentId ? 3 : 4
+  if (type === 'habit-checkin') return 3
+  return 5
+}
+
 const transport = {
   push: async (_scope, operations) => {
     const blockedIds = new Set((await engine.conflicts(SCOPE)).map(item => item.operation?.opId || item.id))
     const ready = operations.filter(operation => !blockedIds.has(operation.opId))
     if (!ready.length) return { results: [] }
-    return apiPushTaskSync([...ready].sort((a, b) => Number(a.operation === 'DELETE') - Number(b.operation === 'DELETE')).map(({ bookId, payload, ...operation }) => {
+    return apiPushTaskSync([...ready].sort((a, b) => pushTier(a) - pushTier(b)).map(({ bookId, payload, ...operation }) => {
     const excluded = ['bookId', 'updatedAt', ...(operation.entityType === 'task-list' ? ['groupId'] : [])]
     const clean = payload ? Object.fromEntries(Object.entries(payload).filter(([key]) => !excluded.includes(key))) : payload
     if (clean && ['habit', 'habit-checkin', 'countdown'].includes(operation.entityType)) {

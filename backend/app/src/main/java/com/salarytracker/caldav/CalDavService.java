@@ -60,17 +60,21 @@ public class CalDavService {
     private final JdbcTemplate jdbc;
     private final RestClient client;
     private final String baseUrl;
+    private final String publicBaseUrl;
     private final String username;
     private final String password;
     private final TaskService tasks;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public CalDavService(JdbcTemplate jdbc, TaskService tasks,
                          @Value("${app.caldav.url:}") String baseUrl,
+                         @Value("${app.caldav.public-url:}") String publicBaseUrl,
                          @Value("${app.caldav.username:}") String username,
                          @Value("${app.caldav.password:}") String password) {
         this.jdbc = jdbc;
         this.tasks = tasks;
         this.baseUrl = baseUrl == null ? "" : baseUrl.trim();
+        this.publicBaseUrl = publicBaseUrl == null ? "" : publicBaseUrl.trim();
         this.username = username == null ? "" : username.trim();
         this.password = password == null ? "" : password;
         HttpClient httpClient = HttpClient.newBuilder()
@@ -80,6 +84,10 @@ public class CalDavService {
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
         factory.setReadTimeout(Duration.ofSeconds(20));
         this.client = RestClient.builder().requestFactory(factory).build();
+    }
+
+    public CalDavService(JdbcTemplate jdbc, TaskService tasks, String baseUrl, String username, String password) {
+        this(jdbc, tasks, baseUrl, "", username, password);
     }
 
     public record SyncStatus(boolean configured, boolean enabled, String url, String username,
@@ -102,18 +110,23 @@ public class CalDavService {
     }
 
     public SyncStatus status(long userId) {
+        String defaultPath = defaultCollection(userId);
         List<SyncStatus> rows = jdbc.query("SELECT enabled,collection_path,last_synced_at,last_event_count,last_error " +
                         "FROM caldav_sync WHERE user_id=?",
                 (result, index) -> new SyncStatus(configured(), result.getBoolean(1), publicUrl(),
-                        username, result.getString(2), text(result.getTimestamp(3)),
+                        username, normalizeCollection(userId, result.getString(2)), text(result.getTimestamp(3)),
                         result.getInt(4), result.getString(5)), userId);
         if (!rows.isEmpty()) return rows.get(0);
-        return new SyncStatus(configured(), true, publicUrl(), username, "/workboard/workboard/", null, 0, null);
+        return new SyncStatus(configured(), true, publicUrl(), username, defaultPath, null, 0, null);
     }
 
-    /** 客户端要用公网地址（带 /dav 前缀），后端内部走 salary-radicale:5232。 */
+    /** 客户端公网地址通过 app.caldav.public-url 外置配置，避免硬编码域名。 */
     public String publicUrl() {
-        return configured() ? "https://jsn1024.cn/dav/" : "";
+        if (!configured()) return "";
+        if (!publicBaseUrl.isEmpty()) {
+            return publicBaseUrl.endsWith("/") ? publicBaseUrl : publicBaseUrl + "/";
+        }
+        return "";
     }
 
     public void setEnabled(long userId, boolean enabled) {
@@ -122,13 +135,50 @@ public class CalDavService {
     }
 
     private void ensureRow(long userId) {
-        jdbc.update("INSERT IGNORE INTO caldav_sync(user_id,enabled) VALUES(?,TRUE)", userId);
+        jdbc.update("INSERT IGNORE INTO caldav_sync(user_id,enabled,collection_path) VALUES(?,TRUE,?)",
+                userId, defaultCollection(userId));
     }
 
     private String collection(long userId) {
         List<String> rows = jdbc.query("SELECT collection_path FROM caldav_sync WHERE user_id=?",
                 (result, index) -> result.getString(1), userId);
-        return rows.isEmpty() ? "/workboard/workboard/" : rows.get(0);
+        return rows.isEmpty() ? defaultCollection(userId) : normalizeCollection(userId, rows.get(0));
+    }
+
+    private String defaultCollection(long userId) {
+        return "/" + username + "/u-" + userId + "/";
+    }
+
+    private String normalizeCollection(long userId, String configuredPath) {
+        if (configuredPath == null || configuredPath.isBlank() || "/workboard/workboard/".equals(configuredPath)) {
+            return defaultCollection(userId);
+        }
+        return configuredPath;
+    }
+
+    private void ensureCollection(String collection) {
+        String path = collection.endsWith("/") ? collection : collection + "/";
+        String mkcolBody = """
+                <?xml version="1.0" encoding="utf-8"?>
+                <D:mkcol xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">
+                  <D:set><D:prop><D:resourcetype><D:collection/><C:calendar/></D:resourcetype></D:prop></D:set>
+                </D:mkcol>""";
+        try {
+            client.method(org.springframework.http.HttpMethod.valueOf("MKCOL"))
+                    .uri(baseUrl + path)
+                    .header("Authorization", authorization())
+                    .header("Content-Type", "application/xml; charset=utf-8")
+                    .body(mkcolBody)
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (org.springframework.web.client.HttpClientErrorException exception) {
+            // 405 Method Not Allowed means collection already exists in Radicale.
+            if (exception.getStatusCode().value() != 405) {
+                log.debug("CalDAV MKCOL {} 返回 {}", path, exception.getStatusCode());
+            }
+        } catch (RuntimeException exception) {
+            log.debug("CalDAV MKCOL {} 忽略异常：{}", path, exception.getMessage());
+        }
     }
 
     // ---------------------------------------------------------------- 同步
@@ -152,6 +202,7 @@ public class CalDavService {
         try {
             ZoneId zone = zone(userId);
             String collection = collection(userId);
+            ensureCollection(collection);
             List<Desired> desired = new ArrayList<>(taskEvents(userId, zone));
             desired.addAll(countdownEvents(userId, zone));
             desired.addAll(dayEvents(userId, zone));
@@ -418,7 +469,7 @@ public class CalDavService {
             String raw = body.toString().trim();
             if (raw.isEmpty()) continue;
             String text = raw.length() > 2000 ? raw.substring(0, 2000) : raw;
-            String uid = "day-" + day + "@workboard";
+            String uid = "day-u" + userId + "-" + day + "@workboard";
             events.add(new Desired(uid, "DAY",
                     allDayEvent(uid, dayLabel(date), text, date, date, 0),
                     sha256(text)));
@@ -578,6 +629,12 @@ public class CalDavService {
         try {
             var factory = javax.xml.parsers.DocumentBuilderFactory.newInstance();
             factory.setNamespaceAware(true);
+            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+            factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+            factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+            factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+            factory.setXIncludeAware(false);
+            factory.setExpandEntityReferences(false);
             var document = factory.newDocumentBuilder()
                     .parse(new java.io.ByteArrayInputStream(
                             response.getBody() == null ? new byte[0]

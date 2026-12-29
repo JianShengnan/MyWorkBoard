@@ -308,8 +308,15 @@ public class TaskController {
     public ResponseEntity<Resource> downloadAttachment(@PathVariable String publicId, @PathVariable String attachmentId) {
         TaskAttachmentService.Download download = attachmentService.download(publicId, attachmentId);
         Attachment metadata = download.metadata();
-        return ResponseEntity.ok().contentType(MediaType.parseMediaType(metadata.mimeType()))
+        MediaType mediaType;
+        try {
+            mediaType = MediaType.parseMediaType(metadata.mimeType());
+        } catch (Exception ignored) {
+            mediaType = MediaType.APPLICATION_OCTET_STREAM;
+        }
+        return ResponseEntity.ok().contentType(mediaType)
                 .contentLength(metadata.sizeBytes())
+                .header("X-Content-Type-Options", "nosniff")
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
                         .filename(metadata.fileName(), java.nio.charset.StandardCharsets.UTF_8).build().toString())
                 .body(download.resource());

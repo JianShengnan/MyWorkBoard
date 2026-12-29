@@ -8,6 +8,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.InvalidMediaTypeException;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -149,21 +151,40 @@ public class TaskAttachmentService {
     }
 
     private String fileName(String raw) {
-        String name = raw == null ? "附件" : Path.of(raw).getFileName().toString().trim();
-        if (name.isBlank() || name.length() > 255 || name.contains("\0")) throw new IllegalArgumentException("附件名称无效");
+        if (raw == null) return "附件";
+        String normalized = raw.replace('\\', '/').trim();
+        Path fileNamePath = normalized.isEmpty() ? null : Path.of(normalized).getFileName();
+        String name = fileNamePath == null ? "" : fileNamePath.toString().trim();
+        if (name.isBlank() || name.length() > 255 || name.contains("\0") || ".".equals(name) || "..".equals(name)) {
+            throw new IllegalArgumentException("附件名称无效");
+        }
         return name;
     }
 
     private String mime(String raw, String fileName) {
-        String value = raw == null || raw.isBlank() ? "application/octet-stream" : raw.toLowerCase(Locale.ROOT);
+        String baseType = "application/octet-stream";
+        if (raw != null && !raw.isBlank()) {
+            try {
+                MediaType parsed = MediaType.parseMediaType(raw.trim());
+                baseType = (parsed.getType() + "/" + parsed.getSubtype()).toLowerCase(Locale.ROOT);
+            } catch (InvalidMediaTypeException ignored) {
+                baseType = "application/octet-stream";
+            }
+        }
         String lowerName = fileName.toLowerCase(Locale.ROOT);
-        if (value.equals("application/x-msdownload") || value.equals("application/x-sh") || value.equals("text/html") ||
-                value.equals("image/svg+xml") || value.equals("application/javascript") || value.equals("text/javascript") ||
-                lowerName.endsWith(".html") || lowerName.endsWith(".htm") || lowerName.endsWith(".svg") ||
-                lowerName.endsWith(".js") || lowerName.endsWith(".mjs") || lowerName.endsWith(".cjs") || lowerName.endsWith(".sh")) {
+        if (baseType.equals("application/x-msdownload") || baseType.equals("application/x-sh")
+                || baseType.equals("text/html") || baseType.equals("application/xhtml+xml")
+                || baseType.equals("text/xml") || baseType.equals("application/xml")
+                || baseType.equals("image/svg+xml") || baseType.equals("application/javascript")
+                || baseType.equals("text/javascript") || baseType.equals("application/x-javascript")
+                || lowerName.endsWith(".html") || lowerName.endsWith(".htm") || lowerName.endsWith(".xhtml")
+                || lowerName.endsWith(".svg") || lowerName.endsWith(".xml")
+                || lowerName.endsWith(".js") || lowerName.endsWith(".mjs") || lowerName.endsWith(".cjs")
+                || lowerName.endsWith(".sh") || lowerName.endsWith(".exe") || lowerName.endsWith(".bat")
+                || lowerName.endsWith(".cmd") || lowerName.endsWith(".ps1")) {
             throw new IllegalArgumentException("不支持的附件类型");
         }
-        return value.length() > 128 ? "application/octet-stream" : value;
+        return baseType.length() > 128 ? "application/octet-stream" : baseType;
     }
 
     private String sha256(Path path) throws IOException {

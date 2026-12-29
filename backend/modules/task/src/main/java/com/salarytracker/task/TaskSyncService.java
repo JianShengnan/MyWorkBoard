@@ -27,6 +27,7 @@ import com.salarytracker.task.TaskEfficiencyModels.HabitCommand;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
 import java.util.ArrayList;
@@ -60,19 +61,20 @@ public class TaskSyncService {
                 results.stream().filter(result -> result.status() == SyncStatus.DUPLICATE).count());
     }
 
+    @Transactional(readOnly = true)
     public SyncPullResponse pull(long cursor, int limit) {
         long userId = currentUser.id();
-        long max = jdbc.queryForObject("SELECT COALESCE(MAX(id),0) FROM task_sync_oplog WHERE user_id=?",
+        long max = jdbc.queryForObject("SELECT COALESCE(MAX(sync_seq),0) FROM task_sync_oplog WHERE user_id=?",
                 Long.class, userId);
-        long min = jdbc.queryForObject("SELECT COALESCE(MIN(id),0) FROM task_sync_oplog WHERE user_id=?",
+        long min = jdbc.queryForObject("SELECT COALESCE(MIN(sync_seq),0) FROM task_sync_oplog WHERE user_id=?",
                 Long.class, userId);
         if (cursor < 0 || cursor > max || cursor > 0 && min > 0 && cursor < min - 1) {
             throw new SyncResetRequiredException("任务同步游标已失效，请重新下载当前用户任务");
         }
         int safeLimit = Math.min(Math.max(limit, 1), 500);
-        List<SyncChange> changes = jdbc.query("SELECT id,op_id,entity_type,entity_id,operation,payload_json,created_at " +
-                        "FROM task_sync_oplog WHERE user_id=? AND id>? ORDER BY id LIMIT ?",
-                (result, rowNum) -> new SyncChange(result.getLong("id"), result.getString("op_id"),
+        List<SyncChange> changes = jdbc.query("SELECT sync_seq,op_id,entity_type,entity_id,operation,payload_json,created_at " +
+                        "FROM task_sync_oplog WHERE user_id=? AND sync_seq>? ORDER BY sync_seq LIMIT ?",
+                (result, rowNum) -> new SyncChange(result.getLong("sync_seq"), result.getString("op_id"),
                         result.getString("entity_type"), result.getString("entity_id"),
                         SyncAction.valueOf(result.getString("operation")),
                         readEntity(result.getString("payload_json")), timestamp(result.getTimestamp("created_at"))),

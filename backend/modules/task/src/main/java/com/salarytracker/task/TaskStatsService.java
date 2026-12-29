@@ -423,12 +423,13 @@ public class TaskStatsService {
         return Math.max(1, ChronoUnit.DAYS.between(start, today) + 1);
     }
 
-    /** 真实排名：已完成任务数在全站有任务数据的用户里的百分比位置（含 0 完成的用户）。 */
+    /** 真实排名：基于 user_task_stats 汇总表计算已完成任务数百分位，避免跨用户全表扫 task。 */
     private int percentile(long userId, long completed) {
-        Long total = jdbc.queryForObject("SELECT COUNT(DISTINCT user_id) FROM task WHERE deleted=0", Long.class);
+        jdbc.update("INSERT INTO user_task_stats(user_id,completed_count) VALUES(?,?) " +
+                "ON DUPLICATE KEY UPDATE completed_count=VALUES(completed_count)", userId, completed);
+        Long total = jdbc.queryForObject("SELECT COUNT(*) FROM user_task_stats", Long.class);
         if (total == null || total <= 1) return 50;
-        Long below = jdbc.queryForObject("SELECT COUNT(*) FROM (SELECT user_id, SUM(status='COMPLETED') c " +
-                        "FROM task WHERE deleted=0 GROUP BY user_id) u WHERE u.c < ?",
+        Long below = jdbc.queryForObject("SELECT COUNT(*) FROM user_task_stats WHERE completed_count < ?",
                 Long.class, completed);
         return (int) Math.max(1, Math.min(99, Math.round((below == null ? 0 : below) * 100d / total)));
     }
