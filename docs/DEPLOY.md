@@ -1,5 +1,13 @@
 # 部署说明
 
+## 2026-12-30 「拾序」移动端 PWA 与图标全套发布（f8b429a）
+
+- 提交 `cb549c1`、`f8b429a` 已推送至远程 `origin/main`，本轮为纯前端与 Nginx 缓存配置发布（`git diff 1887e75..f8b429a -- backend` 为空）：接入 `vite-plugin-pwa`、全套「拾序」叠层手账卡图标（`pwa-192x192.png`、`pwa-512x512.png`、`pwa-maskable-512x512.png`、`apple-touch-icon.png`、`favicon.svg`）、底部手动确认更新提示组件 `PwaUpdatePrompt.vue`，并在 Workbox `navigateFallbackDenylist` 排除 `/api`、`/mcp`、`/dav`、`/oauth`、`/.well-known`、`/v3/api-docs`、`/swagger-ui` 及同域 `/exam`。
+- 仅构建并替换 `salary-frontend` 容器，同时增量补丁宿主机 `/home/ubuntu/salary-tracker/nginx-locations.conf`（保留 `/exam/` 代理块，为 `/manifest.webmanifest` 设置 `default_type application/manifest+json` 与 `no-cache`，为 `/sw.js`、`registerSW.js` 设置 `no-cache`）；`salary-backend`（`salary-backend:777554b`）、`salary-mysql`、`salary-radicale`、`salary-ntfy` 全程未动。
+- 前端镜像：`salary-frontend:f8b429a`（`linux/amd64`，镜像 ID `sha256:f1defeca1184343a48f1b18b658af926160c33a771e6bd2187dd6604d92aec81`，70,255,817 字节，入口 `/assets/index-DKog-4tb.js`、`/manifest.webmanifest`、`/sw.js`）。
+- 回滚物资：`salary-frontend:pre-f8b429a`（原 `06d96c6`）、编排备份 `docker-compose.prod.yml.bak.f8b429a`、Nginx 配置备份 `nginx-locations.conf.bak.f8b429a`，`DEPLOYED_RELEASE` 已更新为 `f8b429a`。
+- 公网验收：`https://jsn1024.cn/api/health`（`200`，`{"ok":true}`）、`/`（`200`，标题 `拾序`、已加载 `/assets/index-DKog-4tb.js` 与 `manifest` / `apple-touch-icon`）、`/manifest.webmanifest`（`200`，`content-type: application/manifest+json`，`cache-control: no-cache, must-revalidate`）、`/sw.js`（`200`，`cache-control: no-cache, must-revalidate`，含 `exam` 排除规则）、全部 PWA 图标与 `/exam/` 均返回 `200`。
+
 ## 2026-12-30 任务工作台习惯右键菜单空引用崩溃紧急热修复（06d96c6）
 
 - 提交 `06d96c6` 已推送至远程 `origin/main`，本轮为纯前端紧急修复（`git diff 105055e..06d96c6 -- backend` 为空）：修复 `bfc1ecd` 将习惯右键菜单抽离为 `<HabitContextMenu :done="habitDone(habitContext.habit)" />` 后，菜单关闭态 `habitContext.habit` 为 `null` 且存在习惯打卡记录时 `habitDone(habit)` 访问 `habit.publicId` 抛出 `TypeError` 导致 `/tasks/*` 整页白屏渲染报错的问题。
