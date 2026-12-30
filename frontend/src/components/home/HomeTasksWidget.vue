@@ -127,6 +127,7 @@ import HabitLogDialog from '../habits/HabitLogDialog.vue'
 import { useTasksStore } from '../../stores/tasks.js'
 import { message } from '../../services/message.js'
 import { dateKeyOf, overdueDays, taskBuckets } from './homeMetrics.js'
+import { homeQuickAddTaskPayload } from './homeWidgetEdits.js'
 import { currentStreak, dayState, scheduledOn } from '../habits/habitUtils.js'
 
 defineProps({ editing: Boolean })
@@ -317,18 +318,16 @@ async function deleteHabit(habit) {
 }
 
 async function addTask() {
-  const title = draft.value.trim()
-  if (!title || adding.value) return
+  const payload = homeQuickAddTaskPayload({
+    title: draft.value,
+    listId: tasksStore.inbox?.publicId || '',
+    todayKey: dateKeyOf(new Date())
+  })
+  if (!payload || adding.value) return
   adding.value = true
   addError.value = ''
   try {
-    await tasksStore.create({
-      title,
-      listId: tasksStore.inbox?.publicId || '',
-      priority: 'NONE',
-      dueAt: `${todayKey}T00:00`,
-      allDay: true
-    })
+    await tasksStore.create(payload)
     draft.value = ''
     message.success('任务已添加')
   } catch (error) {

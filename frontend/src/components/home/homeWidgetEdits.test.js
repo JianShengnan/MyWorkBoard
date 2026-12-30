@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  budgetAmountUpdate, punchUpdate, taskDateClear, taskDateUpdate, taskPriorityUpdate,
-  taskTitleUpdate, TASK_PRIORITIES
+  budgetAmountUpdate, homeQuickAddTaskPayload, punchUpdate, taskDateClear, taskDateUpdate,
+  taskPriorityUpdate, taskTitleUpdate, TASK_PRIORITIES
 } from './homeWidgetEdits.js'
 
 test('task title update trims input and ignores blank or unchanged titles', () => {
@@ -56,4 +56,18 @@ test('punch update validates date and clock format, clamps break time', () => {
   assert.equal(punchUpdate('2026-11-13', { start: '09:00', end: '18:30', rest: 9999 }).rest, 600)
   assert.equal(punchUpdate('2026/11/13', { start: '09:00', end: '18:00' }), null)
   assert.equal(punchUpdate('2026-11-13', { start: '', end: '18:00' }), null)
+})
+
+test('home quick-add task payload formats today dueAt as UTC ISO-8601 for sync push', () => {
+  const payload = homeQuickAddTaskPayload({ title: '  买牛奶  ', listId: 'inbox-1', todayKey: '2026-12-30' })
+  assert.deepEqual(payload, {
+    title: '买牛奶',
+    listId: 'inbox-1',
+    priority: 'NONE',
+    dueAt: new Date('2026-12-30T00:00:00').toISOString(),
+    allDay: true
+  })
+  assert.match(payload.dueAt, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
+  assert.equal(homeQuickAddTaskPayload({ title: '   ', listId: 'inbox-1', todayKey: '2026-12-30' }), null)
+  assert.equal(homeQuickAddTaskPayload({ title: '买牛奶', listId: 'inbox-1', todayKey: 'bad-date' }), null)
 })

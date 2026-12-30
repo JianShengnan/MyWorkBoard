@@ -57,6 +57,23 @@ export function taskPriorityUpdate(current, priority) {
   return { priority }
 }
 
+/** 首页「今日手账」快速添加：dueAt 必须是 UTC ISO-8601，避免同步推送被服务端拒绝 */
+export function homeQuickAddTaskPayload({ title, listId = '', todayKey = '' } = {}) {
+  const trimmed = String(title ?? '').trim().slice(0, TITLE_LIMIT)
+  if (!trimmed) return null
+  const key = String(todayKey ?? '').trim()
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return null
+  const due = new Date(`${key}T00:00:00`)
+  if (Number.isNaN(due.getTime())) return null
+  return {
+    title: trimmed,
+    listId: String(listId || ''),
+    priority: 'NONE',
+    dueAt: due.toISOString(),
+    allDay: true
+  }
+}
+
 /**
  * 预算改额：沿用 `ledgerStore.saveResource('budget', ...)` 的既有载荷。
  * 已有预算必须带 id + revision（离线引擎按 revision 合并），新增只带 monthKey。
