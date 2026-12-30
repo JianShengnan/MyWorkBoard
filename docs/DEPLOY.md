@@ -1,5 +1,18 @@
 # 部署说明
 
+## 2026-12-30 主页转账流水重复显示修复前后端联合发布（777554b）
+
+- 提交 `777554b` 已推送至远程 `origin/main`（`8e73c5b..777554b`），本轮为前后端联合修复（无数据库 schema / Flyway 变更）：
+  - 后端：`LedgerTransactionService.createTransfer` 改为沿用客户端传入的 `requestedPublicId(input)`，消除同步新建转账后本地孤儿 `clientId` 与服务端 `sourcePublicId` 并存问题；`createTransfer` / `updateTransfer` 不再向 `ledger_sync_oplog` 写入内部镜像行 `TRANSFER_IN`；`LedgerSyncService.pull` 过滤历史遗留的 `TRANSFER_IN` 变更并正常推进游标。
+  - 前端：`ledgerRecency.js` 与 `stores/ledger.js` 在 `hydrate()` / `patchCollection()` 中过滤 `TRANSFER_IN` 并按 `transferGroupId` 收敛重复转账，联网且无待同步操作时检测到旧缓存重复条目会自动触发一次 `refreshCurrentBook` 自愈本地 IndexedDB。
+- 发布前数据库逻辑备份：`backups/salary-before-777554b-20261230-091325.sql.gz`（15 MB，带 `--single-transaction --no-tablespaces`，`gzip -t` 校验通过）；`salary-mysql`（`mysql:8.0`，Up 6 weeks healthy）容器与数据卷全程未重建。
+- 生产镜像（`linux/amd64`）：
+  - `salary-backend:777554b`：由本地 Maven 产物 `salary-tracker-backend.jar` 上传至 `/home/ubuntu/salary-tracker/releases/777554b/` 在服务器本机构建，镜像 ID `sha256:6d506f5788657e6dd3cb11a4ba99207e8de56e58e0f908cbc5b75190690dfeba`（177,068,725 字节）；
+  - `salary-frontend:777554b`：由 `deploy/Dockerfile.frontend.runtime` 与本地 `npm run build` 产物构建并流式上传，镜像 ID `sha256:807a01b11e3cda264f77c09b249dd6e8caf3d6857f5a43f277cd5ef4e0b2c41e`（69,782,751 字节），入口产物 `/assets/index-Dug_B1Vd.js` 与 `/assets/index-cY7kGUcp.css`。
+- 回滚物资：旧镜像保留为 `salary-backend:pre-777554b`（原 `3f47e76`）与 `salary-frontend:pre-777554b`（原 `bfc1ecd`），编排备份为 `docker-compose.prod.yml.bak.777554b`，`DEPLOYED_RELEASE` 已更新为 `777554b`。
+- 执行 `docker compose --env-file .env -f docker-compose.prod.yml up -d --no-deps backend frontend` 切换容器：Flyway 校验 77 项迁移通过（schema 保持 `v75`），后端 14.55s 正常启动无报错，全部容器 `Up`。
+- 公网验收：`https://jsn1024.cn/api/health`（`200`，`{"ok":true}`）、`/`（`200`，入口已切换为 `/assets/index-Dug_B1Vd.js` 与 `/assets/index-cY7kGUcp.css`）、`/ledger`（`200`）、`/tasks/today`（`200`）、`/assets/index-Dug_B1Vd.js`（`200`）、`/assets/index-cY7kGUcp.css`（`200`）、`/api/v1/holidays?year=2026`（`200`）。
+
 ## 2026-12-29 窄桌面左侧栏修复、两层预算级联下拉与首页任务/习惯组件复用发布（bfc1ecd）
 
 - 提交 `bfc1ecd` 已推送至远程 `origin/main`（`0d68e30..bfc1ecd`，含 `f10f454`、`bfc1ecd`），本轮为纯前端更新：`git diff 0d68e30..bfc1ecd -- backend` 为空。涵盖任务工作台 `901–1279px` 左侧栏 320px 截断修复、两层预算范围级联下拉 `BudgetScopePicker`（账本预算设置与首页预算执行小组件共用）、首页任务小组件复用 `CalendarTaskCard`（`inline` 模式）完整编辑能力，以及首页与任务域共享 `HabitContextMenu` 右键菜单并新增「标记为未完成」。
