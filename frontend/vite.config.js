@@ -46,7 +46,7 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/(api|mcp|dav|oauth|\.well-known|v3\/api-docs|swagger-ui)/],
+        navigateFallbackDenylist: [/^\/(api|mcp|dav|oauth|\.well-known|v3\/api-docs|swagger-ui|exam)/],
         cleanupOutdatedCaches: true
       }
     })
