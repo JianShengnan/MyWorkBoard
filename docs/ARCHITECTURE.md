@@ -50,7 +50,7 @@
 | Phase 3A-D Agent/MCP | Phase 3A/3B/3D 核心闭环，Phase 3C-4 完成 | Web Agent、受控写入和 R4 审批已落地；MCP 已支持只读、PAT、OAuth 2.1 + PKCE、独立 prepare/commit scope、R2 单次提交和结果回放，R3/R4 commit 继续关闭 |
 | Phase 4 文件/RAG       | 未启动                               | 无文件域、MinIO/NAS、Tika、Qdrant 和知识库                                                                                |
 | Phase 5 洞察           | 未启动                               | 只有 `domain_event` 预留表，无事件链路和报表快照                                                                               |
-| Phase 6 打磨           | 部分提前实现                            | 已有响应式布局、主题、共享账本、自动视觉/无障碍和恢复演练；PWA、搜索及完整可观测体系未实现                                                                |
+| Phase 6 打磨           | 部分提前实现                            | 已有响应式布局、主题、共享账本、PWA（应用名「拾序」、全套图标、Workbox 静态壳预缓存与手动确认更新提示）、自动视觉/无障碍和恢复演练；搜索及完整可观测体系未实现 |
 | Future F1-F5         | 已完成规划，未编码                         | 公共/模块设置拆分、用户资料、Redis/RabbitMQ、站内信与邀请、NAS 音乐模块按独立增量推进，详见 [后续特性路线图](后续特性路线图.md)                                  |
 
 2026-09-24 执行 `mvn -pl modules/ai -am test`，platform 5/5、worktime 11/11、ledger 37 通过（1 个既有 Excel fixture 跳过）、AI 43/43；前端生产构建、TypeScript 与 OpenAPI 客户端检查通过。Agent 桌面 Chromium 全套 13/13 通过，完整记账卡片、返回编辑和多笔批次操作在桌面 WebKit 与 375px Chromium 专项 4/4 通过。第 12.6 节中的 Android Chrome 与 iOS Safari 真机验收仍需在实际设备上留档。

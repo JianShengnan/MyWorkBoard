@@ -1,5 +1,6 @@
 <template>
   <ToastViewport />
+  <PwaUpdatePrompt />
   <LoadingOverlay :open="!store.ready || navigationLoading" :label="!store.ready ? '正在初始化工作台…' : '正在切换页面…'" />
   <div v-if="store.ready" class="app-shell" :class="{ 'is-home': isHome }">
     <LoginView v-if="store.authRequired" />
@@ -55,6 +56,7 @@ import TaskModuleRail from './components/tasks/TaskModuleRail.vue'
 import TaskSearchDialog from './components/tasks/TaskSearchDialog.vue'
 import LoadingOverlay from './components/ledger/LoadingOverlay.vue'
 import ToastViewport from './components/ui/ToastViewport.vue'
+import PwaUpdatePrompt from './components/ui/PwaUpdatePrompt.vue'
 import LoginView from './views/LoginView.vue'
 import router from './router'
 import { openTaskSearch } from './utils/searchBus.js'
