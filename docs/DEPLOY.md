@@ -1,5 +1,13 @@
 # 部署说明
 
+## 2026-12-30 报表页「下一周 / 下一月」翻页按钮修复发布（f247188）
+
+- 提交 `f247188` 已推送至远程 `origin/main`，本轮为纯前端修复：修正 `ReportsView.vue` 中 `isCurrent` 判定写反导致历史周期反而禁用「下一周 / 下一月」的问题，同时在月报切月前归 `1` 号防止月末日期跨月溢出。
+- 仅构建并替换 `salary-frontend` 容器，`salary-backend:c2bf3de`、`salary-mysql`、`salary-radicale`、`salary-ntfy` 全程未动。
+- 前端镜像：`salary-frontend:f247188`（`linux/amd64`，镜像 ID `sha256:e6f33a699535a522815c6f471400306c5d18d2e74d437901b35cae351299a132`，30,793,172 字节，入口 `/assets/index-YFj3F8Py.js`）。
+- 回滚物资：`salary-frontend:pre-f247188`（原 `1f66ee8`）、编排备份 `docker-compose.prod.yml.bak.f247188`，`DEPLOYED_RELEASE` 已更新为 `f247188`。
+- 公网验收：`https://jsn1024.cn/api/health` 返回 `200`（`{"ok":true}`），`/` 已加载新入口 `/assets/index-YFj3F8Py.js`。
+
 ## 2026-12-30 报表排除笔记统计与 MCP 任务查询已完成跨日口径修复发布（c2bf3de）
 
 - 提交 `c2bf3de` 已推送至远程 `origin/main`，本轮为纯后端修复（无数据库 schema / Flyway 变更）：
