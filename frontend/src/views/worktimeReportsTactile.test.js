@@ -60,6 +60,7 @@ test('ReportsView 升级为深色 3D 锚点主卡、温润陶瓷卡片与色板�
   assert.match(reportsView, /class="editorial-serif"/)
   assert.match(reportsView, /attributeFilter:\s*\[\s*'class'\s*,\s*'data-theme'\s*,\s*'data-palette'\s*\]/)
   assert.match(reportsView, /prefers-reduced-motion:\s*reduce/)
+  assert.match(reportsView, /const isCurrent = computed\(\(\) => !report\.value \|\| Boolean\(report\.value\.partial\) \|\| inFuture\(\)\)/)
 })
 
 test('theme.css 消除工时与全局按钮暗色荧光黄、硬编码浅色底并抑制大卡片悬停跳动', () => {

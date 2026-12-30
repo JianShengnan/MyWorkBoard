@@ -227,7 +227,7 @@ const PALETTE = ['#1D9E75', '#378ADD', '#BA7517', '#D4537E', '#7F77DD', '#E24B4A
 
 const unit = computed(() => (period.value === 'MONTH' ? '月' : '周'))
 const label = computed(() => report.value?.label || '')
-const isCurrent = computed(() => !report.value?.partial && !inFuture())
+const isCurrent = computed(() => !report.value || Boolean(report.value.partial) || inFuture())
 const generatedAt = computed(() => {
   if (!report.value) return ''
   return new Date().toLocaleString('zh-CN', { hour12: false }).replace(/\//g, '-')
@@ -463,8 +463,12 @@ function switchPeriod(next) {
 
 function shift(direction) {
   const next = new Date(anchor.value)
-  if (period.value === 'MONTH') next.setMonth(next.getMonth() + direction)
-  else next.setDate(next.getDate() + direction * 7)
+  if (period.value === 'MONTH') {
+    next.setDate(1)
+    next.setMonth(next.getMonth() + direction)
+  } else {
+    next.setDate(next.getDate() + direction * 7)
+  }
   anchor.value = next
   report.value = null
   summary.content = ''
