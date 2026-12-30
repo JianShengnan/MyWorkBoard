@@ -71,6 +71,57 @@ class TaskTodaySpanIntegrationTest extends MySqlIntegrationTestSupport {
         assertTrue(hit, "日期范围查询按交集判定，跨日任务应命中");
     }
 
+    @Test
+    void completedMultiDayTaskOnlyMatchesCompletionDayInRangeAndCalendarQueries() {
+        long userId = createUser();
+        TaskService tasks = service(userId);
+        ZoneId zone = ZoneId.of(tasks.settings().timezone());
+        LocalDate today = LocalDate.now(zone);
+        var list = tasks.createList(new TaskModels.TaskListCommand("已完成跨日", null, null, 1, false),
+                "done-span-list-" + UUID.randomUUID());
+
+        // 跨日任务覆盖 today-3 ~ today+3，但在 today-2 完成
+        var doneSpan = create(tasks, list.publicId(), "提前完成的跨日任务",
+                today.minusDays(3).atTime(9, 0), today.plusDays(3).atTime(18, 0));
+        java.time.Instant completedOn = today.minusDays(2).atTime(10, 0).atZone(zone).toInstant();
+        tasks.complete(doneSpan.publicId(), String.valueOf(doneSpan.revision()), completedOn);
+
+        // 再建一条笔记和一条已放弃任务，验证日历接口过滤它们
+        var note = create(tasks, list.publicId(), "普通笔记",
+                today.atTime(9, 0), today.atTime(10, 0));
+        jdbc.update("UPDATE task SET item_kind = 'NOTE' WHERE public_id = ?", note.publicId());
+        var abandoned = create(tasks, list.publicId(), "放弃任务",
+                today.atTime(9, 0), today.atTime(10, 0));
+        tasks.abandon(abandoned.publicId(), String.valueOf(abandoned.revision()));
+
+        java.time.Instant todayStart = today.atStartOfDay(zone).toInstant();
+        java.time.Instant tomorrowStart = today.plusDays(1).atStartOfDay(zone).toInstant();
+        java.time.Instant doneDayStart = today.minusDays(2).atStartOfDay(zone).toInstant();
+        java.time.Instant doneDayEnd = today.minusDays(1).atStartOfDay(zone).toInstant();
+
+        // 查今天：已完成跨日任务不应再出现（无论带不带 status=COMPLETED）
+        assertFalse(tasks.listTasks(null, "COMPLETED", null, null, null, todayStart, tomorrowStart, null, 0, 50)
+                .items().stream().anyMatch(item -> item.publicId().equals(doneSpan.publicId())),
+                "已完成跨日任务不应在完成日之后的日期范围查询中重复出现");
+        assertFalse(tasks.listTasks(null, null, null, null, null, todayStart, tomorrowStart, null, 0, 50)
+                .items().stream().anyMatch(item -> item.publicId().equals(doneSpan.publicId())),
+                "不限状态的日期范围查询也不应返回历史已完成跨日任务");
+        assertFalse(tasks.calendarItems(todayStart, tomorrowStart)
+                .stream().anyMatch(item -> item.publicId().equals(doneSpan.publicId())),
+                "日历接口不应在完成日之后继续返回已完成跨日任务");
+        assertFalse(tasks.calendarItems(todayStart, tomorrowStart)
+                .stream().anyMatch(item -> item.publicId().equals(note.publicId()) || item.publicId().equals(abandoned.publicId())),
+                "日历接口不应返回笔记或已放弃任务");
+
+        // 查完成当天（today-2）：应当命中一次
+        assertTrue(tasks.listTasks(null, "COMPLETED", null, null, null, doneDayStart, doneDayEnd, null, 0, 50)
+                .items().stream().anyMatch(item -> item.publicId().equals(doneSpan.publicId())),
+                "已完成跨日任务在完成当天应命中");
+        assertTrue(tasks.calendarItems(doneDayStart, doneDayEnd)
+                .stream().anyMatch(item -> item.publicId().equals(doneSpan.publicId())),
+                "日历接口在完成当天应返回已完成跨日任务");
+    }
+
     private TaskModels.TaskItem create(TaskService tasks, String listId, String title,
                                        LocalDateTime start, LocalDateTime end) {
         ZoneId zone = ZoneId.of(tasks.settings().timezone());

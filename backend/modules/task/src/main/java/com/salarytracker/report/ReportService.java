@@ -114,7 +114,7 @@ public class ReportService {
 
         List<Item> taskItems = jdbc.query(
                 "SELECT t.public_id,t.title,DATE(t.completed_at),l.name FROM task t LEFT JOIN task_list l ON l.id=t.list_id " +
-                        "WHERE t.user_id=? AND t.deleted=FALSE AND t.status='COMPLETED' " +
+                        "WHERE t.user_id=? AND t.deleted=FALSE AND COALESCE(t.item_kind,'TASK')<>'NOTE' AND t.status='COMPLETED' " +
                         "AND t.completed_at>=? AND t.completed_at<? ORDER BY t.completed_at DESC LIMIT " + ITEM_LIMIT,
                 (rs, i) -> new Item(rs.getString(2), rs.getDate(3) + " · " + (rs.getString(4) == null ? "收集箱" : rs.getString(4)),
                         null, "/tasks/all?task=" + rs.getString(1)),
@@ -222,7 +222,7 @@ public class ReportService {
                         "COALESCE(SUM(created_at>=? AND created_at<?),0) created," +
                         "COALESCE(SUM(status='OPEN'),0) open_cnt," +
                         "COALESCE(SUM(status='OPEN' AND due_at IS NOT NULL AND due_at<?),0) overdue " +
-                        "FROM task WHERE user_id=? AND deleted=FALSE",
+                        "FROM task WHERE user_id=? AND deleted=FALSE AND COALESCE(item_kind,'TASK')<>'NOTE'",
                 from, to, from, to, to, userId);
 
         double expense = 0;
@@ -366,7 +366,7 @@ public class ReportService {
     private List<Bucket> taskLists(long userId, LocalDate start, LocalDate end) {
         return jdbc.query(
                 "SELECT l.name, COUNT(*) c FROM task t JOIN task_list l ON l.id=t.list_id " +
-                        "WHERE t.user_id=? AND t.deleted=FALSE AND t.status='COMPLETED' " +
+                        "WHERE t.user_id=? AND t.deleted=FALSE AND COALESCE(t.item_kind,'TASK')<>'NOTE' AND t.status='COMPLETED' " +
                         "AND t.completed_at>=? AND t.completed_at<? GROUP BY l.name ORDER BY c DESC LIMIT 8",
                 (rs, i) -> new Bucket(rs.getString(1), rs.getInt(2), rs.getInt(2)),
                 userId, ts(start), ts(end));
@@ -375,7 +375,7 @@ public class ReportService {
     private List<DayPoint> taskDaily(long userId, LocalDate start, LocalDate end) {
         return jdbc.query(
                 "SELECT DATE(completed_at) d, COUNT(*) c FROM task " +
-                        "WHERE user_id=? AND deleted=FALSE AND status='COMPLETED' AND completed_at>=? AND completed_at<? " +
+                        "WHERE user_id=? AND deleted=FALSE AND COALESCE(item_kind,'TASK')<>'NOTE' AND status='COMPLETED' AND completed_at>=? AND completed_at<? " +
                         "GROUP BY DATE(completed_at) ORDER BY d",
                 (rs, i) -> new DayPoint(rs.getDate(1).toString(), rs.getInt(2)),
                 userId, ts(start), ts(end));

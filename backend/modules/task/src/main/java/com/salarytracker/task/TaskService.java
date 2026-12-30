@@ -319,11 +319,21 @@ public class TaskService {
             if (dueTo.isAfter(dueFrom.plusSeconds(370L * 24 * 60 * 60))) {
                 throw new IllegalArgumentException("到期日期范围不能超过 370 天");
             }
-            // 日期范围按「有交集」算：跨日任务只要在这个窗口里露过面就返回，
-            // 不必等结束那天落进窗口（否则查本周会看不到一个从周一开始的长任务）。
-            where.append(" AND t.due_at >= ? AND COALESCE(LEAST(t.start_at, t.due_at), t.due_at) < ?");
-            args.add(Timestamp.from(dueFrom));
-            args.add(Timestamp.from(dueTo));
+            // 日期范围按状态分流：
+            // - 未完成（OPEN）：按「有交集」算，跨日任务在窗口内露过面就返回；
+            // - 已完成（COMPLETED）：只按完成当天（completed_at，缺省兜底 due_at）单点落入窗口，避免跨日已完成任务在后续日期反复出现；
+            // - 已放弃（ABANDONED）：同理只按放弃当天（abandoned_at，缺省兜底 due_at）单点落入窗口。
+            where.append(" AND ((t.status = 'OPEN' AND t.due_at >= ? AND COALESCE(LEAST(t.start_at, t.due_at), t.due_at) < ?)")
+                    .append(" OR (t.status = 'COMPLETED' AND COALESCE(t.completed_at, t.due_at) >= ? AND COALESCE(t.completed_at, t.due_at) < ?)")
+                    .append(" OR (t.status = 'ABANDONED' AND COALESCE(t.abandoned_at, t.due_at) >= ? AND COALESCE(t.abandoned_at, t.due_at) < ?))");
+            Timestamp fromTs = Timestamp.from(dueFrom);
+            Timestamp toTs = Timestamp.from(dueTo);
+            args.add(fromTs);
+            args.add(toTs);
+            args.add(fromTs);
+            args.add(toTs);
+            args.add(fromTs);
+            args.add(toTs);
         }
         if (keyword != null && !keyword.isBlank()) {
             String query = keyword.trim();
@@ -467,14 +477,17 @@ public class TaskService {
         if (from == null || to == null || !to.isAfter(from)) throw new IllegalArgumentException("日历时间范围无效");
         if (to.isAfter(from.plusSeconds(370L * 24 * 60 * 60))) throw new IllegalArgumentException("日历查询范围不能超过 370 天");
         return jdbcTemplate.query("SELECT public_id,title,status,priority,start_at,due_at,all_day,timezone,duration_minutes,revision " +
-                        "FROM task WHERE user_id=? AND deleted=FALSE AND (" +
-                        "(start_at IS NOT NULL AND start_at<? AND COALESCE(due_at,DATE_ADD(start_at,INTERVAL COALESCE(duration_minutes,0) MINUTE))>=?) " +
-                        "OR (start_at IS NULL AND due_at>=? AND due_at<?)) ORDER BY COALESCE(start_at,due_at),id",
+                        "FROM task WHERE user_id=? AND deleted=FALSE AND COALESCE(item_kind,'TASK')<>'NOTE' AND status IN ('OPEN','COMPLETED') AND (" +
+                        "(status='OPEN' AND ((start_at IS NOT NULL AND start_at<? AND COALESCE(due_at,DATE_ADD(start_at,INTERVAL COALESCE(duration_minutes,0) MINUTE))>=?) " +
+                        "OR (start_at IS NULL AND due_at>=? AND due_at<?))) " +
+                        "OR (status='COMPLETED' AND COALESCE(completed_at,due_at,start_at)>=? AND COALESCE(completed_at,due_at,start_at)<?)" +
+                        ") ORDER BY COALESCE(start_at,due_at),id",
                 (result, rowNum) -> new CalendarItem(result.getString("public_id"), result.getString("title"),
                         result.getString("status"), result.getString("priority"), instant(result.getTimestamp("start_at")),
                         instant(result.getTimestamp("due_at")), result.getBoolean("all_day"), result.getString("timezone"),
                         (Integer) result.getObject("duration_minutes"), result.getLong("revision")),
-                currentUser.id(), Timestamp.from(to), Timestamp.from(from), Timestamp.from(from), Timestamp.from(to));
+                currentUser.id(), Timestamp.from(to), Timestamp.from(from), Timestamp.from(from), Timestamp.from(to),
+                Timestamp.from(from), Timestamp.from(to));
     }
 
     /** 批量按 publicId 顺序水合任务及其标签/检查项/子任务进度，消除导出/看板/搜索的 N+1 查询风暴。 */
