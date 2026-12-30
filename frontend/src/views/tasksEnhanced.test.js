@@ -1610,3 +1610,8 @@ test('笔记清单里的量词与动词用「笔记」而不是「任务」', ()
   // 任务清单不能被写死成笔记口径
   assert.doesNotMatch(workspaceView, /<span>添加笔记至“/)
 })
+
+test('TaskWorkspaceView guards habitDone against null habit when HabitContextMenu is closed', () => {
+  assert.match(workspaceView, /:done="habitContext\.habit \? habitDone\(habitContext\.habit\) : false"/)
+  assert.match(workspaceView, /function habitDone\(habit\) \{\s*if \(!habit\?\.publicId\) return false;/)
+})

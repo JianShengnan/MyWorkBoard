@@ -1339,7 +1339,7 @@
     <HabitContextMenu
       :open="habitContext.open"
       :habit="habitContext.habit"
-      :done="habitDone(habitContext.habit)"
+      :done="habitContext.habit ? habitDone(habitContext.habit) : false"
       :x="habitContext.x"
       :y="habitContext.y"
       @close="closeHabitContext"
@@ -7123,6 +7123,7 @@ function handleTaskCheckClick(task, event) {
   toggleComplete(task);
 }
 function habitDone(habit) {
+  if (!habit?.publicId) return false;
   const today = todayKey();
   const item = store.habitCheckins.find((row) => row.habitId === habit.publicId
     && String(row.date).slice(0, 10) === today && row.status === "DONE");
