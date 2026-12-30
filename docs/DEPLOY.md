@@ -1,5 +1,13 @@
 # 部署说明
 
+## 2026-12-30 任务工作台习惯右键菜单空引用崩溃紧急热修复（06d96c6）
+
+- 提交 `06d96c6` 已推送至远程 `origin/main`，本轮为纯前端紧急修复（`git diff 105055e..06d96c6 -- backend` 为空）：修复 `bfc1ecd` 将习惯右键菜单抽离为 `<HabitContextMenu :done="habitDone(habitContext.habit)" />` 后，菜单关闭态 `habitContext.habit` 为 `null` 且存在习惯打卡记录时 `habitDone(habit)` 访问 `habit.publicId` 抛出 `TypeError` 导致 `/tasks/*` 整页白屏渲染报错的问题。
+- 仅构建并替换 `salary-frontend` 容器，`salary-backend`（`salary-backend:777554b`）与 `salary-mysql`（`mysql:8.0`，Up 6 weeks healthy）全程未动。
+- 前端镜像：`salary-frontend:06d96c6`（`linux/amd64`，镜像 ID `sha256:fee5747876026ba47b379979102737b486dc5463803bf1147cd056fdbdf00005`，69,782,751 字节，入口 `/assets/index-B_oSTJxk.js`、`TaskWorkspaceView-CltDF1GX.js`）。
+- 回滚物资：`salary-frontend:pre-06d96c6`（原 `777554b`）、编排备份 `docker-compose.prod.yml.bak.06d96c6`，`DEPLOYED_RELEASE` 已更新为 `06d96c6`。
+- 公网浏览器实机验收：`https://jsn1024.cn/tasks/today` 刷新后已加载 `/assets/index-B_oSTJxk.js`，「页面渲染出错了」消失，零控制台报错，左侧栏、今日任务与习惯列表均恢复正常渲染。
+
 ## 2026-12-30 主页转账流水重复显示修复前后端联合发布（777554b）
 
 - 提交 `777554b` 已推送至远程 `origin/main`（`8e73c5b..777554b`），本轮为前后端联合修复（无数据库 schema / Flyway 变更）：
