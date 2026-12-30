@@ -1,5 +1,15 @@
 # 部署说明
 
+## 2026-12-30 报表排除笔记统计与 MCP 任务查询已完成跨日口径修复发布（c2bf3de）
+
+- 提交 `c2bf3de` 已推送至远程 `origin/main`，本轮为纯后端修复（无数据库 schema / Flyway 变更）：
+  - `ReportService` 所有任务 KPI、明细、清单分布与每日完成统计增加 `COALESCE(item_kind,'TASK')<>'NOTE'`，消除 635 条笔记被计入在办/新建任务的问题；
+  - `TaskService.listTasks`（`task.query` / `task.list.query`）与 `calendarItems`（`task.calendar`）日期范围查询按状态分流：未完成保持跨日区间交集，已完成仅按完成日 `completed_at`（缺省兜底 `due_at`）单点命中，日历接口同时排除 `NOTE` 与 `ABANDONED`。
+- 发布前数据库逻辑备份：`backups/salary-before-c2bf3de-20261230-161611.sql.gz`（15 MB，`gzip -t` 通过）；`salary-mysql`、`salary-frontend:1f66ee8`、`salary-radicale`、`salary-ntfy` 全程未动。
+- 后端镜像：`salary-backend:c2bf3de`（`linux/amd64`，镜像 ID `sha256:67191fc783eec12e2455b6c3c38880e390c7c727fd71ba44909f1476680b4695`，177,068,982 字节）。
+- 回滚物资：`salary-backend:pre-c2bf3de`（原 `777554b`）、编排备份 `docker-compose.prod.yml.bak.c2bf3de`，`DEPLOYED_RELEASE` 已更新为 `c2bf3de`。
+- 公网验收：后端日志确认 `Started SalaryTrackerApplication` 无异常，`https://jsn1024.cn/api/health` 返回 `200`（`{"ok":true}`）。
+
 ## 2026-12-30 首页日历已完成去重与今日手账快速添加修复发布（1f66ee8）
 
 - 提交 `02542c6`、`1f66ee8` 已推送至远程 `origin/main`，本轮为纯前端发布（`git diff 21c2ea4..1f66ee8 -- backend deploy/nginx*` 为空）：修复首页「日历」卡将已完成跨天任务逐日铺开导致后续日期及重复实例堆叠展示的问题、首页顶部总览「今日已完成」按本地自然日匹配 `completedAt` 的口径，以及首页「今日手账」快速添加任务 `dueAt` 转为标准 UTC ISO-8601 避免同步被拒的问题。
