@@ -86,7 +86,8 @@ function normalizeFlow(row) {
 
 /**
  * 把三个数据源摊平成「日期 -> 当天有什么」的索引：
- * - 任务：时间段任务铺到区间内每一天（与日历页口径一致），单日期任务落到到期日
+ * - 任务：未完成的时间段任务铺到区间内每一天（与日历页口径一致），单日期任务落到到期日；
+ *   已完成任务只按完成当天（completedAt，缺省时兜底到期日单天）显示一次，不再跨天铺开
  * - 流水：按 occurredOn 落点（转账也占位，明细里标灰）
  * - 工时：按 record.date 落点，净时长用同一套 `CALC.actualMin`
  */
@@ -104,6 +105,14 @@ export function buildDayIndex({ tasks = [], transactions = [], records = {}, set
     if (!task || task.deleted) continue
     const status = task.status
     if (status !== 'OPEN' && status !== 'COMPLETED') continue
+    if (status === 'COMPLETED') {
+      const doneRaw = task.completedAt || task.dueAt || task.startAt
+      if (!doneRaw) continue
+      const doneDate = new Date(doneRaw)
+      if (Number.isNaN(doneDate.getTime())) continue
+      touch(toDateKey(doneDate)).tasks.push(task)
+      continue
+    }
     const range = taskRange(task)
     if (range) {
       const start = new Date(range.start.getTime())

@@ -5,7 +5,7 @@ import {
   toggleWidget, visibleWidgets, widgetSpan, writeLayout
 } from './homeLayout.js'
 import {
-  budgetExecutions, cashflowSeries, categoryBreakdown, compactMoney, hoursLabel, overdueDays,
+  budgetExecutions, cashflowSeries, categoryBreakdown, compactMoney, completedTasksOnDay, hoursLabel, overdueDays,
   periodSummary, taskBuckets, worktimeStats
 } from './homeMetrics.js'
 
@@ -194,6 +194,24 @@ test('task buckets separate today, overdue and range tasks', () => {
   // 当天到期不算逾期（与任务页标红口径一致）
   assert.equal(overdueDays(tasks[1], '2026-11-10'), 0)
   assert.equal(overdueDays(tasks[3], '2026-11-10'), 0)
+})
+
+test('completedTasksOnDay only includes tasks completed within that local calendar day', () => {
+  const local = (dateStr, h, m = 0) => {
+    const d = new Date(`${dateStr}T00:00:00`)
+    d.setHours(h, m, 0, 0)
+    return d.toISOString()
+  }
+  const tasks = [
+    { publicId: 'early-today', status: 'COMPLETED', completedAt: local('2026-11-10', 0, 30) },
+    { publicId: 'late-today', status: 'COMPLETED', completedAt: local('2026-11-10', 23, 30) },
+    { publicId: 'yesterday', status: 'COMPLETED', completedAt: local('2026-11-09', 23, 59), updatedAt: local('2026-11-10', 9, 0) },
+    { publicId: 'missing-completed-at', status: 'COMPLETED', completedAt: null, updatedAt: local('2026-11-10', 10, 0) },
+    { publicId: 'deleted-done', status: 'COMPLETED', deleted: true, completedAt: local('2026-11-10', 10, 0) },
+    { publicId: 'open-today', status: 'OPEN', dueAt: local('2026-11-10', 10, 0) }
+  ]
+  const done = completedTasksOnDay(tasks, '2026-11-10')
+  assert.deepEqual(done.map(item => item.publicId), ['early-today', 'late-today'])
 })
 
 test('compact labels stay short enough for tiles', () => {

@@ -5,7 +5,7 @@
  * 都在这里算，避免同一口径在多个组件里各写一遍（也让它们能被单测锁住）。
  */
 import { CALC } from '../../utils/calc.js'
-import { taskHitsDay, taskRange } from '../../utils/taskDates.js'
+import { taskCompletedWithin, taskHitsDay, taskRange } from '../../utils/taskDates.js'
 import { categoryColor } from '../ledger/chartPalette.js'
 
 const pad = value => String(value).padStart(2, '0')
@@ -238,6 +238,17 @@ export function taskBuckets(tasks = [], today = new Date()) {
   const order = (left, right) => (weight[left.priority] ?? 3) - (weight[right.priority] ?? 3)
     || (taskEndAt(left)?.getTime() || 0) - (taskEndAt(right)?.getTime() || 0)
   return { today: todayTasks.sort(order), overdue: overdue.sort(order) }
+}
+
+/** 当天完成的任务：严格按本地自然日内的 completedAt 归属，不回退 updatedAt 也不按 UTC 截断 */
+export function completedTasksOnDay(tasks = [], today = new Date()) {
+  const todayDate = toDate(today)
+  const dayStart = new Date(todayDate.getTime())
+  dayStart.setHours(0, 0, 0, 0)
+  const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000)
+  return (tasks || []).filter(task => (
+    task && !task.deleted && task.status === 'COMPLETED' && taskCompletedWithin(task, dayStart, dayEnd)
+  ))
 }
 
 /** 逾期天数（按结束日计，当天到期不算逾期） */

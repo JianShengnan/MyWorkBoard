@@ -49,6 +49,62 @@ test('day index spreads range tasks over every day and keeps transactions/workti
   assert.equal(index.get('2026-11-12')?.tasks, undefined)
 })
 
+test('completed tasks only appear on their completion day and never spread across subsequent days', () => {
+  const index = buildDayIndex({
+    tasks: [
+      // 跨天任务在 11-11 完成，不应在 11-10 或 11-12~11-15 重复出现
+      {
+        publicId: 'range-done',
+        title: 'Agent比赛',
+        status: 'COMPLETED',
+        startAt: at('2026-11-10', 0),
+        dueAt: at('2026-11-15', 0),
+        completedAt: at('2026-11-11', 14, 30)
+      },
+      // 多个重叠区间的重复完成实例：各自只落在完成当天，不在 11-14 堆叠
+      {
+        publicId: 'rec-1',
+        title: '交互总结',
+        status: 'COMPLETED',
+        startAt: at('2026-11-08', 0),
+        dueAt: at('2026-11-15', 0),
+        completedAt: at('2026-11-09', 10)
+      },
+      {
+        publicId: 'rec-2',
+        title: '交互总结',
+        status: 'COMPLETED',
+        startAt: at('2026-11-09', 0),
+        dueAt: at('2026-11-16', 0),
+        completedAt: at('2026-11-10', 10)
+      },
+      // 提前完成的单日任务：只落在完成当天 11-12，不落在原到期日 11-14
+      {
+        publicId: 'early-done',
+        title: '提前完成',
+        status: 'COMPLETED',
+        dueAt: at('2026-11-14', 18),
+        completedAt: at('2026-11-12', 9)
+      },
+      // 缺少 completedAt 的旧跨天已完成任务：兜底只落到期日当天，绝不铺满区间
+      {
+        publicId: 'legacy-range-done',
+        title: '旧数据',
+        status: 'COMPLETED',
+        startAt: at('2026-11-10', 0),
+        dueAt: at('2026-11-13', 0)
+      }
+    ]
+  })
+  assert.deepEqual(index.get('2026-11-09')?.tasks.map(t => t.publicId), ['rec-1'])
+  assert.deepEqual(index.get('2026-11-10')?.tasks.map(t => t.publicId), ['rec-2'])
+  assert.deepEqual(index.get('2026-11-11')?.tasks.map(t => t.publicId), ['range-done'])
+  assert.deepEqual(index.get('2026-11-12')?.tasks.map(t => t.publicId), ['early-done'])
+  assert.deepEqual(index.get('2026-11-13')?.tasks.map(t => t.publicId), ['legacy-range-done'])
+  assert.equal(index.get('2026-11-14')?.tasks, undefined)
+  assert.equal(index.get('2026-11-15')?.tasks, undefined)
+})
+
 test('day detail sorts open tasks first, then priority and clock time', () => {
   const index = buildDayIndex({
     tasks: [

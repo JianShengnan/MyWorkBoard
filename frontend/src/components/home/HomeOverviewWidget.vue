@@ -268,7 +268,7 @@ import { useWorktimeStore } from '../../stores/worktime.js'
 import { scheduledOn, dayState } from '../habits/habitUtils.js'
 import { CALC } from '../../utils/calc.js'
 import {
-  budgetExecutions, compactMoney, dateKeyOf, hoursLabel, monthKeyOf,
+  budgetExecutions, compactMoney, completedTasksOnDay, dateKeyOf, hoursLabel, monthKeyOf,
   periodSummary, taskBuckets, worktimeStats
 } from './homeMetrics.js'
 
@@ -457,10 +457,7 @@ const todayTxSub = computed(() => {
 const ringCircumference = 2 * Math.PI * 20
 const taskSummary = computed(() => {
   const buckets = taskBuckets(tasksStore.tasks, today)
-  const completedTodayList = (tasksStore.tasks || []).filter(t => {
-    if (!t || t.deleted || t.status !== 'COMPLETED') return false
-    return String(t.completedAt || t.updatedAt || '').slice(0, 10) === todayKey
-  })
+  const completedTodayList = completedTasksOnDay(tasksStore.tasks, today)
   const remaining = buckets.today.length
   const total = remaining + completedTodayList.length
   return {
