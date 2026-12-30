@@ -182,3 +182,64 @@ test('syncNow skips a redundant round trip right after a successful sync', async
   await store.syncNow().catch(() => {})
   assert.equal(requests > 0, true)
 })
+
+test('patchCollection ignores TRANSFER_IN and deduplicates same transferGroupId', async t => {
+  const store = await createOfflineLedger(t)
+  store.transactions = [
+    { id: 'client-id', kind: 'TRANSFER', storedKind: 'TRANSFER_OUT', transferGroupId: 'grp-1', amount: 12, revision: 1 }
+  ]
+
+  // TRANSFER_IN 镜像流水不得进入 store.transactions
+  assert.equal(store.patchCollection('transactions', {
+    id: 'target-id', kind: 'TRANSFER', storedKind: 'TRANSFER_IN', transferGroupId: 'grp-1', amount: 12, revision: 1
+  }), true)
+  assert.deepEqual(store.transactions.map(item => item.id), ['client-id'])
+
+  // 同一 transferGroupId 的服务端 TRANSFER_OUT 到达时合并为单条（保留高 revision / 新记录）
+  assert.equal(store.patchCollection('transactions', {
+    id: 'server-id', kind: 'TRANSFER', storedKind: 'TRANSFER_OUT', transferGroupId: 'grp-1', amount: 12, revision: 2
+  }), true)
+  assert.equal(store.transactions.length, 1)
+  assert.equal(store.transactions[0].id, 'server-id')
+  assert.equal(store.transactions[0].revision, 2)
+})
+
+test('hydrate filters TRANSFER_IN and deduplicates poisoned transfer entries from local cache', async t => {
+  const store = await createOfflineLedger(t)
+  const originalAdapter = api.defaults.adapter
+  // 模拟旧版本本地缓存里残留的 3 条同组转账（clientId + sourcePublicId + TRANSFER_IN）
+  store.online = true
+  api.defaults.adapter = async config => {
+    if (config.url.includes('/transactions')) {
+      return response(config, {
+        items: [
+          { id: 'server-out', kind: 'TRANSFER', storedKind: 'TRANSFER_OUT', transferGroupId: 'grp-9', amount: 170, revision: 2 }
+        ],
+        total: 1
+      })
+    }
+    if (config.url === '/api/v1/ledger/books') {
+      return response(config, [{ id: 'book-offline', name: 'Offline', roleCode: 'OWNER' }])
+    }
+    if (config.url.includes('/accounts') || config.url.includes('/categories') || config.url.includes('/merchants') ||
+        config.url.includes('/members') || config.url.includes('/projects') || config.url.includes('/roles') ||
+        config.url.includes('/budgets')) {
+      return response(config, [])
+    }
+    if (config.url.endsWith('/sync/push')) return response(config, { results: [] })
+    if (config.url.includes('/sync/pull')) return response(config, { operations: [], cursor: 0, hasMore: false })
+    throw new Error(`unexpected request: ${config.method} ${config.url}`)
+  }
+  t.after(() => { api.defaults.adapter = originalAdapter })
+
+  // 先用离线写入模拟缓存里出现 3 条同组转账
+  store.online = false
+  await store.saveTransaction({ id: 'client-out', kind: 'TRANSFER', storedKind: 'TRANSFER_OUT', transferGroupId: 'grp-9', amount: 170, revision: 1 })
+  await store.saveTransaction({ id: 'server-out', kind: 'TRANSFER', storedKind: 'TRANSFER_OUT', transferGroupId: 'grp-9', amount: 170, revision: 2 })
+  await store.saveTransaction({ id: 'server-in', kind: 'TRANSFER', storedKind: 'TRANSFER_IN', transferGroupId: 'grp-9', amount: 170, revision: 1 })
+
+  await store.hydrate()
+
+  assert.equal(store.transactions.length, 1)
+  assert.equal(store.transactions[0].id, 'server-out')
+})

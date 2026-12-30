@@ -200,7 +200,7 @@ public class LedgerTransactionService {
         if (!previous.isEmpty()) return get(context, String.valueOf(previous.get(0).get("public_id")), true);
 
         Draft draft = draft(context, input, null);
-        if ("TRANSFER".equals(draft.kind())) return createTransfer(context, draft, opId);
+        if ("TRANSFER".equals(draft.kind())) return createTransfer(context, requestedPublicId(input), draft, opId);
         long internalId = insert(context, requestedPublicId(input), draft, draft.kind(), null, opId);
         Transaction result = getByInternalId(context, internalId, true);
         appendVersion(context, internalId, 1, "CREATE", result);
@@ -699,9 +699,8 @@ public class LedgerTransactionService {
         return holder.getKey().longValue();
     }
 
-    private Transaction createTransfer(LedgerBookAccess.Context context, Draft draft, String opId) {
+    private Transaction createTransfer(LedgerBookAccess.Context context, String sourcePublicId, Draft draft, String opId) {
         String groupId = UUID.randomUUID().toString();
-        String sourcePublicId = UUID.randomUUID().toString();
         String targetPublicId = UUID.randomUUID().toString();
         long sourceId = insert(context, sourcePublicId, draft, "TRANSFER_OUT", groupId, opId);
         Draft targetDraft = new Draft(
@@ -715,7 +714,6 @@ public class LedgerTransactionService {
         appendVersion(context, sourceId, 1, "CREATE", source);
         appendVersion(context, targetId, 1, "CREATE", target);
         resources.appendSync(context, opId, "transaction", sourcePublicId, "UPSERT", source);
-        resources.appendSync(context, opId + ":target", "transaction", targetPublicId, "UPSERT", target);
         audit.record(context, "transaction.create", "transaction", sourcePublicId, null, source);
         return source;
     }
@@ -748,8 +746,6 @@ public class LedgerTransactionService {
                 targetId, context.bookId());
         Transaction target = getByInternalId(context, targetId, true);
         appendVersion(context, targetId, target.revision(), "UPDATE", target);
-        resources.appendSync(context, UUID.randomUUID().toString(),
-                "transaction", target.id(), "UPSERT", target);
     }
 
     private void appendVersion(LedgerBookAccess.Context context,

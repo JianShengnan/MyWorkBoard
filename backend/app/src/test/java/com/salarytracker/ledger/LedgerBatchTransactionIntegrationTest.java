@@ -47,7 +47,8 @@ class LedgerBatchTransactionIntegrationTest extends MySqlIntegrationTestSupport 
                 first.stream().map(Transaction::kind).toList());
         assertEquals(first.stream().map(Transaction::id).toList(), replay.stream().map(Transaction::id).toList());
         assertEquals(4L, fixture.physicalTransactionCount());
-        assertEquals(4L, fixture.syncCount("batch-create-op:%"));
+        // TRANSFER_IN 为内部镜像行，不写入 sync oplog，3 笔逻辑流水对应 3 条同步日志
+        assertEquals(3L, fixture.syncCount("batch-create-op:%"));
     }
 
     @Test

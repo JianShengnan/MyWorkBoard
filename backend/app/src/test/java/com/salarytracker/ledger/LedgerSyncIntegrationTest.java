@@ -91,6 +91,93 @@ class LedgerSyncIntegrationTest extends MySqlIntegrationTestSupport {
         assertEquals(SyncStatus.REJECTED, results.get(1).status());
     }
 
+    @Test
+    void pushesTransferKeepingClientIdAndPullsSingleTransferEntry() {
+        Fixture fixture = fixture("sync-transfer");
+        String sourceAccountId = uuid();
+        String targetAccountId = uuid();
+        String transferId = uuid();
+        fixture.sync.push(fixture.bookId, List.of(
+                op("acc-src", "account", sourceAccountId, Map.of("id", sourceAccountId, "name", "招商储蓄", "accountType", "cash")),
+                op("acc-dst", "account", targetAccountId, Map.of("id", targetAccountId, "name", "黄金账户", "accountType", "cash"))
+        ));
+        long cursorAfterAccounts = fixture.sync.pull(fixture.bookId, 0, 500).cursor();
+
+        SyncPushResponse createRes = fixture.sync.push(fixture.bookId, List.of(
+                op("tx-transfer-create", "transaction", transferId, Map.of(
+                        "id", transferId,
+                        "kind", "TRANSFER",
+                        "amount", "170.00",
+                        "occurredOn", "2026-12-30",
+                        "accountId", sourceAccountId,
+                        "targetAccountId", targetAccountId,
+                        "note", "黄金"
+                ))
+        ));
+        assertEquals(1L, createRes.applied());
+        Transaction created = (Transaction) createRes.results().get(0).entity();
+        assertEquals(transferId, created.id());
+        assertEquals("TRANSFER_OUT", created.storedKind());
+
+        SyncPullResponse pullAfterCreate = fixture.sync.pull(fixture.bookId, cursorAfterAccounts, 500);
+        List<SyncChange> createTxChanges = pullAfterCreate.operations().stream()
+                .filter(change -> change.entityType() == ResourceType.transaction)
+                .toList();
+        assertEquals(1, createTxChanges.size());
+        assertEquals(transferId, createTxChanges.get(0).entityId());
+        assertEquals("TRANSFER_OUT", ((Transaction) createTxChanges.get(0).payload()).storedKind());
+
+        SyncPushResponse updateRes = fixture.sync.push(fixture.bookId, List.of(
+                op("tx-transfer-update", "transaction", transferId, "1", Map.of(
+                        "id", transferId,
+                        "kind", "TRANSFER",
+                        "amount", "180.00",
+                        "occurredOn", "2026-12-30",
+                        "accountId", sourceAccountId,
+                        "targetAccountId", targetAccountId,
+                        "note", "黄金加仓"
+                ))
+        ));
+        assertEquals(1L, updateRes.applied());
+        SyncPullResponse pullAfterUpdate = fixture.sync.pull(fixture.bookId, pullAfterCreate.cursor(), 500);
+        List<SyncChange> updateTxChanges = pullAfterUpdate.operations().stream()
+                .filter(change -> change.entityType() == ResourceType.transaction)
+                .toList();
+        assertEquals(1, updateTxChanges.size());
+        assertEquals(transferId, updateTxChanges.get(0).entityId());
+        assertEquals("TRANSFER_OUT", ((Transaction) updateTxChanges.get(0).payload()).storedKind());
+    }
+
+    @Test
+    void pullSkipsLegacyTransferInOplogEntriesWhileAdvancingCursor() {
+        Fixture fixture = fixture("sync-legacy-transfer-in");
+        String sourceAccountId = uuid();
+        String targetAccountId = uuid();
+        String transferId = uuid();
+        fixture.sync.push(fixture.bookId, List.of(
+                op("acc-src", "account", sourceAccountId, Map.of("id", sourceAccountId, "name", "钱包", "accountType", "cash")),
+                op("acc-dst", "account", targetAccountId, Map.of("id", targetAccountId, "name", "余额宝", "accountType", "cash"))
+        ));
+        long cursorBefore = fixture.sync.pull(fixture.bookId, 0, 500).cursor();
+
+        // 模拟历史版本已写入 ledger_sync_oplog 的 TRANSFER_IN 记录
+        long bookInternalId = jdbc.queryForObject("SELECT id FROM ledger_book WHERE public_id=?", Long.class, fixture.bookId);
+        long userId = jdbc.queryForObject("SELECT owner_user_id FROM ledger_book WHERE public_id=?", Long.class, fixture.bookId);
+        String legacyPayload = String.format(
+                "{\"id\":\"%s\",\"accountId\":\"%s\",\"targetAccountId\":\"%s\",\"transferGroupId\":\"grp-1\"," +
+                        "\"storedKind\":\"TRANSFER_IN\",\"kind\":\"TRANSFER\",\"amount\":12.00,\"currency\":\"CNY\"," +
+                        "\"occurredOn\":\"2026-12-30\",\"revision\":1,\"deleted\":false,\"createdBy\":%d}",
+                transferId, targetAccountId, sourceAccountId, userId);
+        jdbc.update(
+                "INSERT INTO ledger_sync_oplog(user_id,book_id,op_id,entity_type,entity_id,operation,payload_json,actor_user_id) " +
+                        "VALUES(?,?,?,?,?,?,?,?)",
+                userId, bookInternalId, "legacy-transfer-in-op", "transaction", transferId, "UPSERT", legacyPayload, userId);
+
+        SyncPullResponse pulled = fixture.sync.pull(fixture.bookId, cursorBefore, 500);
+        assertTrue(pulled.operations().isEmpty());
+        assertTrue(pulled.cursor() > cursorBefore);
+    }
+
     private Fixture fixture(String prefix) {
         String username = prefix + "-" + UUID.randomUUID();
         jdbc.update("INSERT INTO app_user(username,password_hash,nickname) VALUES(?, '!', ?)", username, prefix);

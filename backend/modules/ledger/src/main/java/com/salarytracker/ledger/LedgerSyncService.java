@@ -66,7 +66,7 @@ public class LedgerSyncService {
             throw new SyncResetRequiredException("同步游标已失效，请重新下载当前账本");
         }
         int safeLimit = Math.min(Math.max(limit, 1), 500);
-        List<SyncChange> operations = DbRow.query(jdbc,
+        List<SyncChange> rawOperations = DbRow.query(jdbc,
                 "SELECT id,op_id,entity_type,entity_id,operation,payload_json,created_at " +
                         "FROM ledger_sync_oplog WHERE book_id=? AND id>? ORDER BY id LIMIT ?",
                 context.bookId(), cursor, safeLimit).stream().map(row -> {
@@ -76,7 +76,12 @@ public class LedgerSyncService {
                             text(row.get("entity_id")), action,
                             readEntity(row.get("payload_json"), type, action), text(row.get("created_at")));
                 }).toList();
-        long nextCursor = operations.isEmpty() ? cursor : operations.get(operations.size() - 1).cursor();
+        long nextCursor = rawOperations.isEmpty() ? cursor : rawOperations.get(rawOperations.size() - 1).cursor();
+        List<SyncChange> operations = rawOperations.stream()
+                .filter(change -> !(change.entityType() == ResourceType.transaction
+                        && change.payload() instanceof Transaction tx
+                        && "TRANSFER_IN".equals(tx.storedKind())))
+                .toList();
         return new SyncPullResponse(operations, nextCursor, nextCursor < max, max);
     }
 

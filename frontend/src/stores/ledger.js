@@ -2,7 +2,12 @@ import { defineStore } from 'pinia'
 import { createLedgerSyncEngine } from '../../packages/sync-engine/src/index.js'
 import { accountScopeFor, currentLedgerBookStorageKey, ledgerDatabaseName, setActiveAccountScope } from '../utils/accountScope.js'
 import { createClientId } from '../utils/clientId.js'
-import { recentLedgerTransactions } from '../utils/ledgerRecency.js'
+import {
+  hasPoisonedTransferCache,
+  isTransferMirror,
+  normalizeLedgerTransactions,
+  recentLedgerTransactions
+} from '../utils/ledgerRecency.js'
 import {
   apiCreateLedgerBook,
   apiCreateLedgerScheduledTask,
@@ -37,6 +42,7 @@ let listenersInstalled = false
 let syncTimer
 let activeSyncPromise
 let sessionEpoch = 0
+const repairedTransferBooks = new Set()
 const OFFLINE_RESOURCE_TYPES = new Set(['account', 'category', 'merchant', 'project', 'budget'])
 
 /**
@@ -151,6 +157,7 @@ export const useLedgerStore = defineStore('ledger', {
       clearTimeout(syncTimer)
       syncTimer = undefined
       activeSyncPromise = null
+      repairedTransferBooks.clear()
       clearLedgerState(this)
       this.accountScope = nextScope
       setActiveAccountScope(nextScope)
@@ -357,6 +364,7 @@ export const useLedgerStore = defineStore('ledger', {
         scopedEngine.pendingOperations(bookId)
       ])
       if (epoch !== sessionEpoch || scopedEngine !== engine || String(bookId) !== String(this.currentBookId)) return
+      const poisonedTransfers = hasPoisonedTransferCache(transactions)
       Object.assign(this, {
         accounts,
         categories,
@@ -365,11 +373,15 @@ export const useLedgerStore = defineStore('ledger', {
         projects,
         roles,
         budgets,
-        transactions,
+        transactions: normalizeLedgerTransactions(transactions),
         conflicts,
         rejected,
         pending: pending.length
       })
+      if (poisonedTransfers && this.online && pending.length === 0 && !repairedTransferBooks.has(String(bookId))) {
+        repairedTransferBooks.add(String(bookId))
+        this.refreshCurrentBook(undefined, { sync: false }).catch(() => {})
+      }
     },
 
     async put(type, value) {
@@ -428,9 +440,27 @@ export const useLedgerStore = defineStore('ledger', {
       const id = String(record.id ?? record.publicId ?? '')
       if (!id) return false
       const index = list.findIndex(item => String(item.id ?? item.publicId) === id)
+      if (collectionKey === 'transactions' && isTransferMirror(record)) {
+        if (index >= 0) list.splice(index, 1)
+        return true
+      }
       if (record.deleted) {
         if (index >= 0) list.splice(index, 1)
         return true
+      }
+      if (collectionKey === 'transactions' && record.transferGroupId) {
+        const groupId = String(record.transferGroupId)
+        const groupIndex = list.findIndex((item, i) => i !== index && String(item.transferGroupId || '') === groupId)
+        if (index >= 0) {
+          list.splice(index, 1, record)
+          if (groupIndex >= 0) list.splice(groupIndex, 1)
+          return true
+        }
+        if (groupIndex >= 0) {
+          const existing = list[groupIndex]
+          if (Number(record.revision || 0) >= Number(existing.revision || 0)) list.splice(groupIndex, 1, record)
+          return true
+        }
       }
       if (index >= 0) list.splice(index, 1, record)
       else list.unshift(record)

@@ -7,16 +7,68 @@
  */
 
 /**
+ * 判断一条流水是否为转账的内部镜像行（TRANSFER_IN）。
+ * 服务端列表接口始终过滤 TRANSFER_IN，客户端投影同样不应将其作为独立流水展示。
+ */
+export function isTransferMirror(item) {
+  return String(item?.storedKind || '') === 'TRANSFER_IN'
+}
+
+/**
+ * 校验本地缓存是否存在历史同步 bug 留下的转账重复条目（TRANSFER_IN 或同 transferGroupId 多条）。
+ */
+export function hasPoisonedTransferCache(transactions) {
+  const seenGroups = new Set()
+  for (const item of transactions || []) {
+    if (!item || item.deleted) continue
+    if (isTransferMirror(item)) return true
+    const groupId = String(item.transferGroupId || '')
+    if (groupId) {
+      if (seenGroups.has(groupId)) return true
+      seenGroups.add(groupId)
+    }
+  }
+  return false
+}
+
+/**
+ * 清洗流水列表：过滤 TRANSFER_IN 镜像行，并将同 transferGroupId 的重复条目收敛为单条
+ * （优先保留 revision 更高、updatedAt 更新的记录）。
+ */
+export function normalizeLedgerTransactions(transactions) {
+  const rows = []
+  const groupIndex = new Map()
+  for (const item of transactions || []) {
+    if (!item || item.deleted || isTransferMirror(item)) continue
+    const groupId = String(item.transferGroupId || '')
+    if (!groupId) {
+      rows.push(item)
+      continue
+    }
+    const existingIndex = groupIndex.get(groupId)
+    if (existingIndex === undefined) {
+      groupIndex.set(groupId, rows.length)
+      rows.push(item)
+      continue
+    }
+    const existing = rows[existingIndex]
+    const nextRev = Number(item.revision || 0)
+    const prevRev = Number(existing.revision || 0)
+    if (nextRev > prevRev || (nextRev === prevRev && String(item.updatedAt || '') > String(existing.updatedAt || ''))) {
+      rows[existingIndex] = item
+    }
+  }
+  return rows
+}
+
+/**
  * 按发生日期、录入时间倒序取最近 N 条。
  *
  * 比较直接用字符串 `<`/`>` 而不是 `localeCompare`：`occurredOn` 是 `yyyy-MM-dd`
  * 定长格式，字符串序就是日期序，`localeCompare` 在 8000 条上要慢一个量级。
  */
 export function recentLedgerTransactions(transactions, limit = 200) {
-  const rows = []
-  for (const item of transactions || []) {
-    if (item && !item.deleted) rows.push(item)
-  }
+  const rows = normalizeLedgerTransactions(transactions)
   rows.sort((left, right) => {
     const leftDate = String(left.occurredOn || '')
     const rightDate = String(right.occurredOn || '')
