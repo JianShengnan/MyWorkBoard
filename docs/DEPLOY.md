@@ -1,5 +1,13 @@
 # 部署说明
 
+## 2026-12-30 首页日历已完成去重与今日手账快速添加修复发布（1f66ee8）
+
+- 提交 `02542c6`、`1f66ee8` 已推送至远程 `origin/main`，本轮为纯前端发布（`git diff 21c2ea4..1f66ee8 -- backend deploy/nginx*` 为空）：修复首页「日历」卡将已完成跨天任务逐日铺开导致后续日期及重复实例堆叠展示的问题、首页顶部总览「今日已完成」按本地自然日匹配 `completedAt` 的口径，以及首页「今日手账」快速添加任务 `dueAt` 转为标准 UTC ISO-8601 避免同步被拒的问题。
+- 仅在生产机本机构建并替换 `salary-frontend` 容器，`salary-backend`（`salary-backend:777554b`）、`salary-mysql`、`salary-radicale`、`salary-ntfy` 与宿主机 `nginx-locations.conf` 全程未动。
+- 前端镜像：`salary-frontend:1f66ee8`（`linux/amd64`，镜像 ID `sha256:67f835c3115230ebf47e1528b5757baa3b84ce9a8a1b2536c804e4174fa4138b`，30,792,418 字节，入口 `/assets/index-BkxUJd82.js`）。
+- 回滚物资：`salary-frontend:pre-1f66ee8`（原 `f8b429a`）、编排备份 `docker-compose.prod.yml.bak.1f66ee8`，`DEPLOYED_RELEASE` 已更新为 `1f66ee8`。
+- 公网验收：`https://jsn1024.cn/api/health`（`200`，`{"ok":true}`）、`/`（`200`，已加载 `/assets/index-BkxUJd82.js`、`manifest.webmanifest`、`apple-touch-icon.png`）、`/sw.js` 与 `/manifest.webmanifest`（`200`，`cache-control: no-cache, must-revalidate`）均正常。
+
 ## 2026-12-30 「拾序」移动端 PWA 与图标全套发布（f8b429a）
 
 - 提交 `cb549c1`、`f8b429a` 已推送至远程 `origin/main`，本轮为纯前端与 Nginx 缓存配置发布（`git diff 1887e75..f8b429a -- backend` 为空）：接入 `vite-plugin-pwa`、全套「拾序」叠层手账卡图标（`pwa-192x192.png`、`pwa-512x512.png`、`pwa-maskable-512x512.png`、`apple-touch-icon.png`、`favicon.svg`）、底部手动确认更新提示组件 `PwaUpdatePrompt.vue`，并在 Workbox `navigateFallbackDenylist` 排除 `/api`、`/mcp`、`/dav`、`/oauth`、`/.well-known`、`/v3/api-docs`、`/swagger-ui` 及同域 `/exam`。
