@@ -513,6 +513,9 @@ onBeforeUnmount(() => {
 .qn-count { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .qn-card-actions { display: flex; gap: 2px; margin-left: auto; opacity: 0; transition: opacity .12s ease; }
 .quadrant-card:hover .qn-card-actions, .quadrant-card:focus-within .qn-card-actions { opacity: 1; }
+@media (hover: none), (pointer: coarse) {
+  .qn-card-actions { opacity: 1; }
+}
 
 
 .quadrant-body { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }

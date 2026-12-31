@@ -139,7 +139,7 @@
       <template v-else>
         <li><button type="button" @click="runContext('edit')"><Pencil :size="16" />编辑</button></li>
         <li class="has-sub" @mouseenter="contextSub = 'focus'" @mouseleave="contextSub = ''">
-          <button type="button"><CircleDot :size="16" />开始专注<ChevronRight :size="13" class="hp-ctx-arrow" /></button>
+          <button type="button" @click.stop="contextSub = contextSub === 'focus' ? '' : 'focus'"><CircleDot :size="16" />开始专注<ChevronRight :size="13" class="hp-ctx-arrow" /></button>
           <ul v-if="contextSub === 'focus'" class="hp-context-sub">
             <li><button type="button" @click="runContext('focus', 'POMODORO')">开始番茄专注</button></li>
             <li><button type="button" @click="runContext('focus', 'TIMER')">开始正计时</button></li>
@@ -821,6 +821,13 @@ watch(() => allHabits.value.length, () => {
 .hp-group-tools { display: flex; gap: 2px; opacity: 0; transition: opacity .14s ease; }
 .hp-group-row:hover .hp-group-tools { opacity: 1; }
 .hp-group-tools button { display: grid; width: 20px; height: 20px; place-items: center; border: 0; border-radius: 5px; background: transparent; color: var(--muted); cursor: pointer; }
+@media (hover: none), (pointer: coarse) {
+  .hp-group-tools { opacity: 1; }
+  .hp-group-tools button { width: 28px; height: 28px; }
+}
+@media (max-width: 767px) {
+  .hp-context-sub { position: static; margin-top: 4px; padding-left: 12px; box-shadow: none; }
+}
 .hp-group-tools button:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
 
 .hp-empty { padding: 44px 10px; color: var(--muted); font-size: 13px; text-align: center; }

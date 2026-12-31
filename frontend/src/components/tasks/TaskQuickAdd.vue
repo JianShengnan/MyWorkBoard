@@ -527,7 +527,10 @@ function confirmDate() {
 .cal-quick-check-box.done { border-color: var(--accent); background: var(--accent); }
 .cal-quick-check-row input { flex: 1; min-width: 0; padding: 4px 0; border: 0; background: transparent; color: var(--ink2); font: inherit; font-size: 13px; outline: none; }
 .cal-quick-check-remove { display: grid; place-items: center; width: 18px; height: 18px; border: 0; border-radius: 4px; background: transparent; color: var(--muted); cursor: pointer; opacity: 0; }
-.cal-quick-check-row:hover .cal-quick-check-remove { opacity: 1; }
+.cal-quick-check-row:hover .cal-quick-check-remove, .cal-quick-check-row:focus-within .cal-quick-check-remove { opacity: 1; }
+@media (hover: none), (pointer: coarse) {
+  .cal-quick-check-remove { opacity: 1; width: 32px; height: 32px; }
+}
 .cal-quick-check-add { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; padding: 4px 2px; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; }
 .cal-quick-check-add:hover { color: var(--accent); }
 

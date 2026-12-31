@@ -68,9 +68,13 @@
         :class="`is-${stateOf(habit)}`"
         type="button"
         :aria-label="`${habit.name} ${stateOf(habit) === 'done' ? '取消打卡' : '打卡'}（右键更多操作）`"
-        @mouseenter="hoveredDetail = `习惯 · ${habit.name} · 连续 ${streakOf(habit)} 天 · 右键更多`"
-        @focusin="hoveredDetail = `习惯 · ${habit.name} · 连续 ${streakOf(habit)} 天 · 右键更多`"
-        @click="toggleHabit(habit)"
+        @mouseenter="hoveredDetail = `习惯 · ${habit.name} · 连续 ${streakOf(habit)} 天 · 右键或长按更多`"
+        @focusin="hoveredDetail = `习惯 · ${habit.name} · 连续 ${streakOf(habit)} 天 · 右键或长按更多`"
+        @pointerdown="startHabitLongPress(habit, $event)"
+        @pointerup="cancelHabitLongPress"
+        @pointercancel="cancelHabitLongPress"
+        @pointermove="cancelHabitLongPress"
+        @click="onHabitPillClick(habit)"
         @contextmenu.prevent="openHabitContext(habit, $event)"
       >
         <span class="tk-h-icon">
@@ -227,6 +231,35 @@ function openHabitContext(habit, event) {
 
 function closeHabitContext() {
   habitContext.open = false
+}
+
+let habitLongPressTimer = null
+let habitLongPressTriggered = false
+
+function startHabitLongPress(habit, event) {
+  if (event?.pointerType === 'mouse') return
+  cancelHabitLongPress()
+  habitLongPressTriggered = false
+  const point = { clientX: event?.clientX ?? 160, clientY: event?.clientY ?? 240 }
+  habitLongPressTimer = window.setTimeout(() => {
+    habitLongPressTriggered = true
+    openHabitContext(habit, point)
+  }, 480)
+}
+
+function cancelHabitLongPress() {
+  if (habitLongPressTimer) {
+    window.clearTimeout(habitLongPressTimer)
+    habitLongPressTimer = null
+  }
+}
+
+function onHabitPillClick(habit) {
+  if (habitLongPressTriggered) {
+    habitLongPressTriggered = false
+    return
+  }
+  void toggleHabit(habit)
 }
 
 function openHabitDetail(habit) {
