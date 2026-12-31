@@ -304,10 +304,17 @@ onBeforeUnmount(() => {
   flex: none;
   color: var(--muted);
 }
+@media (max-width: 480px) {
+  .tdp-trigger,
+  .tdp-root.is-sm .tdp-trigger {
+    min-width: 0;
+  }
+}
 </style>
 
 <style>
 .tdp-popover {
+  max-width: calc(100vw - 24px);
   position: fixed;
   z-index: 2600;
   padding: 12px;

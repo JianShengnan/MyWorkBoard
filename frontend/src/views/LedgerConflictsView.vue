@@ -33,7 +33,7 @@
         <p class="conflict-advice" :class="{ warn: hasFieldConflict(conflict) }">{{ conflictAdvice(conflict, rowsOf(conflict)) }}</p>
       </header>
 
-      <table v-if="rowsOf(conflict).length" class="conflict-table">
+      <div v-if="rowsOf(conflict).length" class="conflict-table-wrap"><table class="conflict-table">
         <thead>
           <tr>
             <th scope="col">字段</th>
@@ -58,7 +58,7 @@
             </td>
           </tr>
         </tbody>
-      </table>
+      </table></div>
       <p v-else class="conflict-no-fields">这条记录没有可对照的字段差异，按整体取舍即可。</p>
 
       <footer class="conflict-card-actions">
@@ -278,6 +278,7 @@ onMounted(async () => {
 .conflict-card-title small { color: var(--muted); font-size: 11px }
 .conflict-advice { margin: 0; max-width: 46%; color: var(--muted); font-size: 12px; text-align: right }
 .conflict-advice.warn { color: var(--warn); font-weight: 650 }
+.conflict-table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .conflict-table { width: 100%; border-collapse: collapse; font-size: 12px }
 .conflict-table th, .conflict-table td { padding: 10px 14px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top }
 .conflict-table thead th { color: var(--muted); font-size: 11px; font-weight: 650; background: var(--well-bg) }

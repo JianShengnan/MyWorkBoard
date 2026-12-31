@@ -200,4 +200,12 @@ function pickRangeDay(key) {
   background: linear-gradient(180deg, var(--accent-top, var(--tactile-accent, #b85d3b)), var(--accent-bot, var(--tactile-accent, #b85d3b)));
   color: var(--on-accent, #ffffff);
 }
+@media (max-width: 640px) {
+  .task-dt-pop {
+    max-width: calc(100vw - 16px);
+    max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
 </style>

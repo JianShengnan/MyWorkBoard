@@ -172,11 +172,23 @@ onBeforeUnmount(() => {
   left: 0;
   z-index: 90;
   width: 248px;
+  max-width: calc(100vw - 24px);
   padding: 12px;
   border: 1px solid var(--line);
   border-radius: 16px;
   background: linear-gradient(180deg, var(--surface-top, var(--card)) 0%, var(--surface-bot, var(--card)) 100%);
   box-shadow: var(--card-shadow), 0 18px 40px -10px rgba(24, 18, 12, 0.24);
+}
+@media (max-width: 640px) {
+  .mp-popover {
+    position: fixed;
+    top: auto;
+    left: 50%;
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    width: min(320px, calc(100vw - 24px));
+    z-index: 210;
+  }
 }
 .mp-pop-head {
   display: flex;
