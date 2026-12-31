@@ -82,6 +82,7 @@
 </template>
 
 <script setup>
+import { downloadBlob } from '../utils/fileDownload.js'
 import { computed, onMounted, reactive, ref } from 'vue'
 import Empty from '../components/ui/Empty.vue'
 import LoadingOverlay from '../components/ledger/LoadingOverlay.vue'
@@ -224,12 +225,7 @@ async function resolveAllWithServer() {
 async function exportRejected() {
   try {
     const content = await ledgerStore.exportRejected()
-    const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `ledger-rejected-${ledgerStore.currentBookId || 'unknown'}.json`
-    link.click()
-    window.setTimeout(() => URL.revokeObjectURL(url), 0)
+    await downloadBlob(new Blob([content], { type: 'application/json' }), `ledger-rejected-${ledgerStore.currentBookId || 'unknown'}.json`)
     message.success('拒绝记录已导出')
   } catch (error) {
     message.error(error.message || '导出失败')

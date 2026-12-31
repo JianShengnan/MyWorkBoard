@@ -138,6 +138,7 @@
 </template>
 
 <script setup>
+import { downloadBlob } from '../utils/fileDownload.js'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Lock, Rank, SortDown, SortUp, Unlock } from '../icons.js'
@@ -389,12 +390,7 @@ async function resolveConflict(conflict, strategy) {
 async function exportRejectedOperations() {
   try {
     const content = await ledgerStore.exportRejected()
-    const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `ledger-rejected-${ledgerStore.currentBookId || 'unknown'}.json`
-    link.click()
-    window.setTimeout(() => URL.revokeObjectURL(url), 0)
+    await downloadBlob(new Blob([content], { type: 'application/json' }), `ledger-rejected-${ledgerStore.currentBookId || 'unknown'}.json`)
     message.success('拒绝记录已导出')
   } catch (error) {
     message.error(error.message || '拒绝记录导出失败')

@@ -91,6 +91,7 @@
 </template>
 
 <script setup>
+import { downloadBlob } from '../utils/fileDownload.js'
 import { computed, h, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { BarChart, LineChart, PieChart } from 'echarts/charts'
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
@@ -316,7 +317,7 @@ function editTransaction(x){editing.value=x;Object.assign(form,{kind:x.kind,amou
 let saveTransaction,removeTransaction,saveAccount,removeAccount,saveCategory,removeCategory,importFile,aiPreviewRequest,confirmAi
 function openManager(){managerOpen.value=true}
 function openBudget(){Object.assign(budgetForm,{monthKey:selectedMonth.value,categoryId:'',amount:''});budgetOpen.value=true}
-function exportCsv(){const header='交易类型,日期,一级分类,二级分类,收入账户,金额,成员,商家,项目,备注';const rows=transactions.value.map(x=>{const c=categories.value.find(y=>String(y.id)===String(x.categoryId)),p=c&&categories.value.find(y=>String(y.id)===String(c.parentId));return[x.kind==='INCOME'?'收入':'支出',x.occurredOn,p?.name||x.categoryName||'',p?x.categoryName||'':'',x.accountName||'',x.amount,'',x.payee||'','',x.note||''].map(v=>`"${String(v).replaceAll('"','""')}"`).join(',')});const u=URL.createObjectURL(new Blob([`\ufeff${[header,...rows].join('\n')}`],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=u;a.download=`ledger-${selectedMonth.value}.csv`;a.click();URL.revokeObjectURL(u)}
+function exportCsv(){const header='交易类型,日期,一级分类,二级分类,收入账户,金额,成员,商家,项目,备注';const rows=transactions.value.map(x=>{const c=categories.value.find(y=>String(y.id)===String(x.categoryId)),p=c&&categories.value.find(y=>String(y.id)===String(c.parentId));return[x.kind==='INCOME'?'收入':'支出',x.occurredOn,p?.name||x.categoryName||'',p?x.categoryName||'':'',x.accountName||'',x.amount,'',x.payee||'','',x.note||''].map(v=>`"${String(v).replaceAll('"','""')}"`).join(',')});void downloadBlob(new Blob([`\ufeff${[header,...rows].join('\n')}`],{type:'text/csv;charset=utf-8'}),`ledger-${selectedMonth.value}.csv`)}
  async function saveTransactionFixed(){
    if(form.kind==='TRANSFER' && !form.targetAccountId){message.error('请选择转入账户');return}
    try{

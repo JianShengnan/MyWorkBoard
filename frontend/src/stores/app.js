@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { apiLogout, apiRefresh, clearAccessToken, getHolidays } from '../../packages/api-client/src/index.js'
 import { accountScopeFor } from '../utils/accountScope.js'
+import { syncNativeStatusBar } from '../utils/nativeStatusBar.js'
 import { nextSunTransition, resolveLocation, sunTimes, themeForSun } from '../utils/sunTimes.js'
 import { useLedgerStore } from './ledger.js'
 import { useWorktimeStore } from './worktime.js'
@@ -160,6 +161,7 @@ export const useAppStore = defineStore('app', {
       root.style.setProperty('--secondary', darkMode ? palette.darkSoft : palette.soft)
       const mc = document.querySelector('meta[name="theme-color"]')
       if (mc) mc.content = darkMode ? '#14171c' : '#f7f5f1'
+      void syncNativeStatusBar(darkMode)
       localStorage.setItem(LS_THEME, theme)
       localStorage.setItem(LS_ACCENT, accent)
       if (resolved.auto) {

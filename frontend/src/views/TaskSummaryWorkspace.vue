@@ -72,6 +72,7 @@
 </template>
 
 <script setup>
+import { downloadBlob } from '../utils/fileDownload.js'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { CalendarDays, Check, ChevronDown, CircleCheck, FileText, ListFilter, ListTodo, SlidersHorizontal, Tag } from 'lucide-vue-next'
 import DOMPurify from 'dompurify'
@@ -331,10 +332,10 @@ async function saveAsImage() {
       if (wrap) { wrap.style.overflow = previous.wrapOverflow; wrap.style.height = previous.wrapHeight }
       if (input) { input.style.height = previous.inputHeight; input.style.minHeight = previous.inputMinHeight }
     })
-    const link = document.createElement('a')
-    link.download = `${reportTitle()}.png`
-    link.href = canvas.toDataURL('image/png')
-    link.click()
+    const pngBlob = await new Promise((resolve, reject) => {
+      canvas.toBlob(b => (b ? resolve(b) : reject(new Error('生成图片失败'))), 'image/png')
+    })
+    await downloadBlob(pngBlob, `${reportTitle()}.png`)
     showFeedback('已导出图片')
   } catch (error) {
     showFeedback(error?.message ? `导出图片失败：${error.message}` : '导出图片失败')

@@ -27,6 +27,7 @@
 </template>
 
 <script setup>
+import { downloadBlob } from '../../utils/fileDownload.js'
 import { ref } from 'vue'
 import { apiCommitTaskImport, apiDownloadTaskExport, apiPreviewTaskImport } from '../../../packages/api-client/src/index.js'
 import { useTasksStore } from '../../stores/tasks.js'
@@ -71,12 +72,7 @@ async function download(format) {
   error.value = ''
   try {
     const blob = await apiDownloadTaskExport(format, true)
-    const url = URL.createObjectURL(blob)
-    const anchor = document.createElement('a')
-    anchor.href = url
-    anchor.download = `tasks.${format}`
-    anchor.click()
-    URL.revokeObjectURL(url)
+    await downloadBlob(blob, `tasks.${format}`)
   } catch (value) { error.value = detail(value) }
 }
 </script>

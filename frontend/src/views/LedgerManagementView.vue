@@ -397,6 +397,7 @@
 </template>
 
 <script setup>
+import { downloadBlob } from '../utils/fileDownload.js'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { message } from '../services/message.js'
@@ -786,14 +787,7 @@ async function exportBook(item) {
   exportingBookId.value = item.id
   try {
     const data = await apiDownloadLedgerExport(item.id, 'xlsx')
-    const url = URL.createObjectURL(data)
-    const anchor = document.createElement('a')
-    anchor.href = url
-    anchor.download = `${safeFilename(item.name)}-全部流水.xlsx`
-    document.body.appendChild(anchor)
-    anchor.click()
-    anchor.remove()
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    await downloadBlob(data, `${safeFilename(item.name)}-全部流水.xlsx`)
     message.success(`“${item.name}”流水已导出`)
   } catch (error) {
     message.error(error?.response?.data?.detail || error?.message || '账本导出失败')

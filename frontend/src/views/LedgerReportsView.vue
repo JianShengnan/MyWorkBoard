@@ -710,6 +710,7 @@
 </template>
 
 <script setup>
+import { downloadBlob } from '../utils/fileDownload.js'
 import { computed, defineComponent, h, nextTick, onBeforeUnmount, onMounted, ref, TransitionGroup, watch } from 'vue'
 import { TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
 import { useRoute, useRouter } from 'vue-router'
@@ -905,12 +906,7 @@ async function renderFlatExport(clone, width, height, background) {
 }
 
 function downloadExport(blob, filename) {
-  const url = URL.createObjectURL(blob)
-  const anchor = document.createElement('a')
-  anchor.href = url
-  anchor.download = filename
-  anchor.click()
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  void downloadBlob(blob, filename)
 }
 
 async function exportReportImage() {

@@ -52,6 +52,7 @@
 </template>
 
 <script setup>
+import { openExternalUrl } from '../utils/fileDownload.js'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import Button from '../components/ui/Button.vue'
 import { apiListPushChannels } from '../../packages/api-client/src/index.js'
@@ -197,7 +198,7 @@ function notify(payload) {
   })
   note.onclick = () => {
     window.focus()
-    if (payload.click) window.open(payload.click, '_blank')
+    if (payload.click) openExternalUrl(payload.click)
   }
 }
 
@@ -211,7 +212,7 @@ function clear() {
 }
 
 function open(item) {
-  if (item.click) window.open(item.click, '_blank')
+  if (item.click) openExternalUrl(item.click)
 }
 
 function clock(value) {

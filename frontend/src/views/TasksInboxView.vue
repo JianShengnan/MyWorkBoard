@@ -61,6 +61,7 @@
 </template>
 
 <script setup>
+import { downloadBlob } from '../utils/fileDownload.js'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Archive, CalendarClock, Check, CheckCircle2, ChevronRight, Circle, ClipboardList, Copy, Download, FolderPlus, Inbox, ListTodo, Menu, MoreHorizontal, Paperclip, Pencil, Plus, RotateCcw, Save, Tag, Trash2, Unlink, UserRound, WifiOff, X } from 'lucide-vue-next'
@@ -332,7 +333,7 @@ async function removeComment(comment) { if (!editing.value || !window.confirm('�
 async function uploadAttachment(event) { const file = event.target.files?.[0]; event.target.value = ''; if (!file || !editing.value) return; pendingAttachment.value = file; await uploadAttachmentFile(file) }
 async function uploadAttachmentFile(file) { if (!editing.value || !file) return; if (!store.online) { attachmentError.value = '当前离线，附件未上传；联网后可重试'; return } attachmentError.value = ''; attachmentProgress.value = 1; try { await apiUploadTaskAttachment(editing.value.publicId, file, value => { attachmentProgress.value = value }); pendingAttachment.value = null; await loadCollaboration(editing.value); await loadActivity(editing.value) } catch (error) { attachmentError.value = detail(error, '上传附件失败') } finally { attachmentProgress.value = 0 } }
 async function retryAttachment() { await uploadAttachmentFile(pendingAttachment.value) }
-async function downloadAttachment(file) { try { const blob = await apiDownloadTaskAttachment(editing.value.publicId, file.publicId); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = file.fileName; link.click(); URL.revokeObjectURL(url) } catch (error) { attachmentError.value = detail(error, '下载附件失败') } }
+async function downloadAttachment(file) { try { const blob = await apiDownloadTaskAttachment(editing.value.publicId, file.publicId); await downloadBlob(blob, file.fileName) } catch (error) { attachmentError.value = detail(error, '下载附件失败') } }
 async function removeAttachment(file) { if (!editing.value || !window.confirm(`删除附件“${file.fileName}”？`)) return; try { await apiDeleteTaskAttachment(editing.value.publicId, file.publicId, file.revision); await loadCollaboration(editing.value); await loadActivity(editing.value) } catch (error) { attachmentError.value = detail(error, '删除附件失败') } }
 function formatBytes(size) { if (size < 1024) return `${size} B`; if (size < 1024 * 1024) return `${Math.round(size / 1024)} KB`; return `${(size / 1024 / 1024).toFixed(1)} MB` }
 async function resolveConflict(strategy) { await store.resolveConflict(store.conflicts[0].id, strategy) }

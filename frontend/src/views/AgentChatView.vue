@@ -376,6 +376,7 @@
 </template>
 
 <script setup>
+import { downloadBlob } from '../utils/fileDownload.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import DOMPurify from 'dompurify'
@@ -802,8 +803,7 @@ async function confirmAction(item, action) {
 }
 async function downloadAgentExport(result = {}) {
   const blob = await apiDownloadLedgerExport(result.bookId, result.format || 'xlsx', { from: result.from || undefined, to: result.to || undefined })
-  const url = URL.createObjectURL(blob); const link = document.createElement('a')
-  link.href = url; link.download = result.filename || `ledger.${result.format || 'xlsx'}`; link.click(); URL.revokeObjectURL(url)
+  await downloadBlob(blob, result.filename || `ledger.${result.format || 'xlsx'}`)
 }
 async function confirmAllActions(item) {
   if (!allLedgerActionsConfirmable(item)) return

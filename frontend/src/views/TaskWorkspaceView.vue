@@ -1476,6 +1476,7 @@
 </template>
 
 <script setup>
+import { downloadBlob } from "../utils/fileDownload.js";
 import {
   computed,
   defineAsyncComponent,
@@ -4570,12 +4571,7 @@ function downloadExportContent() {
   if (!task) return;
   const extension = exportFormat.value === "text" ? "txt" : "md";
   const mimeType = exportFormat.value === "text" ? "text/plain;charset=utf-8" : "text/markdown;charset=utf-8";
-  const url = URL.createObjectURL(new Blob([exportContent.value], { type: mimeType }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `${String(task.title || "task").replace(/[\\/:*?"<>|]/g, "-")}.${extension}`;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  void downloadBlob(new Blob([exportContent.value], { type: mimeType }), `${String(task.title || "task").replace(/[\\/:*?"<>|]/g, "-")}.${extension}`);
 }
 // 保存为模板：应用内弹窗输入名称
 const taskTemplateDialogOpen = ref(false);
@@ -4708,12 +4704,7 @@ function exportDetailTask(format = "markdown") {
     : markdown;
   const extension = format === "text" ? "txt" : "md";
   const mimeType = format === "text" ? "text/plain;charset=utf-8" : "text/markdown;charset=utf-8";
-  const url = URL.createObjectURL(new Blob([content], { type: mimeType }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `${task.title.replace(/[\\/:*?"<>|]/g, "-") || "task"}.${extension}`;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  void downloadBlob(new Blob([content], { type: mimeType }), `${task.title.replace(/[\\/:*?"<>|]/g, "-") || "task"}.${extension}`);
 }
 function openDetailTaskNote() {
   const task = selectedTask.value;

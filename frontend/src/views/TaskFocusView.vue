@@ -259,6 +259,7 @@
 </template>
 
 <script setup>
+import { downloadBlob } from '../utils/fileDownload.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ChartPie, Check, ChevronRight, Download, ListChecks, MoreHorizontal, PanelRightOpen, Play, Plus, Settings2, Square, Trash2, Volume2, VolumeX, X } from 'lucide-vue-next'
@@ -779,12 +780,7 @@ async function exportExcel() {
       '</Table></Worksheet></Workbook>'
     ].join('\n')
     const blob = new Blob([xml], { type: 'application/vnd.ms-excel;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `专注记录_${exportDialog.from}_${exportDialog.to}.xls`
-    link.click()
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    await downloadBlob(blob, `专注记录_${exportDialog.from}_${exportDialog.to}.xls`)
     exportDialog.open = false
     message.success(`已导出 ${rows.length} 条记录`)
   } catch (error) {

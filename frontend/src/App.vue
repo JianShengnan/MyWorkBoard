@@ -7,7 +7,7 @@
     <template v-else>
       <TaskModuleRail v-if="isTasks" />
       <header ref="topbarRef" class="workspace-topbar" :class="{ 'task-domain-topbar': isTasks }">
-        <router-link class="workspace-brand" to="/" aria-label="返回个人工作台"><span class="workspace-brand-mark"><House aria-hidden="true" /></span><b>个人工作台</b></router-link>
+        <router-link class="workspace-brand" to="/" aria-label="返回拾序首页"><span class="workspace-brand-mark"><House aria-hidden="true" /></span><b>拾序</b></router-link>
         <template v-if="!isHome">
           <span class="workspace-nav-divider" aria-hidden="true"></span>
           <router-link class="workspace-return" to="/"><ArrowLeft aria-hidden="true" />返回</router-link>
@@ -20,11 +20,27 @@
           <router-link v-if="focus.current" class="top-text-button focus-mini" to="/tasks/focus" aria-label="打开进行中的专注" title="打开专注"><Timer aria-hidden="true" /><b>{{ focus.displayLabel }}</b><span>{{ focus.current.taskTitle || focus.current.habitTitle || '专注中' }}</span></router-link>
           <button class="top-text-button" type="button" :aria-label="store.theme === 'dark' ? '切换为亮色模式' : '切换为暗色模式'" :title="store.theme === 'dark' ? '切换为亮色模式' : '切换为暗色模式'" @click="store.toggleTheme()"><Sun v-if="store.theme === 'dark'" aria-hidden="true" /><Moon v-else aria-hidden="true" /><span class="top-label-wrap"><span class="top-label">{{ store.theme === 'dark' ? '浅色模式' : '深色模式' }}</span></span></button>
           <router-link class="top-text-button notification-link" to="/tasks/inbox-notify" aria-label="任务提醒" title="任务提醒"><Bell aria-hidden="true" /><span class="top-label-wrap"><span class="top-label">提醒</span></span><b v-if="taskInbox.unread" class="notification-badge">{{ taskInbox.unread > 99 ? '99+' : taskInbox.unread }}</b></router-link>
-          <router-link class="top-text-button" to="/approvals" aria-label="审批中心" title="审批中心"><ShieldCheck aria-hidden="true" /><span class="top-label-wrap"><span class="top-label">审批</span></span></router-link>
-          <router-link class="top-text-button" to="/reports" aria-label="报表" title="周报 / 月报"><ChartColumn aria-hidden="true" /><span class="top-label-wrap"><span class="top-label">报表</span></span></router-link>
-          <router-link class="top-text-button" to="/desk" aria-label="通知面板" title="通知面板"><MonitorSmartphone aria-hidden="true" /><span class="top-label-wrap"><span class="top-label">通知面板</span></span></router-link>
-          <router-link class="top-text-button" to="/tools/mortgage" aria-label="工具箱" title="工具箱"><Wrench aria-hidden="true" /><span class="top-label-wrap"><span class="top-label">工具箱</span></span></router-link>
+          <router-link class="top-text-button mobile-overflow-action" to="/approvals" aria-label="审批中心" title="审批中心"><ShieldCheck aria-hidden="true" /><span class="top-label-wrap"><span class="top-label">审批</span></span></router-link>
+          <router-link class="top-text-button mobile-overflow-action" to="/reports" aria-label="报表" title="周报 / 月报"><ChartColumn aria-hidden="true" /><span class="top-label-wrap"><span class="top-label">报表</span></span></router-link>
+          <router-link class="top-text-button mobile-overflow-action" to="/desk" aria-label="通知面板" title="通知面板"><MonitorSmartphone aria-hidden="true" /><span class="top-label-wrap"><span class="top-label">通知面板</span></span></router-link>
+          <router-link class="top-text-button mobile-overflow-action" to="/tools/mortgage" aria-label="工具箱" title="工具箱"><Wrench aria-hidden="true" /><span class="top-label-wrap"><span class="top-label">工具箱</span></span></router-link>
           <router-link class="top-text-button" to="/settings" aria-label="设置" title="设置"><Setting aria-hidden="true" /><span class="top-label-wrap"><span class="top-label">设置</span></span></router-link>
+          <div ref="mobileMoreRef" class="mobile-topbar-more-wrap">
+            <button
+              class="top-text-button mobile-topbar-more-trigger"
+              type="button"
+              aria-label="更多入口"
+              title="更多入口"
+              :aria-expanded="mobileMoreOpen"
+              @click.stop="mobileMoreOpen = !mobileMoreOpen"
+            ><Ellipsis aria-hidden="true" /></button>
+            <div v-if="mobileMoreOpen" class="mobile-topbar-more-menu" role="menu" aria-label="更多模块入口">
+              <router-link class="mobile-topbar-more-item" to="/approvals" role="menuitem" @click="mobileMoreOpen = false"><ShieldCheck aria-hidden="true" /><span>审批中心</span></router-link>
+              <router-link class="mobile-topbar-more-item" to="/reports" role="menuitem" @click="mobileMoreOpen = false"><ChartColumn aria-hidden="true" /><span>周报 / 月报</span></router-link>
+              <router-link class="mobile-topbar-more-item" to="/desk" role="menuitem" @click="mobileMoreOpen = false"><MonitorSmartphone aria-hidden="true" /><span>通知面板</span></router-link>
+              <router-link class="mobile-topbar-more-item" to="/tools/mortgage" role="menuitem" @click="mobileMoreOpen = false"><Wrench aria-hidden="true" /><span>工具箱</span></router-link>
+            </div>
+          </div>
           <span class="workspace-avatar" aria-label="当前用户">{{ userInitial }}</span>
         </div>
       </header>
@@ -43,7 +59,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ArrowLeft, House, Setting } from './icons.js'
-import { Bell, ChartColumn, MonitorSmartphone, Moon, ShieldCheck, Sun, Timer, Wrench } from 'lucide-vue-next'
+import { Bell, ChartColumn, Ellipsis, MonitorSmartphone, Moon, ShieldCheck, Sun, Timer, Wrench } from 'lucide-vue-next'
 import { ledgerNavigation, navigationItemIsActive, taskNavigation, toolsNavigation, worktimeNavigation } from './config/moduleNavigation.js'
 import { useAppStore } from './stores/app'
 import { useWorktimeStore } from './stores/worktime.js'
@@ -119,6 +135,12 @@ async function setBasis(value) { if (worktimeStore.settings.basis !== value) awa
 // CSS 变量，需要避让的浮层（如随身 AI 入口）直接引用，不再猜像素。
 const topbarRef = ref(null)
 const bottomNavRef = ref(null)
+const mobileMoreRef = ref(null)
+const mobileMoreOpen = ref(false)
+function onMobileMoreOutside(event) {
+  if (!mobileMoreOpen.value) return
+  if (mobileMoreRef.value && !mobileMoreRef.value.contains(event.target)) mobileMoreOpen.value = false
+}
 let shellObserver = null
 function shellBoundingRect(element) {
   return element?.nodeType === 1 ? element.getBoundingClientRect() : null
@@ -145,9 +167,9 @@ function observeShellElements() {
 watch([() => store.ready, () => store.authRequired, isHome, isExternalFlow], async () => { await nextTick(); observeShellElements() })
 // 底栏是否渲染由路由决定（日历路由没有二级导航、任务域有），BottomNav 内部 v-if 换节点时
 // 外层组件不会重建，只靠上面的 watch 会让 --app-bottombar-h 停在旧值，所以路由变化也重新量一次
-watch(() => route.fullPath, async () => { await nextTick(); observeShellElements() })
+watch(() => route.fullPath, async () => { mobileMoreOpen.value = false; await nextTick(); observeShellElements() })
 
-onMounted(async () => { window.addEventListener('keydown', onGlobalKeydown); observeShellElements(); startDayClock(); await store.init(); if (store.authUser && !store.offlineSession) { await Promise.all([taskInbox.refresh(), focus.refresh()]); taskInbox.connect() } })
+onMounted(async () => { window.addEventListener('keydown', onGlobalKeydown); document.addEventListener('pointerdown', onMobileMoreOutside); observeShellElements(); startDayClock(); await store.init(); if (store.authUser && !store.offlineSession) { await Promise.all([taskInbox.refresh(), focus.refresh()]); taskInbox.connect() } })
 watch(() => [store.authUser?.id, store.offlineSession], ([userId, offline]) => {
   if (userId && !offline) { taskInbox.refresh(); focus.refresh(); taskInbox.connect() } else { taskInbox.disconnect(); focus.reset() }
 })
@@ -171,7 +193,7 @@ watch(clockDayKey, (nextKey, previousKey) => {
   refreshDayScopedData()
   dayChangeRefreshTimer = window.setTimeout(refreshDayScopedData, 60 * 1000)
 })
-onBeforeUnmount(() => { window.clearTimeout(dayChangeRefreshTimer); window.removeEventListener('keydown', onGlobalKeydown); shellObserver?.disconnect(); shellObserver = null; document.documentElement.style.removeProperty('--app-topbar-h'); document.documentElement.style.removeProperty('--app-bottombar-h'); taskInbox.disconnect(); stopDayClock(); finishNavigationLoading(); removeBeforeGuard(); removeAfterGuard(); removeErrorGuard() })
+onBeforeUnmount(() => { window.clearTimeout(dayChangeRefreshTimer); window.removeEventListener('keydown', onGlobalKeydown); document.removeEventListener('pointerdown', onMobileMoreOutside); shellObserver?.disconnect(); shellObserver = null; document.documentElement.style.removeProperty('--app-topbar-h'); document.documentElement.style.removeProperty('--app-bottombar-h'); taskInbox.disconnect(); stopDayClock(); finishNavigationLoading(); removeBeforeGuard(); removeAfterGuard(); removeErrorGuard() })
 </script>
 
 <style scoped>
