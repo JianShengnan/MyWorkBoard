@@ -1,0 +1,18 @@
+{
+  "appId": "cn.jsn1024.shixu",
+  "appName": "拾序",
+  "webDir": "dist",
+  "server": {
+    "url": "https://jsn1024.cn",
+    "androidScheme": "https",
+    "allowNavigation": [
+      "jsn1024.cn",
+      "*.jsn1024.cn"
+    ]
+  },
+  "android": {
+    "backgroundColor": "#f7f5f1",
+    "allowMixedContent": false,
+    "captureInput": true
+  }
+}

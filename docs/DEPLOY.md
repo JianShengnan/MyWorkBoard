@@ -1,5 +1,18 @@
 # 部署说明
 
+## 2026-12-31 「拾序」Android Capacitor 套壳 APK 工程落地
+
+- 在 `frontend/` 下接入 Capacitor 6（`@capacitor/core`、`@capacitor/cli`、`@capacitor/android`）并新增 `frontend/capacitor.config.json` 与 `frontend/android/` 原生工程：
+  - 包名 `cn.jsn1024.shixu`，应用名 `拾序`，采用「远程加载壳」模式（`server.url: "https://jsn1024.cn"`、`allowNavigation: ["jsn1024.cn", "*.jsn1024.cn"]`），与线上 HTTPS 同源复用 `HttpOnly` Refresh Cookie、SSE、Service Worker 与 IndexedDB 离线同步，前端发版后 APK 自动热更新无需重装。
+  - 已生成全套 5 档分辨率桌面图标（`mipmap-mdpi`~`xxxhdpi` 含自适应前景与 `#1E222B` 曜石炭底色）及暖纸 `#F7F5F1` 启动页；`MainActivity.java` 接入 `OnBackPressedCallback`，安卓返回键/侧滑优先在 WebView 路由内回退，根页面退至后台避免误退出。
+- 本地重新编译 Debug APK 命令（需配置 `frontend/android/local.properties` 指向本机 Android SDK 34，并使用标准 OpenJDK 17–20，避免 GraalVM `jlink` 转换异常）：
+  ```bash
+  cd frontend
+  npx cap sync android
+  cd android && JAVA_HOME=/Users/jianshengnan/Library/Java/JavaVirtualMachines/openjdk-19.0.2/Contents/Home ./gradlew assembleDebug
+  ```
+- 产物路径：`frontend/android/app/build/outputs/apk/debug/app-debug.apk`（已通过 `aapt2` 与 `apksigner verify` 校验，`cn.jsn1024.shixu` / `拾序` / `minSdk 22` / `targetSdk 34`，体积约 6.5 MB；产物与 `local.properties` 均已 `.gitignore` 忽略不入库）。
+
 ## 2026-12-30 报表页「下一周 / 下一月」翻页按钮修复发布（f247188）
 
 - 提交 `f247188` 已推送至远程 `origin/main`，本轮为纯前端修复：修正 `ReportsView.vue` 中 `isCurrent` 判定写反导致历史周期反而禁用「下一周 / 下一月」的问题，同时在月报切月前归 `1` 号防止月末日期跨月溢出。

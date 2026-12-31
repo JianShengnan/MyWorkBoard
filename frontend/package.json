@@ -11,9 +11,12 @@
     "api:generate": "openapi-generator-cli generate -i packages/api-client/openapi.json -g typescript-axios -o packages/api-client/src/generated --additional-properties=supportsES6=true,withSeparateModelsAndApi=true,apiPackage=api,modelPackage=models,useSingleRequestParameter=true,stringEnums=true,enumPropertyNaming=original,importFileExtension=.ts --global-property=apiDocs=false,modelDocs=false,apiTests=false,modelTests=false && rm -rf packages/api-client/src/generated/.openapi-generator && rm -f packages/api-client/src/generated/git_push.sh packages/api-client/src/generated/.gitignore packages/api-client/src/generated/.npmignore && node scripts/normalize-generated-client.mjs packages/api-client/src/generated",
     "api:check": "bash scripts/check-openapi-client.sh",
     "test:e2e": "PLAYWRIGHT_BROWSERS_PATH=0 playwright test",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "cap:sync": "cap sync android",
+    "android:apk": "cap sync android && cd android && ./gradlew assembleDebug"
   },
   "dependencies": {
+    "@capacitor/core": "^6.2.4",
     "@fullcalendar/core": "^6.1.21",
     "@fullcalendar/daygrid": "^6.1.21",
     "@fullcalendar/interaction": "^6.1.21",
@@ -34,6 +37,8 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "4.13.0",
+    "@capacitor/android": "^6.2.4",
+    "@capacitor/cli": "^6.2.4",
     "@openapitools/openapi-generator-cli": "2.41.0",
     "@playwright/test": "^1.63.0",
     "@tailwindcss/vite": "^4.3.3",
