@@ -58,7 +58,7 @@ onMounted(load)
   --accent: var(--tactile-accent, #b85d3b);
   --accent-soft: var(--tactile-accent-soft, #f7eae4);
   --up: var(--tactile-income, #2e7755);
-  min-height: calc(100vh - 84px); display: grid; place-items: center; padding: 28px 16px;
+  min-height: calc(100vh - 84px); min-height: calc(100dvh - 84px); display: grid; place-items: center; padding: 28px 16px;
 }
 .oauth-card {
   width: min(620px, 100%);

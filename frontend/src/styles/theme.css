@@ -28,8 +28,9 @@ a { color: var(--accent-ink, var(--tactile-accent, var(--accent))); text-decorat
   white-space: nowrap !important;
   border: 0 !important;
 }
-button { font-family: inherit; cursor: pointer }
+button { font-family: inherit; cursor: pointer; touch-action: manipulation }
 input, select, textarea, button { font-family: inherit }
+a, [role="button"] { touch-action: manipulation }
 img, svg { display: block; max-width: 100% }
 ::selection { background: var(--accent-soft); color: var(--accent) }
 ::-webkit-scrollbar { width: 8px; height: 8px }
@@ -1800,6 +1801,13 @@ body { background:var(--canvas-grad, var(--paper)); color:var(--ink); }
 }
 @media (hover:none), (pointer:coarse) {
   .clone-drag-handle { display:none !important; }
+}
+@media (hover:none) and (max-width:767px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  textarea,
+  select {
+    font-size: max(16px, 1em);
+  }
 }
 @media (max-width:420px) {
   .workspace-top-actions .workspace-avatar { width:32px; min-width:32px; height:32px; min-height:32px; font-size:12px; }

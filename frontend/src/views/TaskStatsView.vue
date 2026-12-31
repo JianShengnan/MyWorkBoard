@@ -876,6 +876,7 @@ function message(error) {
   --accent-contrast: var(--on-accent, #ffffff);
   display: grid; align-content: start; gap: 14px; padding: 20px 30px 60px; color: var(--ink);
   min-height: 100vh;
+  min-height: 100dvh;
   background: var(--canvas-grad, var(--paper));
 }
 

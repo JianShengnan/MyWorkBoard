@@ -238,6 +238,7 @@ function applyColor(color) {
   display: flex;
   width: min(520px, calc(100vw - 32px));
   max-height: min(640px, calc(100vh - 80px));
+  max-height: min(640px, calc(100dvh - 80px));
   flex-direction: column;
   overflow: hidden;
   border-radius: 12px;

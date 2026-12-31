@@ -751,6 +751,7 @@ watch(() => allHabits.value.length, () => {
 .hp {
   display: flex;
   height: 100vh;
+  height: 100dvh;
   min-height: 0;
   overflow: hidden;
   /* 与任务域其它页（.clone-task-main 的 20px 30px）保持一致的左右边距，不再额外收窄 */

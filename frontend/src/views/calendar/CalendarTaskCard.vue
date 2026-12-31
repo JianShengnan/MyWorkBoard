@@ -594,6 +594,7 @@ function applyDate() {
   display: flex;
   width: 340px;
   max-height: min(640px, calc(100vh - 72px));
+  max-height: min(640px, calc(100dvh - 72px));
   flex-direction: column;
   overflow: auto;
   border: 1px solid var(--line2);

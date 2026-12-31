@@ -457,6 +457,7 @@ onBeforeUnmount(() => {
 .cd {
   display: flex;
   height: 100vh;
+  height: 100dvh;
   min-height: 0;
   flex-direction: column;
   padding: 20px 30px 24px;

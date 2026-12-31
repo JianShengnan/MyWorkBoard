@@ -1808,6 +1808,7 @@ onBeforeUnmount(() => {
   display: flex;
   width: 272px;
   max-height: min(340px, calc(100vh - 80px));
+  max-height: min(340px, calc(100dvh - 80px));
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--line2);
@@ -1924,6 +1925,7 @@ onBeforeUnmount(() => {
   display: flex;
   width: 272px;
   max-height: min(340px, calc(100vh - 80px));
+  max-height: min(340px, calc(100dvh - 80px));
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--line2);
