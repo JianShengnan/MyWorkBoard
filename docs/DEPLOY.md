@@ -1,5 +1,13 @@
 # 部署说明
 
+## 2026-12-31 「拾序」全项目移动端适配（P0–P3）前端发布（6e632f8）
+
+- 提交 `f072820`、`5137375`、`f3e312c`、`1e80da1`、`6e632f8` 已推送至远程 `origin/main`，本轮为纯前端与 Capacitor 原生壳发布（`git diff e077bad..6e632f8 -- backend` 为空）：包含移动端顶栏折叠菜单（常驻拾序/专注/提醒/深浅切换/设置/更多）、顶部 `safe-area-inset-top`、Capacitor 原生状态栏同步与 13 处导出统一 Filesystem/Share 适配、首页习惯长按与 6 处 Hover-only 触屏兜底、弹层 `100dvh`/底部安全区与 `MonthPicker` 底栏化、冲突表横向滚动及移动端 16px 输入防放大。
+- 仅构建并替换 `salary-frontend` 容器，`salary-backend:c2bf3de`、`salary-mysql`、`salary-radicale`、`salary-ntfy` 与同域 `/exam/` 全程未动。
+- 前端镜像：`salary-frontend:6e632f8`（`linux/amd64`，镜像 ID `sha256:64731d367bdd983a14ad06b7fff425ca4a9b374ae8a66d927c0fea45d5248192`，30,800,898 字节，入口 `/assets/index-Bm1u-AUw.js`、`/assets/index-D1rbguwI.css`）。
+- 回滚物资：`salary-frontend:pre-6e632f8`（原 `f247188`）、编排备份 `docker-compose.prod.yml.bak.6e632f8`，`DEPLOYED_RELEASE` 已更新为 `6e632f8`。
+- 公网验收：`https://jsn1024.cn/api/health`（`200`，`{"ok":true}`）、`/`（`200`，标题 `拾序`、viewport 已放开缩放、入口已切换为 `/assets/index-Bm1u-AUw.js` 与 `/assets/index-D1rbguwI.css`）、`/manifest.webmanifest`（`200`，`application/manifest+json`，`no-cache`）、`/sw.js`（`200`，`no-cache`）、`/ledger`、`/tasks/today`、`/calendar`、`/settings`、`/exam/` 均返回 `200`。
+
 ## 2026-12-31 「拾序」Android Capacitor 套壳 APK 工程落地
 
 - 在 `frontend/` 下接入 Capacitor 6（`@capacitor/core`、`@capacitor/cli`、`@capacitor/android`）并新增 `frontend/capacitor.config.json` 与 `frontend/android/` 原生工程：
