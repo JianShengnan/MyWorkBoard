@@ -1,5 +1,29 @@
 # 部署说明
 
+## 2027-01-01 全栈性能优化与 2C2G 配置调优说明（待发布，仅本地提交 `cde03d2..012d53a`）
+
+> 本轮仅完成本地四期提交与本地服务/浏览器验收，**尚未推送或部署至生产服务器**。后续执行生产发布时，需按以下变更清单核对配置与迁移：
+
+- **数据库迁移（Flyway `V76`）**：新增 `V76__performance_indexes.sql`，在 `agent_turn`、`ledger_transaction`（7 条）、`ledger_category`、`ledger_budget`、`ledger_audit_log`、`task`（4 条）、`holiday`、`work_record` 上共新建 16 条复合/覆盖索引，并删除与 `uk_work_record_user_date` 重复的 `idx_work_record_user_date`。发布前照例执行逻辑备份；`salary-mysql` 数据卷不重建。
+- **2C2G 资源预算默认值**：
+  - `deploy/docker-compose.yml` 与 `deploy/docker-compose.prod.yml`：MySQL 启动参数新增 `--innodb-buffer-pool-size=${MYSQL_BUFFER_POOL_SIZE:-256M}`（宿主机升级至 4G/8G 时可在 `.env` 中调大 `MYSQL_BUFFER_POOL_SIZE`）；后端容器新增 `JAVA_OPTS=${JAVA_OPTS:--Xms128m -Xmx512m -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError}`（配合 `Dockerfile.backend` / `Dockerfile.backend.runtime` 的 `sh -c "exec java $JAVA_OPTS -jar /app/app.jar"` 生效）。
+  - JDBC URL 统一追加 `&rewriteBatchedStatements=true&cachePrepStmts=true&prepStmtCacheSize=250&prepStmtCacheSqlLimit=2048&useServerPrepStmts=true`。
+- **生产宿主机 Nginx 增量补丁指引（严禁直接覆盖 `/home/ubuntu/salary-tracker/nginx-locations.conf`，必须保留同域 `/exam/` 代理块）**：
+  1. 在宿主机挂载的 `nginx.conf` 顶部 `http` 级（`map` 之前）新增：
+     ```nginx
+     upstream salary_backend {
+         server salary-backend:8080;
+         keepalive 32;
+         keepalive_requests 1000;
+         keepalive_timeout 60s;
+     }
+     ```
+  2. 在宿主机 `/home/ubuntu/salary-tracker/nginx-locations.conf` 中（保留原有 `/exam/` 块不动）：
+     - `location /assets/` 内新增 `gzip_static on;`（配合前端构建生成的 130 个 `.gz` 静态产物）；
+     - 将指向后端的 `proxy_pass http://salary-backend:8080;` 替换为 `proxy_pass http://salary_backend;` 并补齐 `proxy_http_version 1.1;` 与 `proxy_set_header Connection "";`（`/api/v1/tasks/inbox/stream` 保持 `gzip off; proxy_buffering off;`）。
+  3. 修改后先备份原配置并在容器内执行 `nginx -t && nginx -s reload` 验证。
+- **前端构建产物变更**：已移除未使用的 5 个 `@fullcalendar/*` 包，构建期新增 `.gz` 预压缩产物；Service Worker 预缓存由 178 项收紧至 20 项核心外壳资源，静态资源改走 `CacheFirst` 运行时缓存。
+
 ## 2026-12-31 「拾序」全项目移动端适配（P0–P3）前端发布（6e632f8）
 
 - 提交 `f072820`、`5137375`、`f3e312c`、`1e80da1`、`6e632f8` 已推送至远程 `origin/main`，本轮为纯前端与 Capacitor 原生壳发布（`git diff e077bad..6e632f8 -- backend` 为空）：包含移动端顶栏折叠菜单（常驻拾序/专注/提醒/深浅切换/设置/更多）、顶部 `safe-area-inset-top`、Capacitor 原生状态栏同步与 13 处导出统一 Filesystem/Share 适配、首页习惯长按与 6 处 Hover-only 触屏兜底、弹层 `100dvh`/底部安全区与 `MonthPicker` 底栏化、冲突表横向滚动及移动端 16px 输入防放大。
