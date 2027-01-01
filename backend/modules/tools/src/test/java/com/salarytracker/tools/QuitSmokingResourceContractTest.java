@@ -47,6 +47,9 @@ class QuitSmokingResourceContractTest {
     @MockBean
     private QuitSmokingService quitSmokingService;
 
+    @MockBean
+    private ToolPreferenceService toolPreferenceService;
+
     @Test
     void rejectsAnonymousReads() throws Exception {
         mockMvc.perform(get("/api/v1/tools/quit-smoking/summary"))

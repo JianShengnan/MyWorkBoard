@@ -10,6 +10,8 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
@@ -28,7 +30,9 @@ class AgentOperationsIntegrationTest extends MySqlIntegrationTestSupport {
         when(currentUser.id()).thenReturn(owner);
         AgentOperationsService service = new AgentOperationsService(jdbc, currentUser, alerts());
 
-        AgentOperationsService.Metrics metrics = service.metrics("CUSTOM", "DAY", "2026-01-01", "2026-12-31");
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Shanghai"));
+        AgentOperationsService.Metrics metrics = service.metrics("CUSTOM", "DAY",
+                today.minusDays(1).toString(), today.plusDays(1).toString());
 
         assertEquals("CUSTOM", metrics.preset());
         assertEquals("DAY", metrics.granularity());
