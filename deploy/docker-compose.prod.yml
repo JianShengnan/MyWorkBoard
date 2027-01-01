@@ -10,7 +10,7 @@ services:
       MYSQL_USER: salary
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:-SalaryApp@2026}
       TZ: Asia/Shanghai
-    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci --innodb-buffer-pool-size=${MYSQL_BUFFER_POOL_SIZE:-256M}
     volumes:
       - mysql-data:/var/lib/mysql
       # 首次创建容器时自动建表 + 导入旧版 SQLite 迁移数据
@@ -31,7 +31,8 @@ services:
     restart: always
     environment:
       PORT: 8080
-      DB_URL: jdbc:mysql://mysql:3306/salary?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+      JAVA_OPTS: ${JAVA_OPTS:--Xms128m -Xmx512m -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError}
+      DB_URL: jdbc:mysql://mysql:3306/salary?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true&rewriteBatchedStatements=true&cachePrepStmts=true&prepStmtCacheSize=250&prepStmtCacheSqlLimit=2048&useServerPrepStmts=true
       DB_USER: salary
       DB_PASSWORD: ${MYSQL_PASSWORD:-SalaryApp@2026}
       JWT_SECRET: ${JWT_SECRET:-please-change-this-jwt-secret-in-production}

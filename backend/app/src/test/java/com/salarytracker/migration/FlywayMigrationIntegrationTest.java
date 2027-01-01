@@ -34,7 +34,7 @@ class FlywayMigrationIntegrationTest {
         flyway.migrate();
         flyway.validate();
 
-        assertEquals("75", flyway.info().current().getVersion().getVersion());
+        assertEquals("76", flyway.info().current().getVersion().getVersion());
         try (Connection connection = DriverManager.getConnection(
                 MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
              var statement = connection.createStatement()) {
@@ -93,6 +93,14 @@ class FlywayMigrationIntegrationTest {
             assertTrue(columnExists(connection, "mcp_grant", "last_used_at"));
             assertTrue(columnExists(connection, "mcp_tool_call", "auth_type"));
             assertTrue(indexExists(connection, "ledger_transaction", "idx_ledger_transaction_book_date"));
+            assertTrue(indexExists(connection, "agent_turn", "idx_agent_turn_status_created"));
+            assertTrue(indexExists(connection, "ledger_transaction", "idx_ledger_tx_book_del_acct_cov"));
+            assertTrue(indexExists(connection, "ledger_transaction", "idx_ledger_tx_book_del_kind_date_cat_amt"));
+            assertTrue(indexExists(connection, "ledger_budget", "idx_ledger_budget_book_month_del"));
+            assertTrue(indexExists(connection, "task", "idx_task_parent_user_del_status"));
+            assertTrue(indexExists(connection, "holiday", "idx_holiday_year_date"));
+            assertTrue(indexExists(connection, "work_record", "idx_work_record_user_del_date"));
+            assertTrue(!indexExists(connection, "work_record", "idx_work_record_user_date"));
             assertEquals(0L, scalar(statement, "SELECT COUNT(*) FROM work_record WHERE lunch_min IS NULL"));
         }
     }
@@ -122,7 +130,7 @@ class FlywayMigrationIntegrationTest {
         flyway.migrate();
         flyway.validate();
 
-        assertEquals("75", flyway.info().current().getVersion().getVersion());
+        assertEquals("76", flyway.info().current().getVersion().getVersion());
         try (Connection connection = DriverManager.getConnection(
                 MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
              var statement = connection.createStatement()) {
