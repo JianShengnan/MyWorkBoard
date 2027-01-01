@@ -1,18 +1,30 @@
-import { AuthenticationApi } from './generated/api/authentication-api.ts'
-import { AuditApi } from './generated/api/audit-api.ts'
-import { HolidaysApi } from './generated/api/holidays-api.ts'
-import { LedgerApi } from './generated/api/ledger-api.ts'
-import { TasksApi } from './generated/api/tasks-api.ts'
-import { WorktimeApi } from './generated/api/worktime-api.ts'
 import { newId } from './id.js'
 import { api, clearAccessToken, generatedConfiguration, getAccessToken, setAccessToken } from './transport.js'
 
-const auth = new AuthenticationApi(generatedConfiguration, '', api)
-const audit = new AuditApi(generatedConfiguration, '', api)
-const holidays = new HolidaysApi(generatedConfiguration, '', api)
-const ledger = new LedgerApi(generatedConfiguration, '', api)
-const tasks = new TasksApi(generatedConfiguration, '', api)
-const worktime = new WorktimeApi(generatedConfiguration, '', api)
+/**
+ * 延迟加载按域拆分的 OpenAPI 客户端类，避免入口包一次性打包 500KB+ 生成代码，
+ * 同时保留原有 `tasks.*` / `ledger.*` 调用形态与静态类型检查。
+ * @template T
+ * @param {() => Promise<T>} loader
+ * @returns {T}
+ */
+function lazyApi(loader) {
+  /** @type {Promise<T> | null} */
+  let promise = null
+  const load = () => (promise ??= loader())
+  return /** @type {T} */ (new Proxy({}, {
+    get(_target, prop) {
+      return (/** @type {any[]} */ ...args) => load().then(client => /** @type {any} */ (client)[prop](...args))
+    }
+  }))
+}
+
+const auth = lazyApi(() => import('./generated/api/authentication-api.ts').then(m => new m.AuthenticationApi(generatedConfiguration, '', api)))
+const audit = lazyApi(() => import('./generated/api/audit-api.ts').then(m => new m.AuditApi(generatedConfiguration, '', api)))
+const holidays = lazyApi(() => import('./generated/api/holidays-api.ts').then(m => new m.HolidaysApi(generatedConfiguration, '', api)))
+const ledger = lazyApi(() => import('./generated/api/ledger-api.ts').then(m => new m.LedgerApi(generatedConfiguration, '', api)))
+const tasks = lazyApi(() => import('./generated/api/tasks-api.ts').then(m => new m.TasksApi(generatedConfiguration, '', api)))
+const worktime = lazyApi(() => import('./generated/api/worktime-api.ts').then(m => new m.WorktimeApi(generatedConfiguration, '', api)))
 const data = response => response?.data?.data
 const revision = value => value === undefined || value === null || value === '' ? undefined : String(value)
 

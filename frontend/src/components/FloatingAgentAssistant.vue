@@ -75,8 +75,6 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import DOMPurify from 'dompurify'
-import { marked } from 'marked'
 import { ArrowUp, ClipboardCheck, LoaderCircle, Maximize2, MoreHorizontal, Sparkles, Wrench, X } from 'lucide-vue-next'
 import { apiChatWithAssistant, apiCreateAgentSession, apiListAgentMessages, apiStreamAgentTurn } from '../../packages/api-client/src/index.js'
 import { autoGrowTextarea } from '../directives/autoGrowTextarea.js'
@@ -107,6 +105,27 @@ let controller = null
 let accountEpoch = 0
 let modalObserver = null
 let modalFrame = 0
+let sessionHydrated = false
+let markdownLibPromise = null
+const markdownLib = ref(null)
+const markdownCache = new Map()
+
+function ensureMarkdownLib() {
+  if (markdownLib.value) return Promise.resolve(markdownLib.value)
+  markdownLibPromise ||= Promise.all([import('marked'), import('dompurify')]).then(([{ marked }, { default: DOMPurify }]) => {
+    markdownLib.value = { marked, DOMPurify }
+    return markdownLib.value
+  })
+  return markdownLibPromise
+}
+
+function escapeHtml(value) {
+  return String(value || '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('\n', '<br>')
+}
 
 const currentPageTitle = computed(() => route.meta?.title || '个人工作台')
 const sessionStorageKey = computed(() => `workspace_floating_agent_session:${store.accountScope || 'local'}`)
@@ -120,8 +139,8 @@ watch(() => store.accountScope, () => {
   sending.value = false
   requiresFullView.value = false
   messages.value = []
+  sessionHydrated = false
   try { sessionId.value = localStorage.getItem(sessionStorageKey.value) || '' } catch { sessionId.value = '' }
-  void restoreSessionMessages()
 }, { immediate: true, flush: 'sync' })
 watch(() => preferences.value.mode, mode => {
   if (mode === 'hidden') { open.value = false; menuOpen.value = false }
@@ -133,15 +152,31 @@ useExclusivePanels('floating-agent', [
 ])
 function uid() { return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}` }
 function renderMarkdown(content) {
-  return DOMPurify.sanitize(marked.parse(content || '', { breaks: true }), {
+  const source = content || ''
+  const lib = markdownLib.value
+  if (!lib) {
+    void ensureMarkdownLib()
+    return escapeHtml(source)
+  }
+  const cached = markdownCache.get(source)
+  if (cached !== undefined) return cached
+  const html = lib.DOMPurify.sanitize(lib.marked.parse(source, { breaks: true }), {
     ALLOWED_TAGS: ['p', 'br', 'strong', 'em', 'del', 'h1', 'h2', 'h3', 'ul', 'ol', 'li', 'blockquote', 'pre', 'code', 'a'],
     ALLOWED_ATTR: ['href', 'title']
   })
+  if (markdownCache.size > 100) markdownCache.clear()
+  markdownCache.set(source, html)
+  return html
 }
 function togglePanel() {
   menuOpen.value = false
   open.value = !open.value
   if (open.value) {
+    void ensureMarkdownLib()
+    if (!sessionHydrated) {
+      sessionHydrated = true
+      void restoreSessionMessages()
+    }
     void scrollToBottom()
     nextTick(() => root.value?.querySelector('textarea')?.focus())
   }

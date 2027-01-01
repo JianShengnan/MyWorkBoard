@@ -52,10 +52,10 @@
 </template>
 
 <script setup>
-import { computed, reactive, ref } from 'vue'
+import { computed, defineAsyncComponent, reactive, ref } from 'vue'
 import { Timer } from 'lucide-vue-next'
 import HomeWidgetFrame from './HomeWidgetFrame.vue'
-import LedgerReportChart from '../ledger/LedgerReportChart.vue'
+const LedgerReportChart = defineAsyncComponent(() => import('../ledger/LedgerReportChart.vue'))
 import TactileDatePicker from '../ui/TactileDatePicker.vue'
 import TactileTimePicker from '../ui/TactileTimePicker.vue'
 import { useWorktimeStore } from '../../stores/worktime.js'

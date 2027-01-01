@@ -198,21 +198,17 @@ function onDrop(key) {
   persist()
 }
 
-onMounted(async () => {
-  if (!ledgerStore.ready) {
-    try { await ledgerStore.init({ waitForRemote: true }) } catch { /* 账本加载失败时组件按空数据处理 */ }
-  }
-  if (!tasksStore.ready) {
-    try { await tasksStore.init({ waitForRemote: true }) } catch { /* 同上 */ }
-  }
-  if (!Object.keys(worktimeStore.records).length) {
-    try { await worktimeStore.fetch() } catch { /* 工时接口失败时显示 0 */ }
-  }
+onMounted(() => {
+  const tasks = []
+  if (!ledgerStore.ready) tasks.push(ledgerStore.init({ waitForRemote: false }).catch(() => { /* 账本加载失败时组件按空数据处理 */ }))
+  if (!tasksStore.ready) tasks.push(tasksStore.init({ waitForRemote: false }).catch(() => { /* 同上 */ }))
+  if (!worktimeStore.loaded) tasks.push(worktimeStore.ensureLoaded().catch(() => { /* 工时接口失败时显示 0 */ }))
   // 戒烟卡片要展示今日支数与补录状态，首次进首页时按需拉一次
   const showQuit = visibleLayout.value.some(widget => widget.key === 'quit')
   if (showQuit && !quitSmokingStore.loaded) {
-    try { await quitSmokingStore.fetchAll() } catch { /* 接口失败时卡片显示未配置态 */ }
+    tasks.push(quitSmokingStore.fetchAll().catch(() => { /* 接口失败时卡片显示未配置态 */ }))
   }
+  void Promise.allSettled(tasks)
 })
 </script>
 

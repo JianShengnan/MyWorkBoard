@@ -1570,14 +1570,14 @@ import {
 const TaskMilkdownEditor = defineAsyncComponent(() => import("../components/tasks/TaskMilkdownEditor.vue"));
 import TaskMarkdownPreview from "../components/tasks/TaskMarkdownPreview.vue";
 
-import TaskSummaryWorkspace from "./TaskSummaryWorkspace.vue";
+const TaskSummaryWorkspace = defineAsyncComponent(() => import("./TaskSummaryWorkspace.vue"));
 import TaskFilterRuleEditor from "../components/tasks/TaskFilterRuleEditor.vue";
 import TaskColorPicker from "../components/TaskColorPicker.vue";
 import { useExclusivePanels } from "../utils/exclusivePanels.js";
 import TaskOrganizationIcon from "../components/tasks/TaskOrganizationIcon.vue";
 import TaskDateTimePopover from "../components/tasks/TaskDateTimePopover.vue";
 import TaskDatePanel from "../components/tasks/TaskDatePanel.vue";
-import TasksTimelineView from "./TasksTimelineView.vue";
+const TasksTimelineView = defineAsyncComponent(() => import("./TasksTimelineView.vue"));
 import Dialog from "../components/ui/Dialog.vue";
 import { organizationIconCategories, searchOrganizationIcons } from "./taskOrganizationIcons.js";
 import { getListDropPlacement, moveItem, reorderListDrop } from "./taskSidebar.js";

@@ -46,7 +46,7 @@
       </header>
       <main class="app-main">
         <div v-if="showBasis" class="page-toolbar"><div class="basis-seg" aria-label="工资口径"><button :class="{ on: basis === 'pre' }" type="button" @click="setBasis('pre')">税前</button><button :class="{ on: basis === 'post' }" type="button" @click="setBasis('post')">税后</button></div></div>
-        <div class="page-content"><router-view v-slot="{ Component }"><transition name="page" mode="out-in"><component :is="Component" :key="routerViewKey" /></transition></router-view></div>
+        <div class="page-content"><router-view v-slot="{ Component }"><KeepAlive :include="cachedViews" :max="4"><component :is="Component" :key="routerViewKey" /></KeepAlive></router-view></div>
       </main>
       <BottomNav v-if="!isHome && !isExternalFlow" ref="bottomNavRef" />
       <FloatingAgentAssistant v-if="!isAgentRoute && store.authUser && !store.offlineSession" />
@@ -56,7 +56,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ArrowLeft, House, Setting } from './icons.js'
 import { Bell, ChartColumn, Ellipsis, MonitorSmartphone, Moon, ShieldCheck, Sun, Timer, Wrench } from 'lucide-vue-next'
@@ -67,13 +67,13 @@ import { useTaskInboxStore } from './stores/taskInbox.js'
 import { useTaskFocusStore } from './stores/taskFocus.js'
 import { useTasksStore } from './stores/tasks.js'
 import BottomNav from './components/BottomNav.vue'
-import FloatingAgentAssistant from './components/FloatingAgentAssistant.vue'
-import TaskModuleRail from './components/tasks/TaskModuleRail.vue'
-import TaskSearchDialog from './components/tasks/TaskSearchDialog.vue'
+const FloatingAgentAssistant = defineAsyncComponent(() => import('./components/FloatingAgentAssistant.vue'))
+const TaskModuleRail = defineAsyncComponent(() => import('./components/tasks/TaskModuleRail.vue'))
+const TaskSearchDialog = defineAsyncComponent(() => import('./components/tasks/TaskSearchDialog.vue'))
 import LoadingOverlay from './components/ledger/LoadingOverlay.vue'
 import ToastViewport from './components/ui/ToastViewport.vue'
 import PwaUpdatePrompt from './components/ui/PwaUpdatePrompt.vue'
-import LoginView from './views/LoginView.vue'
+const LoginView = defineAsyncComponent(() => import('./views/LoginView.vue'))
 import router from './router'
 import { openTaskSearch } from './utils/searchBus.js'
 import { resolveShellMetrics } from './utils/appShellMetrics.js'
@@ -95,12 +95,14 @@ const taskWorkspaceRoutes = new Set(['tasks-inbox', 'tasks-today', 'tasks-tomorr
 // 上千个节点重新挂载。实测 675 行的视图一次切换有 300~660ms 主线程长任务，
 // 而重复点同一视图（key 不变）时是 0。
 // 看板与时间线也是本组件内的分支（router 重定向到 /tasks/today?workspaceView=...），一并共享。
+const cachedViews = ['HomeView']
 const routerViewKey = computed(() => {
   if (route.path.startsWith('/tools')) return '/tools'
+  if (route.path === '/ledger/reports') return '/ledger/reports'
   return taskWorkspaceRoutes.has(route.name) ? '/tasks/list' : route.fullPath
 })
 const navigationLoading = ref(false)
-let navigationFinishTimer
+let navigationShowTimer
 let navigationSafetyTimer
 const userInitial = computed(() => String(store.authUser?.nickname || store.authUser?.username || '我').slice(0, 1))
 const isLedger = computed(() => route.path.startsWith('/ledger'))
@@ -120,11 +122,16 @@ function onGlobalKeydown(event) {
   else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); openTaskSearch(route.name === 'tasks-search' ? { q: String(route.query.q || '') } : null) }
   else if (!event.metaKey && !event.ctrlKey && event.key.toLowerCase() === 'n') { event.preventDefault(); window.dispatchEvent(new CustomEvent('task-new-request')) }
 }
-function clearNavigationTimers() { window.clearTimeout(navigationFinishTimer); window.clearTimeout(navigationSafetyTimer) }
-function finishNavigationLoading(delay = 0) { clearNavigationTimers(); if (delay) navigationFinishTimer = window.setTimeout(() => { navigationLoading.value = false }, delay); else navigationLoading.value = false }
-function startNavigationLoading() { clearNavigationTimers(); navigationLoading.value = true; navigationSafetyTimer = window.setTimeout(() => { navigationLoading.value = false }, 5000) }
+function clearNavigationTimers() { window.clearTimeout(navigationShowTimer); window.clearTimeout(navigationSafetyTimer) }
+function finishNavigationLoading() { clearNavigationTimers(); navigationLoading.value = false }
+function startNavigationLoading() {
+  clearNavigationTimers()
+  // 已缓存/秒开路由不闪全屏遮罩，仅在异步 chunk 超过 180ms 未就绪时提示加载中
+  navigationShowTimer = window.setTimeout(() => { navigationLoading.value = true }, 180)
+  navigationSafetyTimer = window.setTimeout(() => { navigationLoading.value = false }, 5000)
+}
 const removeBeforeGuard = router.beforeEach((to, from) => { if (to.path !== from.path) startNavigationLoading() })
-const removeAfterGuard = router.afterEach(() => finishNavigationLoading(80))
+const removeAfterGuard = router.afterEach(() => finishNavigationLoading())
 const removeErrorGuard = router.onError(() => finishNavigationLoading())
 const basis = computed(() => worktimeStore.settings.basis)
 const showBasis = computed(() => ['/punch', '/records', '/stats'].includes(route.path))
@@ -169,10 +176,25 @@ watch([() => store.ready, () => store.authRequired, isHome, isExternalFlow], asy
 // 外层组件不会重建，只靠上面的 watch 会让 --app-bottombar-h 停在旧值，所以路由变化也重新量一次
 watch(() => route.fullPath, async () => { mobileMoreOpen.value = false; await nextTick(); observeShellElements() })
 
-onMounted(async () => { window.addEventListener('keydown', onGlobalKeydown); document.addEventListener('pointerdown', onMobileMoreOutside); observeShellElements(); startDayClock(); await store.init(); if (store.authUser && !store.offlineSession) { await Promise.all([taskInbox.refresh(), focus.refresh()]); taskInbox.connect() } })
-watch(() => [store.authUser?.id, store.offlineSession], ([userId, offline]) => {
-  if (userId && !offline) { taskInbox.refresh(); focus.refresh(); taskInbox.connect() } else { taskInbox.disconnect(); focus.reset() }
-})
+let activeShellSessionKey = ''
+function syncShellSession() {
+  const userId = store.authUser?.id
+  const offline = store.offlineSession
+  if (userId && !offline) {
+    const key = `${userId}:online`
+    if (activeShellSessionKey === key) return
+    activeShellSessionKey = key
+    void Promise.all([taskInbox.refreshUnreadOnly(), focus.refreshCurrentOnly()])
+    taskInbox.connect()
+  } else {
+    activeShellSessionKey = ''
+    taskInbox.disconnect()
+    focus.reset()
+  }
+}
+
+onMounted(async () => { window.addEventListener('keydown', onGlobalKeydown); document.addEventListener('pointerdown', onMobileMoreOutside); observeShellElements(); startDayClock(); await store.init(); syncShellSession() })
+watch(() => [store.authUser?.id, store.offlineSession], syncShellSession)
 /**
  * 跨天刷新：定时器只负责把日期翻页，这里补上「数据层」的部分。
  * 重复任务的下一实例由后端每 30 秒扫描生成，零点刚过那次拉取可能还拿不到，

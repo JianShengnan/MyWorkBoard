@@ -27,9 +27,9 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, defineAsyncComponent, ref } from 'vue'
 import HomeWidgetFrame from './HomeWidgetFrame.vue'
-import LedgerReportChart from '../ledger/LedgerReportChart.vue'
+const LedgerReportChart = defineAsyncComponent(() => import('../ledger/LedgerReportChart.vue'))
 import { useLedgerStore } from '../../stores/ledger.js'
 import { cashflowSeries, periodSummary } from './homeMetrics.js'
 

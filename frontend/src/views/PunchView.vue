@@ -206,5 +206,11 @@ async function deleteCurrent() {
 }
 function nowStart() { recStart.value = nowStr() }
 function nowEnd() { recEnd.value = nowStr() }
-watch(() => appStore.ready, value => { if (value) { punchDate.value = requestedDate || store.punchDate; store.punchDate = punchDate.value; syncInputs() } }, { immediate: true })
+watch(() => appStore.ready, async value => {
+  if (!value) return
+  await store.ensureLoaded().catch(() => {})
+  punchDate.value = requestedDate || store.punchDate
+  store.punchDate = punchDate.value
+  syncInputs()
+}, { immediate: true })
 </script>

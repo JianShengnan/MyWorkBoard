@@ -65,7 +65,7 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import Button from '../components/ui/Button.vue'
 import Dialog from '../components/ui/Dialog.vue'
 import Input from '../components/ui/Input.vue'
@@ -81,6 +81,7 @@ import { copyText } from '../utils/clipboard.js'
 
 const appStore = useAppStore()
 const store = useWorktimeStore()
+watch(() => appStore.ready, value => { if (value) void store.ensureLoaded().catch(() => {}) }, { immediate: true })
 const settings = computed(() => store.settings)
 const ioArea = ref('')
 const lunchDialogOpen = ref(false)

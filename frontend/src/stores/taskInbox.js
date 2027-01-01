@@ -8,6 +8,16 @@ let reconnectTimer
 export const useTaskInboxStore = defineStore('taskInbox', {
   state: () => ({ messages: [], unread: 0, overdue: 0, total: 0, loading: false, connected: false, error: '' }),
   actions: {
+    async refreshUnreadOnly() {
+      try {
+        const count = await apiGetTaskInboxUnread()
+        this.unread = count?.unread || 0
+        this.overdue = count?.overdue || 0
+        this.error = ''
+      } catch {
+        // 顶栏未读角标失败不阻断首屏
+      }
+    },
     async refresh(unreadOnly = false) {
       this.loading = true
       try {

@@ -111,6 +111,7 @@ import { useDayClock } from '../utils/dayClock.js'
 const TABS = [{ v: 'month', l: '月度' }, { v: '2week', l: '双周' }, { v: 'week', l: '单周' }, { v: 'list', l: '列表' }]
 const appStore = useAppStore()
 const store = useWorktimeStore()
+watch(() => appStore.ready, value => { if (value) void store.ensureLoaded().catch(() => {}) }, { immediate: true })
 const router = useRouter()
 // 「今天」的高亮与跨天后的数据刷新都跟着全局日切时钟走
 const { now: clockNow } = useDayClock()

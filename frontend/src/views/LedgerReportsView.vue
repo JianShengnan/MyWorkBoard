@@ -716,7 +716,6 @@ import { TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowDown, ArrowLeft, ArrowRight, Close, Grid, Plus, Remove } from '../icons.js'
 import { message } from '../services/message.js'
-import html2canvas from 'html2canvas'
 import Card from '../components/ui/Card.vue'
 import Empty from '../components/ui/Empty.vue'
 import Table from '../components/ui/Table.vue'
@@ -889,6 +888,7 @@ async function renderFlatExport(clone, width, height, background) {
     root.style.minHeight = `${height}px`
     frameDocument.body.appendChild(root)
     await new Promise(resolve => frame.contentWindow.requestAnimationFrame(() => frame.contentWindow.requestAnimationFrame(resolve)))
+    const { default: html2canvas } = await import('html2canvas')
     return await html2canvas(root, {
       backgroundColor: background,
       scale: Math.min(2, window.devicePixelRatio || 1),

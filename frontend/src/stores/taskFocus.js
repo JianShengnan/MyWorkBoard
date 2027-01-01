@@ -113,6 +113,18 @@ export const useTaskFocusStore = defineStore('task-focus', {
       this.sessions = []
       this.error = ''
     },
+    async refreshCurrentOnly() {
+      const app = useAppStore()
+      if (!app.authUser || app.offlineSession) return
+      try {
+        this.current = await apiGetCurrentFocus()
+        this.now = Date.now()
+        if (this.current) this.installTicker()
+        else this.stopTicker()
+      } catch {
+        // 顶栏状态探测失败不影响主流程，进入专注页时完整 refresh 会处理错误展示
+      }
+    },
     async refresh() {
       const app = useAppStore()
       if (!app.authUser || app.offlineSession) return

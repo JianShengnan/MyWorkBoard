@@ -44,6 +44,8 @@ async function fetchAllRecords() {
   }
 }
 
+let activeFetchPromise = null
+
 export const useWorktimeStore = defineStore('worktime', {
   state: () => {
     const today = todayKey()
@@ -51,24 +53,37 @@ export const useWorktimeStore = defineStore('worktime', {
       settings: { ...DEFAULT_WORKTIME_SETTINGS },
       records: {},
       revision: 0,
+      loaded: false,
       loading: false,
       punchDate: today,
       recMonth: today.slice(0, 7)
     }
   },
   actions: {
+    async ensureLoaded() {
+      if (this.loaded) return { settings: this.settings, records: this.records }
+      return this.fetch()
+    },
     async fetch() {
+      if (activeFetchPromise) return activeFetchPromise
       this.loading = true
-      try {
-        const [settings, records] = await Promise.all([
-          getWorktimeSettings(),
-          fetchAllRecords()
-        ])
-        this.settings = { ...DEFAULT_WORKTIME_SETTINGS, ...(settings || {}) }
-        this.records = indexRecords(records)
-        this.revision = Number(this.settings.revision || 0)
-        return { settings: this.settings, records: this.records }
-      } finally { this.loading = false }
+      activeFetchPromise = (async () => {
+        try {
+          const [settings, records] = await Promise.all([
+            getWorktimeSettings(),
+            fetchAllRecords()
+          ])
+          this.settings = { ...DEFAULT_WORKTIME_SETTINGS, ...(settings || {}) }
+          this.records = indexRecords(records)
+          this.revision = Number(this.settings.revision || 0)
+          this.loaded = true
+          return { settings: this.settings, records: this.records }
+        } finally {
+          this.loading = false
+          activeFetchPromise = null
+        }
+      })()
+      return activeFetchPromise
     },
     /**
      * 跨天时把「默认打卡日」推进到新的一天。
@@ -121,9 +136,11 @@ export const useWorktimeStore = defineStore('worktime', {
     },
     reset() {
       const today = todayKey()
+      activeFetchPromise = null
       this.settings = { ...DEFAULT_WORKTIME_SETTINGS }
       this.records = {}
       this.revision = 0
+      this.loaded = false
       this.loading = false
       this.punchDate = today
       this.recMonth = today.slice(0, 7)

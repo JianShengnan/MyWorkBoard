@@ -108,6 +108,7 @@ import { buildWorktimeBarOption } from '../utils/worktimeChart.js'
 
 const appStore = useAppStore()
 const store = useWorktimeStore()
+watch(() => appStore.ready, value => { if (value) void store.ensureLoaded().catch(() => {}) }, { immediate: true })
 const now = ref(new Date())
 const todayKey = computed(() => CALC.dateKey(now.value))
 const startDate = ref(CALC.dateKey(CALC.monday(now.value)))

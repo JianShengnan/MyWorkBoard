@@ -251,7 +251,7 @@ export const useAppStore = defineStore('app', {
       const epoch = appSessionEpoch
       const scope = this.accountScope
       try {
-        await useWorktimeStore().fetch()
+        await useWorktimeStore().ensureLoaded()
         if (epoch !== appSessionEpoch || scope !== this.accountScope) return
         this.dbMode = true
         this.authRequired = false
@@ -271,11 +271,12 @@ export const useAppStore = defineStore('app', {
       this.accountScope = scope
       this.authRequired = false
       this.offlineSession = false
-      this.dbMode = false
+      this.dbMode = true
       useWorktimeStore().reset()
-      await useLedgerStore().switchUser(user)
-      await useTasksStore().switchUser(user)
-      await this.connectDb()
+      await Promise.all([
+        useLedgerStore().switchUser(user),
+        useTasksStore().switchUser(user)
+      ])
     },
 
     async restoreOfflineSession() {
@@ -289,8 +290,10 @@ export const useAppStore = defineStore('app', {
       this.offlineSession = true
       this.dbMode = false
       useWorktimeStore().reset()
-      await useLedgerStore().switchUser(user)
-      await useTasksStore().switchUser(user)
+      await Promise.all([
+        useLedgerStore().switchUser(user),
+        useTasksStore().switchUser(user)
+      ])
       return true
     },
 
