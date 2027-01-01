@@ -28,12 +28,14 @@ import java.util.concurrent.ConcurrentHashMap;
 public class TaskFeedService {
     private static final DateTimeFormatter ICS_TIME = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC);
     private static final DateTimeFormatter ICS_DATE = DateTimeFormatter.BASIC_ISO_DATE;
+    private static final long LAST_ACCESSED_THROTTLE_MS = 5 * 60_000L;
     private final JdbcTemplate jdbc;
     private final CurrentUserResolver currentUser;
     private final TaskSecretCipher cipher;
     private final List<TaskFeedExtraEventsProvider> extraProviders;
     private final SecureRandom random = new SecureRandom();
     private final Map<String, Window> limits = new ConcurrentHashMap<>();
+    private final Map<Long, Long> lastAccessTouchMs = new ConcurrentHashMap<>();
 
     @org.springframework.beans.factory.annotation.Autowired
     public TaskFeedService(JdbcTemplate jdbc, CurrentUserResolver currentUser, TaskSecretCipher cipher,
@@ -90,12 +92,10 @@ public class TaskFeedService {
         if (owners.isEmpty()) throw new NotFoundException("订阅不存在");
         Owner owner = owners.get(0);
         ZoneId zone = zone(owner.timezone());
-        jdbc.update("UPDATE task_feed_token SET last_accessed_at=CURRENT_TIMESTAMP(3) WHERE id=?", owner.id());
+        touchLastAccessedIfDue(owner.id());
+        // 去掉逐行 checklist 依赖子查询，改用 500 条分批 IN 聚合加载
         List<FeedTask> tasks = jdbc.query("SELECT t.id,t.public_id,t.title,t.description,t.due_at,t.start_at," +
-                        "t.all_day,t.priority,l.name," +
-                        "(SELECT COUNT(*) FROM task_checklist_item c WHERE c.task_id=t.id AND c.deleted=FALSE)," +
-                        "(SELECT COUNT(*) FROM task_checklist_item c WHERE c.task_id=t.id AND c.deleted=FALSE " +
-                        " AND c.completed=TRUE) " +
+                        "t.all_day,t.priority,l.name " +
                         "FROM task t JOIN task_list l ON l.id=t.list_id " +
                         "WHERE t.user_id=? AND t.deleted=FALSE AND l.deleted=FALSE AND t.status='OPEN' AND t.due_at IS NOT NULL " +
                         "ORDER BY t.due_at,t.id LIMIT 5000",
@@ -103,13 +103,18 @@ public class TaskFeedService {
                         result.getString(4), result.getTimestamp(5).toInstant(),
                         result.getTimestamp(6) == null ? null : result.getTimestamp(6).toInstant(),
                         result.getBoolean(7), result.getString(8), result.getString(9),
-                        result.getInt(10), result.getInt(11)), owner.userId());
+                        0, 0), owner.userId());
+        Map<Long, int[]> checklistCountsByTask = loadChecklistCounts(tasks);
         Map<Long, List<Integer>> remindersByTask = loadRelativeReminders(owner.userId(), tasks);
+        String stamp = ICS_TIME.format(Instant.now());
         StringBuilder out = new StringBuilder("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//MyWorkBoard//Tasks//CN\r\nCALSCALE:GREGORIAN\r\nMETHOD:PUBLISH\r\nX-WR-CALNAME:")
                 .append(escape("WorkBoard 日历")).append("\r\n");
         for (FeedTask task : tasks) {
+            int[] clCounts = checklistCountsByTask.get(task.id());
+            int clTotal = clCounts == null ? 0 : clCounts[0];
+            int clDone = clCounts == null ? 0 : clCounts[1];
             out.append("BEGIN:VEVENT\r\nUID:").append(task.publicId()).append("@myworkboard\r\n")
-                    .append("DTSTAMP:").append(ICS_TIME.format(Instant.now())).append("\r\n");
+                    .append("DTSTAMP:").append(stamp).append("\r\n");
             if (task.allDay()) {
                 // 全天任务：DTEND 是「不含」的次日，写错会导致日历里多出一天
                 LocalDate day = task.dueAt().atZone(zone).toLocalDate();
@@ -126,7 +131,7 @@ public class TaskFeedService {
                     .append("CATEGORIES:").append(escape(task.listName())).append("\r\n")
                     .append("TRANSP:TRANSPARENT\r\n")
                     .append("STATUS:CONFIRMED\r\n");
-            String description = description(task, owner.includeDescription());
+            String description = description(task, clTotal, clDone, owner.includeDescription());
             if (!description.isEmpty()) out.append("DESCRIPTION:").append(escape(description)).append("\r\n");
             for (Integer minutes : remindersByTask.getOrDefault(task.id(), List.of())) out.append("BEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:")
                     .append(escape(task.title())).append("\r\nTRIGGER:-PT").append(minutes).append("M\r\nEND:VALARM\r\n");
@@ -138,6 +143,37 @@ public class TaskFeedService {
             provider.appendEvents(out, owner.userId(), zone);
         }
         return out.append("END:VCALENDAR\r\n").toString();
+    }
+
+    /** 基于稳定日历内容（剔除易变的 DTSTAMP 行）生成弱 ETag，让外部日历高频轮询命中 304。 */
+    public String computeEtag(String ics) {
+        String normalized = ics.replaceAll("DTSTAMP:[^\\r\\n]*", "");
+        return "W/\"" + hash(normalized).substring(0, 32) + "\"";
+    }
+
+    private void touchLastAccessedIfDue(long tokenId) {
+        long now = System.currentTimeMillis();
+        Long last = lastAccessTouchMs.get(tokenId);
+        if (last != null && now - last < LAST_ACCESSED_THROTTLE_MS) return;
+        jdbc.update("UPDATE task_feed_token SET last_accessed_at=CURRENT_TIMESTAMP(3) WHERE id=?", tokenId);
+        if (lastAccessTouchMs.size() > 4096) lastAccessTouchMs.clear();
+        lastAccessTouchMs.put(tokenId, now);
+    }
+
+    private Map<Long, int[]> loadChecklistCounts(List<FeedTask> tasks) {
+        if (tasks.isEmpty()) return Map.of();
+        Map<Long, int[]> counts = new java.util.HashMap<>();
+        int chunkSize = 500;
+        for (int offset = 0; offset < tasks.size(); offset += chunkSize) {
+            List<FeedTask> chunk = tasks.subList(offset, Math.min(offset + chunkSize, tasks.size()));
+            String placeholders = String.join(",", java.util.Collections.nCopies(chunk.size(), "?"));
+            Object[] args = new Object[chunk.size()];
+            for (int i = 0; i < chunk.size(); i++) args[i] = chunk.get(i).id();
+            jdbc.query("SELECT task_id, COUNT(*), COALESCE(SUM(completed=TRUE),0) FROM task_checklist_item " +
+                            "WHERE task_id IN (" + placeholders + ") AND deleted=FALSE GROUP BY task_id",
+                    row -> { counts.put(row.getLong(1), new int[]{row.getInt(2), row.getInt(3)}); }, args);
+        }
+        return counts;
     }
 
     private Map<Long, List<Integer>> loadRelativeReminders(long userId, List<FeedTask> tasks) {
@@ -160,13 +196,13 @@ public class TaskFeedService {
     }
 
     /** 事件详情：清单、优先级、检查项进度，任务描述按用户设置决定是否带出。 */
-    private String description(FeedTask task, boolean includeDescription) {
+    private String description(FeedTask task, int checklistTotal, int checklistDone, boolean includeDescription) {
         StringBuilder description = new StringBuilder();
         description.append("清单：").append(task.listName());
         String priority = priorityLabel(task.priority());
         if (!priority.isEmpty()) description.append("\n优先级：").append(priority);
-        if (task.checklistTotal() > 0) {
-            description.append("\n检查项：").append(task.checklistDone()).append('/').append(task.checklistTotal())
+        if (checklistTotal > 0) {
+            description.append("\n检查项：").append(checklistDone).append('/').append(checklistTotal)
                     .append(" 已完成");
         }
         if (includeDescription && task.description() != null && !task.description().isBlank()) {

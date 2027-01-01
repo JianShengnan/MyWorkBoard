@@ -1,10 +1,13 @@
 package com.salarytracker.task;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.salarytracker.identity.CurrentUserResolver;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import java.time.DayOfWeek;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -17,6 +20,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import static com.salarytracker.task.TaskStatsModels.*;
 
@@ -45,6 +49,12 @@ public class TaskStatsService {
 
     private final JdbcTemplate jdbc;
     private final CurrentUserResolver currentUser;
+    private final Cache<Long, ZoneId> zoneCache = Caffeine.newBuilder()
+            .maximumSize(2048)
+            .expireAfterWrite(Duration.ofMinutes(1))
+            .build();
+    /** 记录上次同步到 user_task_stats 的 completed_count，未变化时 GET overview 零写入。 */
+    private final Map<Long, Long> syncedCompletedCounts = new ConcurrentHashMap<>();
 
     public TaskStatsService(JdbcTemplate jdbc, CurrentUserResolver currentUser) {
         this.jdbc = jdbc;
@@ -63,24 +73,44 @@ public class TaskStatsService {
         String trendTo = dayStart(today.plusDays(1), zone);
         String todayFrom = dayStart(today, zone);
 
-        long totalTasks = count("SELECT COUNT(*) FROM task WHERE user_id=? AND deleted=0", userId);
-        long completedTasks = count("SELECT COUNT(*) FROM task WHERE user_id=? AND deleted=0 AND status='COMPLETED'", userId);
+        // 单次条件聚合替代原先 5 次 task 全量/范围扫描（total, completed, todayCompleted, baseCompleted, minCreatedAt）
+        Object[] taskAgg = jdbc.queryForObject(
+                "SELECT COUNT(*), " +
+                        "COALESCE(SUM(status='COMPLETED'),0), " +
+                        "COALESCE(SUM(completed_at>=? AND completed_at<?),0), " +
+                        "COALESCE(SUM(status='COMPLETED' AND completed_at<?),0), " +
+                        "MIN(created_at) " +
+                        "FROM task WHERE user_id=? AND deleted=0",
+                (rs, rowNum) -> new Object[]{
+                        rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4), rs.getTimestamp(5)
+                },
+                todayFrom, trendTo, trendFrom, userId);
+        long totalTasks = (Long) taskAgg[0];
+        long completedTasks = (Long) taskAgg[1];
+        long todayCompleted = (Long) taskAgg[2];
+        long baseCompleted = (Long) taskAgg[3];
+        java.sql.Timestamp firstCreatedAt = (java.sql.Timestamp) taskAgg[4];
+        long useDays = firstCreatedAt == null ? 1
+                : Math.max(1, ChronoUnit.DAYS.between(firstCreatedAt.toInstant().atZone(zone).toLocalDate(), today) + 1);
         long totalLists = count("SELECT COUNT(*) FROM task_list WHERE user_id=? AND deleted=0", userId);
-        long useDays = useDays(userId, zone, today);
 
-        long todayCompleted = count("SELECT COUNT(*) FROM task WHERE user_id=? AND deleted=0 AND completed_at>=? AND completed_at<?",
-                userId, todayFrom, trendTo);
-        long[] todayFocus = focusTotals(userId, todayFrom, null);
-        long[] allFocus = focusTotals(userId, null, null);
+        // 单次条件聚合替代原先 3 次 focus_session 扫描（todayFocus, allFocus, baseFocus）
+        long[] focusAgg = jdbc.queryForObject(
+                "SELECT COALESCE(SUM(started_at>=?),0), " +
+                        "COALESCE(SUM(CASE WHEN started_at>=? THEN actual_minutes ELSE 0 END),0), " +
+                        "COUNT(*), " +
+                        "COALESCE(SUM(actual_minutes),0), " +
+                        "COALESCE(SUM(CASE WHEN started_at<? THEN actual_minutes ELSE 0 END),0) " +
+                        "FROM focus_session WHERE user_id=? AND status='COMPLETED'",
+                (rs, rowNum) -> new long[]{rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4), rs.getLong(5)},
+                todayFrom, todayFrom, trendFrom, userId);
+        long[] todayFocus = new long[]{focusAgg[0], focusAgg[1]};
+        long[] allFocus = new long[]{focusAgg[2], focusAgg[3]};
+        long baseFocus = focusAgg[4];
 
         Map<LocalDate, Long> completedByDay = dailyTaskCompleted(userId, offset, trendFrom, trendTo);
         Map<LocalDate, Long> undoneByDay = dailyTaskUndoneDue(userId, offset, trendFrom, trendTo);
         Map<LocalDate, long[]> focusByDay = dailyFocus(userId, offset, trendFrom, trendTo);
-
-        long baseCompleted = count("SELECT COUNT(*) FROM task WHERE user_id=? AND deleted=0 AND status='COMPLETED' AND completed_at<?",
-                userId, trendFrom);
-        long baseFocus = sum("SELECT COALESCE(SUM(actual_minutes),0) FROM focus_session WHERE user_id=? AND status='COMPLETED' AND started_at<?",
-                userId, trendFrom);
 
         List<Point> achievementTrend = new ArrayList<>();
         List<Point> completedTrend = new ArrayList<>();
@@ -152,21 +182,33 @@ public class TaskStatsService {
         String prevFromAt = dayStart(prevFrom, zone);
         String prevToAt = dayStart(prevTo, zone);
 
-        long completed = count("SELECT COUNT(*) FROM task WHERE user_id=? AND deleted=0 AND status='COMPLETED' AND completed_at>=? AND completed_at<?",
-                userId, fromAt, toAt);
-        long overdueCompleted = count("SELECT COUNT(*) FROM task WHERE user_id=? AND deleted=0 AND status='COMPLETED' " +
-                "AND completed_at>=? AND completed_at<? AND due_at IS NOT NULL AND completed_at>due_at", userId, fromAt, toAt);
-        long onTimeCompleted = count("SELECT COUNT(*) FROM task WHERE user_id=? AND deleted=0 AND status='COMPLETED' " +
-                "AND completed_at>=? AND completed_at<? AND due_at IS NOT NULL AND completed_at<=due_at", userId, fromAt, toAt);
-        long noDueCompleted = count("SELECT COUNT(*) FROM task WHERE user_id=? AND deleted=0 AND status='COMPLETED' " +
-                "AND completed_at>=? AND completed_at<? AND due_at IS NULL", userId, fromAt, toAt);
-        long undone = count("SELECT COUNT(*) FROM task WHERE user_id=? AND deleted=0 AND status<>'COMPLETED' AND abandoned_at IS NULL " +
-                "AND due_at>=? AND due_at<?", userId, fromAt, toAt);
+        // 7 条 COUNT(*) 合并为单条条件聚合 SQL，同时限定在 [prevFromAt, toAt) 窗口内扫描
+        long[] pageCounts = jdbc.queryForObject(
+                "SELECT " +
+                        "COALESCE(SUM(status='COMPLETED' AND completed_at>=? AND completed_at<?),0), " +
+                        "COALESCE(SUM(status='COMPLETED' AND completed_at>=? AND completed_at<? AND due_at IS NOT NULL AND completed_at>due_at),0), " +
+                        "COALESCE(SUM(status='COMPLETED' AND completed_at>=? AND completed_at<? AND due_at IS NOT NULL AND completed_at<=due_at),0), " +
+                        "COALESCE(SUM(status='COMPLETED' AND completed_at>=? AND completed_at<? AND due_at IS NULL),0), " +
+                        "COALESCE(SUM(status<>'COMPLETED' AND abandoned_at IS NULL AND due_at>=? AND due_at<?),0), " +
+                        "COALESCE(SUM(status='COMPLETED' AND completed_at>=? AND completed_at<?),0), " +
+                        "COALESCE(SUM(status<>'COMPLETED' AND abandoned_at IS NULL AND due_at>=? AND due_at<?),0) " +
+                        "FROM task WHERE user_id=? AND deleted=0 " +
+                        "AND ((completed_at>=? AND completed_at<?) OR (due_at>=? AND due_at<?))",
+                (rs, rowNum) -> new long[]{
+                        rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4),
+                        rs.getLong(5), rs.getLong(6), rs.getLong(7)
+                },
+                fromAt, toAt, fromAt, toAt, fromAt, toAt, fromAt, toAt,
+                fromAt, toAt, prevFromAt, prevToAt, prevFromAt, prevToAt,
+                userId, prevFromAt, toAt, prevFromAt, toAt);
+        long completed = pageCounts[0];
+        long overdueCompleted = pageCounts[1];
+        long onTimeCompleted = pageCounts[2];
+        long noDueCompleted = pageCounts[3];
+        long undone = pageCounts[4];
         long total = completed + undone;
-        long prevCompleted = count("SELECT COUNT(*) FROM task WHERE user_id=? AND deleted=0 AND status='COMPLETED' AND completed_at>=? AND completed_at<?",
-                userId, prevFromAt, prevToAt);
-        long prevUndone = count("SELECT COUNT(*) FROM task WHERE user_id=? AND deleted=0 AND status<>'COMPLETED' AND abandoned_at IS NULL " +
-                "AND due_at>=? AND due_at<?", userId, prevFromAt, prevToAt);
+        long prevCompleted = pageCounts[5];
+        long prevUndone = pageCounts[6];
         long prevTotal = prevCompleted + prevUndone;
 
         String normalizedGroup = groupMode == null ? "LIST" : groupMode.trim().toUpperCase();
@@ -423,15 +465,22 @@ public class TaskStatsService {
         return Math.max(1, ChronoUnit.DAYS.between(start, today) + 1);
     }
 
-    /** 真实排名：基于 user_task_stats 汇总表计算已完成任务数百分位，避免跨用户全表扫 task。 */
+    /** 真实排名：仅在完成数实际变化时才更新 user_task_stats，常态 GET 不产生写锁，并合并 total/below 为单条 SQL。 */
     private int percentile(long userId, long completed) {
-        jdbc.update("INSERT INTO user_task_stats(user_id,completed_count) VALUES(?,?) " +
-                "ON DUPLICATE KEY UPDATE completed_count=VALUES(completed_count)", userId, completed);
-        Long total = jdbc.queryForObject("SELECT COUNT(*) FROM user_task_stats", Long.class);
-        if (total == null || total <= 1) return 50;
-        Long below = jdbc.queryForObject("SELECT COUNT(*) FROM user_task_stats WHERE completed_count < ?",
-                Long.class, completed);
-        return (int) Math.max(1, Math.min(99, Math.round((below == null ? 0 : below) * 100d / total)));
+        Long lastSynced = syncedCompletedCounts.get(userId);
+        if (lastSynced == null || lastSynced != completed) {
+            jdbc.update("INSERT INTO user_task_stats(user_id,completed_count) VALUES(?,?) " +
+                    "ON DUPLICATE KEY UPDATE completed_count=VALUES(completed_count)", userId, completed);
+            if (syncedCompletedCounts.size() > 4096) syncedCompletedCounts.clear();
+            syncedCompletedCounts.put(userId, completed);
+        }
+        long[] rank = jdbc.queryForObject(
+                "SELECT COUNT(*), COALESCE(SUM(completed_count < ?),0) FROM user_task_stats",
+                (rs, rowNum) -> new long[]{rs.getLong(1), rs.getLong(2)}, completed);
+        long total = rank[0];
+        if (total <= 1) return 50;
+        long below = rank[1];
+        return (int) Math.max(1, Math.min(99, Math.round(below * 100d / total)));
     }
 
     /** 与滴答一致的量级：完成任务计 1 分，专注每 10 分钟计 1 分。 */
@@ -466,12 +515,15 @@ public class TaskStatsService {
     }
 
     private ZoneId zone(long userId) {
-        List<String> rows = jdbc.query("SELECT timezone FROM task_setting WHERE user_id=?", (row, index) -> row.getString(1), userId);
-        try {
-            return ZoneId.of(rows.isEmpty() || rows.get(0) == null ? "Asia/Shanghai" : rows.get(0));
-        } catch (Exception ignored) {
-            return ZoneId.of("Asia/Shanghai");
-        }
+        return zoneCache.get(userId, id -> {
+            List<String> rows = jdbc.query("SELECT timezone FROM task_setting WHERE user_id=?",
+                    (row, index) -> row.getString(1), id);
+            try {
+                return ZoneId.of(rows.isEmpty() || rows.get(0) == null ? "Asia/Shanghai" : rows.get(0));
+            } catch (Exception ignored) {
+                return ZoneId.of("Asia/Shanghai");
+            }
+        });
     }
 
     private String userOffset(ZoneId zone) {

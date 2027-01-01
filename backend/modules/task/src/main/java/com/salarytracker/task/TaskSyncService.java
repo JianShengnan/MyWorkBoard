@@ -70,10 +70,11 @@ public class TaskSyncService {
     @Transactional(readOnly = true)
     public SyncPullResponse pull(long cursor, int limit) {
         long userId = currentUser.id();
-        long max = jdbc.queryForObject("SELECT COALESCE(MAX(sync_seq),0) FROM task_sync_oplog WHERE user_id=?",
-                Long.class, userId);
-        long min = jdbc.queryForObject("SELECT COALESCE(MIN(sync_seq),0) FROM task_sync_oplog WHERE user_id=?",
-                Long.class, userId);
+        long[] bounds = jdbc.queryForObject(
+                "SELECT COALESCE(MAX(sync_seq),0), COALESCE(MIN(sync_seq),0) FROM task_sync_oplog WHERE user_id=?",
+                (rs, rowNum) -> new long[]{rs.getLong(1), rs.getLong(2)}, userId);
+        long max = bounds[0];
+        long min = bounds[1];
         if (cursor < 0 || cursor > max || cursor > 0 && min > 0 && cursor < min - 1) {
             throw new SyncResetRequiredException("任务同步游标已失效，请重新下载当前用户任务");
         }

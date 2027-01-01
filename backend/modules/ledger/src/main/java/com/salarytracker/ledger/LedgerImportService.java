@@ -181,15 +181,18 @@ public class LedgerImportService {
     public byte[] export(String bookPublicId, String format, String from, String to) {
         LedgerBookAccess.Context context = access.resolve(bookPublicId);
         access.require(context, "IMPORT_EXPORT");
-        int pageNumber = 1;
         List<Transaction> all = new ArrayList<>();
+        LocalDate lastDate = null;
+        Long lastInternalId = null;
+        final int batchSize = 500;
         while (true) {
-            TransactionPage page = transactions.list(bookPublicId, new TransactionQuery(
-                    String.valueOf(pageNumber), "100", from, to, null, null, null, null,
-                    null, null, null, null, null, null, null, null, null, null, null, null));
-            all.addAll(page.items());
-            if (all.size() >= page.total()) break;
-            pageNumber++;
+            List<Transaction> chunk = transactions.listAfterCursor(context, from, to, lastDate, lastInternalId, batchSize);
+            if (chunk.isEmpty()) break;
+            all.addAll(chunk);
+            if (chunk.size() < batchSize) break;
+            Transaction tail = chunk.get(chunk.size() - 1);
+            lastDate = tail.occurredOn();
+            lastInternalId = tail.internalId();
         }
         List<List<String>> rows = all.stream().map(this::exportRow).toList();
         if ("xlsx".equalsIgnoreCase(format) || "excel".equalsIgnoreCase(format)) {

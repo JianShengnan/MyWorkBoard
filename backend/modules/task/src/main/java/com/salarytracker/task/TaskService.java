@@ -61,9 +61,9 @@ public class TaskService {
             "t.status, t.priority, t.start_at, t.due_at, t.all_day, t.timezone, t.duration_minutes, " +
             "t.source, t.completed_at, t.abandoned_at, t.revision, t.deleted, t.deleted_at, " +
             "t.sort_order,t.focus_minutes,t.created_at,t.updated_at, " +
-            "(SELECT COUNT(*) FROM task_attachment a WHERE a.task_id=t.id AND a.deleted=FALSE) attachment_count, " +
-            "(SELECT p.public_id FROM task p WHERE p.id = t.parent_id) parent_public_id, " +
+            "parent_task.public_id parent_public_id, " +
             "t.rrule,t.recurrence_anchor,t.series_id,t.series_sequence,t.planned_due_at,t.item_kind";
+    private static final String TASK_FROM = " FROM task t JOIN task_list l ON l.id = t.list_id LEFT JOIN task parent_task ON parent_task.id = t.parent_id ";
     private static final long ZONE_CACHE_TTL_MS = 60_000L;
     private final JdbcTemplate jdbcTemplate;
     private final CurrentUserResolver currentUser;
@@ -71,6 +71,8 @@ public class TaskService {
     private final TaskRecurrenceCalendar recurrenceCalendar;
     /** 已确认初始化过收集箱与任务设置的用户，避免每个读请求都跑 INSERT IGNORE。 */
     private final Set<Long> initializedUsers = ConcurrentHashMap.newKeySet();
+    /** 已确认初始化过侧栏偏好的用户，避免每次 GET sidebar-preferences 都执行 INSERT IGNORE。 */
+    private final Set<Long> initializedSidebarUsers = ConcurrentHashMap.newKeySet();
     private final Map<Long, CachedZone> zoneCache = new ConcurrentHashMap<>();
     /**
      * 清单/标签/分组是纯字典表，读多写少，前端每个同步周期都会拉一次。
@@ -96,7 +98,6 @@ public class TaskService {
         this.recurrenceCalendar = recurrenceCalendar;
     }
 
-    @Transactional
     public List<TaskList> listLists() {
         long userId = currentUser.id();
         ensureDefaults(userId);
@@ -226,23 +227,19 @@ public class TaskService {
         return assigned;
     }
 
-    @Transactional
     public TaskPage listTasks(String listId, String status, int page, int size) {
         return listTasks(listId, status, null, null, page, size);
     }
 
-    @Transactional
     public TaskPage listTasks(String listId, String status, String view, String tagId, int page, int size) {
         return listTasks(listId, status, view, tagId, null, null, null, page, size);
     }
 
-    @Transactional
     public TaskPage listTasks(String listId, String status, String view, String tagId, String priority,
                               Instant dueFrom, Instant dueTo, int page, int size) {
         return listTasks(listId, status, view, tagId, priority, dueFrom, dueTo, null, page, size);
     }
 
-    @Transactional
     public TaskPage listTasks(String listId, String status, String view, String tagId, String priority,
                               Instant dueFrom, Instant dueTo, String keyword, int page, int size) {
         long userId = currentUser.id();
@@ -375,7 +372,7 @@ public class TaskService {
         Map<Long, TaskItem> byId = new HashMap<>(ids.size() * 2);
         org.springframework.jdbc.core.RowCallbackHandler collect = rs ->
                 byId.put(rs.getLong("task_id"), task(rs, enrichment));
-        jdbcTemplate.query("SELECT " + TASK_COLUMNS + " FROM task t JOIN task_list l ON l.id = t.list_id " +
+        jdbcTemplate.query("SELECT " + TASK_COLUMNS + TASK_FROM +
                 "WHERE t.id IN (" + placeholders + ") AND t.user_id = ?", collect, pageArgs.toArray());
         List<TaskItem> items = new ArrayList<>(ids.size());
         for (Long id : ids) {
@@ -386,12 +383,13 @@ public class TaskService {
     }
 
     /**
-     * 列表页一次要补齐的三类附属数据。按任务主键归集，缺省视为空，
-     * 因此同一批里没有标签/清单项/子任务的行不会再去查库。
+     * 列表页一次要补齐的四类附属数据（标签、检查项、子任务进度、附件计数）。按任务主键归集，
+     * 彻底消除 TASK_COLUMNS 内的逐行关联子查询。
      */
     private record TaskEnrichment(Map<Long, List<String>> tags,
                                   Map<Long, List<TaskModels.ChecklistItem>> checklist,
-                                  Map<Long, int[]> subtasks) {
+                                  Map<Long, int[]> subtasks,
+                                  Map<Long, Integer> attachments) {
         /** 下标 0 是已完成子任务数，1 是子任务总数。 */
         static final int[] NO_SUBTASKS = new int[]{0, 0};
     }
@@ -403,6 +401,7 @@ public class TaskService {
     }
 
     private TaskEnrichment loadEnrichment(List<Long> taskIds, long userId) {
+        if (taskIds.isEmpty()) return new TaskEnrichment(Map.of(), Map.of(), Map.of(), Map.of());
         String placeholders = String.join(",", Collections.nCopies(taskIds.size(), "?"));
         Object[] keys = taskIds.toArray();
         Map<Long, List<String>> tags = new HashMap<>();
@@ -430,7 +429,11 @@ public class TaskService {
                         "WHERE parent_id IN (" + placeholders + ") AND user_id = ? AND deleted = FALSE GROUP BY parent_id",
                 (result, rowNum) -> subtasks.put(result.getLong("parent_id"),
                         new int[]{result.getInt("done"), result.getInt("total")}), subtaskArgs.toArray());
-        return new TaskEnrichment(tags, checklist, subtasks);
+        Map<Long, Integer> attachments = new HashMap<>();
+        jdbcTemplate.query("SELECT task_id, COUNT(*) cnt FROM task_attachment " +
+                        "WHERE task_id IN (" + placeholders + ") AND deleted = FALSE GROUP BY task_id",
+                (result, rowNum) -> attachments.put(result.getLong("task_id"), result.getInt("cnt")), keys);
+        return new TaskEnrichment(tags, checklist, subtasks, attachments);
     }
 
     /**
@@ -490,7 +493,7 @@ public class TaskService {
                 Timestamp.from(from), Timestamp.from(to));
     }
 
-    /** 批量按 publicId 顺序水合任务及其标签/检查项/子任务进度，消除导出/看板/搜索的 N+1 查询风暴。 */
+    /** 批量按 publicId 顺序水合任务及其标签/检查项/子任务/附件计数，避免重复全列查询与 N+1。 */
     List<TaskItem> getBatch(List<String> publicIds) {
         if (publicIds == null || publicIds.isEmpty()) return List.of();
         long userId = currentUser.id();
@@ -502,18 +505,22 @@ public class TaskService {
             List<Object> args = new ArrayList<>(chunk.size() + 1);
             args.add(userId);
             args.addAll(chunk);
-            List<Long> dbIds = new ArrayList<>(chunk.size());
-            List<Map<String, Object>> raw = jdbcTemplate.queryForList("SELECT " + TASK_COLUMNS +
-                    " FROM task t JOIN task_list l ON l.id=t.list_id WHERE t.user_id=? AND t.public_id IN (" + placeholders + ")", args.toArray());
-            for (Map<String, Object> row : raw) dbIds.add(((Number) row.get("task_id")).longValue());
+            List<Long> dbIds = jdbcTemplate.query(
+                    "SELECT id FROM task WHERE user_id=? AND public_id IN (" + placeholders + ")",
+                    (result, rowNum) -> result.getLong(1), args.toArray());
+            if (dbIds.isEmpty()) continue;
             TaskEnrichment enrichment = loadEnrichment(dbIds, userId);
-            jdbcTemplate.query("SELECT " + TASK_COLUMNS +
-                    " FROM task t JOIN task_list l ON l.id=t.list_id WHERE t.user_id=? AND t.public_id IN (" + placeholders + ")",
+            String idPlaceholders = String.join(",", Collections.nCopies(dbIds.size(), "?"));
+            List<Object> pageArgs = new ArrayList<>(dbIds.size() + 1);
+            pageArgs.add(userId);
+            pageArgs.addAll(dbIds);
+            jdbcTemplate.query("SELECT " + TASK_COLUMNS + TASK_FROM +
+                    "WHERE t.user_id=? AND t.id IN (" + idPlaceholders + ")",
                     (result, rowNum) -> {
                         TaskItem item = task(result, enrichment);
                         byPublicId.put(item.publicId(), item);
                         return item;
-                    }, args.toArray());
+                    }, pageArgs.toArray());
         }
         List<TaskItem> ordered = new ArrayList<>(publicIds.size());
         for (String id : publicIds) {
@@ -1138,13 +1145,22 @@ public class TaskService {
         if (command.targets().size() > 200) throw new IllegalArgumentException("批量操作最多支持 200 项");
         String action = enumValue(command.action(), null, List.of("COMPLETE", "DELETE", "MOVE", "PRIORITY", "RESCHEDULE", "TAGS", "REMINDER"), "action");
         long userId = currentUser.id();
+        List<String> targetPublicIds = command.targets().stream()
+                .map(target -> validUuid(target.publicId(), "publicId"))
+                .distinct().toList();
+        Map<String, TaskItem> preloaded = new HashMap<>(targetPublicIds.size() * 2);
+        for (TaskItem item : getBatch(targetPublicIds)) {
+            if (!item.deleted()) preloaded.put(item.publicId(), item);
+        }
         for (BatchTarget target : command.targets()) {
-            TaskItem current = taskForUser(userId, target.publicId());
+            TaskItem current = preloaded.get(validUuid(target.publicId(), "publicId"));
+            if (current == null) throw new NotFoundException("任务不存在");
             if (current.revision() != target.revision()) throw new ConflictException("任务版本已变化", current.revision());
         }
         List<TaskItem> changed = new ArrayList<>();
         for (BatchTarget target : command.targets()) {
-            TaskItem before = taskForUser(userId, target.publicId());
+            TaskItem before = preloaded.get(validUuid(target.publicId(), "publicId"));
+            if (before == null) throw new NotFoundException("任务不存在");
             if (before.revision() != target.revision()) throw new ConflictException("任务版本已变化", before.revision());
             if ("COMPLETE".equals(action)) changeStatus(target.publicId(), String.valueOf(target.revision()), "COMPLETED", UUID.randomUUID().toString());
             else if ("DELETE".equals(action)) delete(target.publicId(), String.valueOf(target.revision()), UUID.randomUUID().toString());
@@ -1296,7 +1312,6 @@ public class TaskService {
         return deleted;
     }
 
-    @Transactional
     public Settings settings() {
         long userId = currentUser.id();
         ensureDefaults(userId);
@@ -1353,13 +1368,15 @@ public class TaskService {
         return settings();
     }
 
-    @Transactional
     public SidebarPreferences sidebarPreferences() {
         long userId = currentUser.id();
-        jdbcTemplate.update("INSERT IGNORE INTO task_sidebar_preference(user_id,hidden_system_views_json,pinned_system_views_json," +
-                        "conditional_system_views_json,hidden_list_ids_json,pinned_list_ids_json,hidden_tag_ids_json,pinned_tag_ids_json,hidden_filter_ids_json," +
-                        "pinned_filter_ids_json,collapsed_sections_json) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                userId, "[]", "[]", "[]", "[]", "[]", "[]", "[]", "[]", "[]", "{}");
+        if (!initializedSidebarUsers.contains(userId)) {
+            jdbcTemplate.update("INSERT IGNORE INTO task_sidebar_preference(user_id,hidden_system_views_json,pinned_system_views_json," +
+                            "conditional_system_views_json,hidden_list_ids_json,pinned_list_ids_json,hidden_tag_ids_json,pinned_tag_ids_json,hidden_filter_ids_json," +
+                            "pinned_filter_ids_json,collapsed_sections_json) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                    userId, "[]", "[]", "[]", "[]", "[]", "[]", "[]", "[]", "[]", "{}");
+            initializedSidebarUsers.add(userId);
+        }
         return jdbcTemplate.queryForObject("SELECT * FROM task_sidebar_preference WHERE user_id=?", (row, n) ->
                 new SidebarPreferences(jsonList(row.getString("hidden_system_views_json")),
                         jsonList(row.getString("pinned_system_views_json")), jsonList(row.getString("conditional_system_views_json")),
@@ -1599,14 +1616,33 @@ public class TaskService {
     @Scheduled(fixedDelay = 30000, initialDelay = 10000)
     @SchedulerLock(name = "taskRecurrenceScan", lockAtMostFor = "PT25S", lockAtLeastFor = "PT1S")
     public void scanDueRecurrences() {
-        List<ScheduledRecurrence> due = jdbcTemplate.query("SELECT " + TASK_COLUMNS +
-                        " FROM task t JOIN task_list l ON l.id=t.list_id " +
+        List<long[]> candidates = jdbcTemplate.query(
+                "SELECT t.id, t.user_id FROM task t JOIN task_list l ON l.id=t.list_id " +
                         "WHERE t.deleted=FALSE AND l.deleted=FALSE AND t.status='OPEN' " +
                         "AND t.recurrence_anchor='DUE_DATE' AND t.planned_due_at<=CURRENT_TIMESTAMP(3) " +
                         "AND NOT EXISTS (SELECT 1 FROM task nxt WHERE nxt.user_id=t.user_id AND nxt.series_id=t.series_id " +
                         "AND nxt.series_sequence>t.series_sequence) " +
                         "ORDER BY t.planned_due_at, t.id LIMIT 200",
-                (result, rowNum) -> new ScheduledRecurrence(result.getLong("user_id"), task(result)));
+                (result, rowNum) -> new long[]{result.getLong(1), result.getLong(2)});
+        if (candidates.isEmpty()) return;
+        Map<Long, List<Long>> idsByUser = new LinkedHashMap<>();
+        for (long[] pair : candidates) {
+            idsByUser.computeIfAbsent(pair[1], ignored -> new ArrayList<>()).add(pair[0]);
+        }
+        List<ScheduledRecurrence> due = new ArrayList<>(candidates.size());
+        for (Map.Entry<Long, List<Long>> entry : idsByUser.entrySet()) {
+            long uid = entry.getKey();
+            List<Long> ids = entry.getValue();
+            TaskEnrichment enrichment = loadEnrichment(ids, uid);
+            String placeholders = String.join(",", Collections.nCopies(ids.size(), "?"));
+            List<Object> args = new ArrayList<>(ids.size() + 1);
+            args.add(uid);
+            args.addAll(ids);
+            jdbcTemplate.query("SELECT " + TASK_COLUMNS + TASK_FROM +
+                            "WHERE t.user_id=? AND t.id IN (" + placeholders + ") ORDER BY t.planned_due_at, t.id",
+                    (result, rowNum) -> due.add(new ScheduledRecurrence(uid, task(result, enrichment))),
+                    args.toArray());
+        }
         for (ScheduledRecurrence recurrence : due) {
             try {
                 generateNextInstance(recurrence.userId(), recurrence.task(), Instant.now());
@@ -1777,8 +1813,7 @@ public class TaskService {
     }
 
     private TaskItem taskForUser(long userId, String publicId, boolean deleted) {
-        List<TaskItem> rows = jdbcTemplate.query("SELECT " + TASK_COLUMNS +
-                        " FROM task t JOIN task_list l ON l.id = t.list_id " +
+        List<TaskItem> rows = jdbcTemplate.query("SELECT " + TASK_COLUMNS + TASK_FROM +
                         "WHERE t.public_id = ? AND t.user_id = ? AND t.deleted = ? AND l.deleted = FALSE",
                 (result, rowNum) -> task(result), validUuid(publicId, "publicId"), userId, deleted);
         if (rows.isEmpty()) throw new NotFoundException("任务不存在");
@@ -1823,8 +1858,8 @@ public class TaskService {
     }
 
     private TaskItem taskForUserIncludingDeleted(long userId, String publicId) {
-        List<TaskItem> rows = jdbcTemplate.query("SELECT " + TASK_COLUMNS +
-                        " FROM task t JOIN task_list l ON l.id=t.list_id WHERE t.public_id=? AND t.user_id=?",
+        List<TaskItem> rows = jdbcTemplate.query("SELECT " + TASK_COLUMNS + TASK_FROM +
+                        "WHERE t.public_id=? AND t.user_id=?",
                 (result, rowNum) -> task(result), validUuid(publicId, "publicId"), userId);
         if (rows.isEmpty()) throw new NotFoundException("任务不存在");
         return rows.get(0);
@@ -1959,26 +1994,34 @@ public class TaskService {
         List<TaskModels.ChecklistItem> checklist;
         int completedSubtasks;
         int totalSubtasks;
+        int attachmentCount;
         if (enrichment == null) {
             tags = jdbcTemplate.query("SELECT t.public_id FROM task_tag t JOIN task_tag_link l ON l.tag_id=t.id " +
-                            "JOIN task x ON x.id=l.task_id WHERE x.public_id=? ORDER BY t.sort_order, t.id",
-                    (row, rowNum) -> row.getString(1), publicId);
+                            "WHERE l.task_id=? ORDER BY t.sort_order, t.id",
+                    (row, rowNum) -> row.getString(1), taskId);
             checklist = jdbcTemplate.query("SELECT public_id,title,completed,sort_order,revision,remind_at " +
-                            "FROM task_checklist_item WHERE task_id=(SELECT id FROM task WHERE public_id=? AND user_id=?) " +
+                            "FROM task_checklist_item WHERE task_id=? " +
                             "AND deleted=FALSE ORDER BY sort_order,id", (row, rowNum) -> new TaskModels.ChecklistItem(
                             row.getString("public_id"), row.getString("title"), row.getBoolean("completed"),
                             row.getInt("sort_order"), row.getLong("revision"),
-                            row.getTimestamp("remind_at") == null ? null : instant(row.getTimestamp("remind_at"))), publicId, userId);
-            completedSubtasks = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM task child JOIN task parent ON parent.id=child.parent_id " +
-                    "WHERE parent.public_id=? AND child.user_id=? AND child.deleted=FALSE AND child.status='COMPLETED'", Integer.class, publicId, userId);
-            totalSubtasks = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM task child JOIN task parent ON parent.id=child.parent_id " +
-                    "WHERE parent.public_id=? AND child.user_id=? AND child.deleted=FALSE", Integer.class, publicId, userId);
+                            row.getTimestamp("remind_at") == null ? null : instant(row.getTimestamp("remind_at"))), taskId);
+            int[] subtaskCounts = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*), COALESCE(SUM(status='COMPLETED'),0) FROM task " +
+                            "WHERE parent_id=? AND user_id=? AND deleted=FALSE",
+                    (row, rowNum) -> new int[]{row.getInt(2), row.getInt(1)}, taskId, userId);
+            completedSubtasks = subtaskCounts[0];
+            totalSubtasks = subtaskCounts[1];
+            Integer att = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM task_attachment WHERE task_id=? AND deleted=FALSE",
+                    Integer.class, taskId);
+            attachmentCount = att == null ? 0 : att;
         } else {
             tags = enrichment.tags().getOrDefault(taskId, List.of());
             checklist = enrichment.checklist().getOrDefault(taskId, List.of());
             int[] counts = enrichment.subtasks().getOrDefault(taskId, TaskEnrichment.NO_SUBTASKS);
             completedSubtasks = counts[0];
             totalSubtasks = counts[1];
+            attachmentCount = enrichment.attachments().getOrDefault(taskId, 0);
         }
         return new TaskItem(publicId, result.getString("list_public_id"),
                 result.getString("title"), result.getString("description"), result.getString("status"),
@@ -1991,7 +2034,7 @@ public class TaskService {
                 result.getString("recurrence_anchor"), result.getString("series_id"),
                 (Integer) result.getObject("series_sequence"), instant(result.getTimestamp("planned_due_at")),
                 result.getInt("sort_order"), result.getInt("focus_minutes"), instant(result.getTimestamp("created_at")),
-                result.getInt("attachment_count"), instant(result.getTimestamp("abandoned_at")), result.getString("item_kind"),
+                attachmentCount, instant(result.getTimestamp("abandoned_at")), result.getString("item_kind"),
                 instant(result.getTimestamp("updated_at")));
     }
 

@@ -1,5 +1,7 @@
 package com.salarytracker.task;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.salarytracker.identity.CurrentUserResolver;
 import com.salarytracker.platform.ConflictException;
 import com.salarytracker.platform.NotFoundException;
@@ -32,6 +34,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.DayOfWeek;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -45,7 +48,9 @@ import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class TaskEfficiencyService {
@@ -53,6 +58,18 @@ public class TaskEfficiencyService {
     private final CurrentUserResolver currentUser;
     private final TaskService tasks;
     private final TaskChangeLog changeLog;
+    /** 缓存已初始化的用户，消除 GET focusSettings / countdownGroups / countdowns 上的重复写事务。 */
+    private final Set<Long> initializedFocusUsers = ConcurrentHashMap.newKeySet();
+    private final Set<Long> initializedCountdownGroupUsers = ConcurrentHashMap.newKeySet();
+    private final Map<Long, LocalDate> builtinSyncedDateByUser = new ConcurrentHashMap<>();
+    private final Cache<Long, ZoneId> zoneCache = Caffeine.newBuilder()
+            .maximumSize(2048)
+            .expireAfterWrite(Duration.ofMinutes(1))
+            .build();
+    private final Cache<Integer, Map<LocalDate, Boolean>> holidayYearCache = Caffeine.newBuilder()
+            .maximumSize(32)
+            .expireAfterWrite(Duration.ofMinutes(10))
+            .build();
 
     public TaskEfficiencyService(JdbcTemplate jdbc, CurrentUserResolver currentUser, TaskService tasks,
                                  TaskChangeLog changeLog) {
@@ -62,7 +79,6 @@ public class TaskEfficiencyService {
         this.changeLog = changeLog;
     }
 
-    @Transactional
     public FocusSettings focusSettings() {
         long userId = currentUser.id();
         ensureFocusSettings(userId);
@@ -552,7 +568,6 @@ public class TaskEfficiencyService {
         return result;
     }
 
-    @Transactional
     public List<Countdown> countdowns() {
         long userId = currentUser.id();
         ensureDefaultGroups(userId);
@@ -570,7 +585,6 @@ public class TaskEfficiencyService {
 
     private record CountdownGroupSeed(String name, String icon, String color, String builtinKey) { }
 
-    @Transactional
     public List<CountdownGroup> countdownGroups() {
         long userId = currentUser.id();
         ensureDefaultGroups(userId);
@@ -580,13 +594,18 @@ public class TaskEfficiencyService {
 
     /** 分组是纯在线配置（低频），首次读取时按用户补建；已有分组则不动 */
     void ensureDefaultGroups(long userId) {
+        if (initializedCountdownGroupUsers.contains(userId)) return;
         Long existing = jdbc.queryForObject("SELECT COUNT(*) FROM countdown_group WHERE user_id=?", Long.class, userId);
-        if (existing != null && existing > 0) return;
+        if (existing != null && existing > 0) {
+            initializedCountdownGroupUsers.add(userId);
+            return;
+        }
         int order = 0;
         for (CountdownGroupSeed seed : DEFAULT_GROUPS) {
             jdbc.update("INSERT INTO countdown_group(public_id,user_id,name,icon,color,sort_order,builtin_key) VALUES(?,?,?,?,?,?,?)",
                     UUID.randomUUID().toString(), userId, seed.name(), seed.icon(), seed.color(), order++, seed.builtinKey());
         }
+        initializedCountdownGroupUsers.add(userId);
     }
 
     @Transactional
@@ -699,6 +718,7 @@ public class TaskEfficiencyService {
      */
     void ensureBuiltinCountdowns(long userId) {
         LocalDate today = LocalDate.now(zone(userId));
+        if (today.equals(builtinSyncedDateByUser.get(userId))) return;
         List<CountdownGroup> groups = jdbc.query(
                 "SELECT * FROM countdown_group WHERE user_id=? AND deleted_at IS NULL ORDER BY sort_order,id",
                 (row, index) -> countdownGroup(row), userId);
@@ -737,11 +757,12 @@ public class TaskEfficiencyService {
                     builtin.kind(), groupId, false, false, builtin.color(), "", "EMOJI", builtin.icon(), builtin.color(),
                     "IMAGE", "DAY", false, "", "", "NONE", "SMART", false, "SOLAR", builtin.key(), builtin.sortOrder());
         }
+        if (builtinSyncedDateByUser.size() > 4096) builtinSyncedDateByUser.clear();
+        builtinSyncedDateByUser.put(userId, today);
     }
 
     /**
-     * 发薪日要用「放假 / 调休补班」判断，这里从 holiday 表取本年与下一年。
-     * 表里还没有数据（当年公告未拉到）时返回空表，发薪日退化为只看周末。
+     * 发薪日要用「放假 / 调休补班」判断，这里从 holiday 表取本年与下一年，并按年缓存 10 分钟。
      */
     private Map<LocalDate, Boolean> holidayTable(LocalDate today) {
         Map<LocalDate, Boolean> table = new HashMap<>();
@@ -749,13 +770,17 @@ public class TaskEfficiencyService {
         List<Integer> years = new ArrayList<>();
         years.add(today.getYear());
         if (!years.contains(nextMonth.getYear())) years.add(nextMonth.getYear());
-        RowCallbackHandler collect = rs -> table.put(rs.getDate("date").toLocalDate(), rs.getBoolean("is_off"));
         for (Integer year : years) {
-            try {
-                jdbc.query("SELECT date, is_off FROM holiday WHERE year_key=?", collect, year);
-            } catch (Exception e) {
-                // 节假日表缺失不影响其它内置项
-            }
+            table.putAll(holidayYearCache.get(year, y -> {
+                Map<LocalDate, Boolean> perYear = new HashMap<>();
+                try {
+                    jdbc.query("SELECT date, is_off FROM holiday WHERE year_key=?",
+                            rs -> { perYear.put(rs.getDate("date").toLocalDate(), rs.getBoolean("is_off")); }, y);
+                } catch (Exception e) {
+                    // 节假日表缺失不影响其它内置项
+                }
+                return Map.copyOf(perYear);
+            }));
         }
         return table;
     }
@@ -1222,7 +1247,9 @@ public class TaskEfficiencyService {
     }
 
     private void ensureFocusSettings(long userId) {
+        if (initializedFocusUsers.contains(userId)) return;
         jdbc.update("INSERT IGNORE INTO focus_setting(user_id) VALUES(?)", userId);
+        initializedFocusUsers.add(userId);
     }
 
     private Long taskId(long userId, String publicId) {
@@ -1242,9 +1269,11 @@ public class TaskEfficiencyService {
     }
 
     private ZoneId zone(long userId) {
-        List<String> rows = jdbc.query("SELECT timezone FROM task_setting WHERE user_id=?", (row, index) -> row.getString(1), userId);
-        try { return ZoneId.of(rows.isEmpty() ? "Asia/Shanghai" : rows.get(0)); }
-        catch (Exception ignored) { return ZoneId.of("Asia/Shanghai"); }
+        return zoneCache.get(userId, id -> {
+            List<String> rows = jdbc.query("SELECT timezone FROM task_setting WHERE user_id=?", (row, index) -> row.getString(1), id);
+            try { return ZoneId.of(rows.isEmpty() || rows.get(0) == null ? "Asia/Shanghai" : rows.get(0)); }
+            catch (Exception ignored) { return ZoneId.of("Asia/Shanghai"); }
+        });
     }
 
     /**

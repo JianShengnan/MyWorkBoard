@@ -59,7 +59,15 @@ public class AgentConversationService {
     @Transactional
     public void complete(SessionContext context, String turnId, String userMessage, String assistantMessage,
                          String metadataJson) {
-        repository.appendExchange(context.sessionId(), context.userId(), turnId,
+        complete(context.userId(), context.sessionId(), turnId, userMessage, assistantMessage, metadataJson);
+    }
+
+    /** 轻量落盘接口：调用方已确认会话归属时直接写消息，无需先回查 20 条历史正文。 */
+    @Transactional
+    public void complete(long userId, String requestedSessionId, String turnId, String userMessage,
+                         String assistantMessage, String metadataJson) {
+        String sessionId = assertOwned(userId, requestedSessionId);
+        repository.appendExchange(sessionId, userId, turnId,
                 validateMessage(userMessage), validateMessage(assistantMessage), metadataJson);
     }
 
@@ -153,11 +161,23 @@ public class AgentConversationService {
     }
 
     public SessionContext openOwned(long userId, String requestedSessionId, String message) {
-        String sessionId = normalizeSessionId(requestedSessionId);
+        String sessionId = assertOwned(userId, requestedSessionId);
         validateMessage(message);
-        requireOwned(sessionId, userId);
         return new SessionContext(sessionId, userId,
                 repository.recentMessages(sessionId, userId, CONTEXT_MESSAGE_LIMIT));
+    }
+
+    /** 仅校验 sessionId 格式与归属，不查询 agent_message 的 20 条 MEDIUMTEXT 历史。 */
+    public String assertOwned(long userId, String requestedSessionId) {
+        String sessionId = normalizeSessionId(requestedSessionId);
+        requireOwned(sessionId, userId);
+        return sessionId;
+    }
+
+    public String assertOwnedWithMessage(long userId, String requestedSessionId, String message) {
+        String sessionId = assertOwned(userId, requestedSessionId);
+        validateMessage(message);
+        return sessionId;
     }
 
     private void requireOwned(String sessionId, long userId) {

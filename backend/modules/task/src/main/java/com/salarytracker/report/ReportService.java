@@ -2,6 +2,8 @@ package com.salarytracker.report;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
@@ -9,10 +11,12 @@ import java.math.BigDecimal;
 import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.DayOfWeek;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,6 +36,10 @@ public class ReportService {
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
+    private final Cache<Long, ZoneId> zoneCache = Caffeine.newBuilder()
+            .maximumSize(2048)
+            .expireAfterWrite(Duration.ofMinutes(1))
+            .build();
 
     public ReportService(JdbcTemplate jdbc, ObjectMapper mapper) {
         this.jdbc = jdbc;
@@ -82,6 +90,13 @@ public class ReportService {
     private record Span(LocalDate start, LocalDate endExclusive) {
     }
 
+    /** 纯计算周期起始日（周一或月初），避免仅为了求起点而触发整份报表聚合。 */
+    public static LocalDate periodStart(String periodType, LocalDate anyDay) {
+        PeriodType type = PeriodType.parse(periodType);
+        LocalDate day = anyDay == null ? LocalDate.now() : anyDay;
+        return type == PeriodType.MONTH ? YearMonth.from(day).atDay(1) : day.with(DayOfWeek.MONDAY);
+    }
+
     private Span span(PeriodType type, LocalDate anyDay) {
         if (type == PeriodType.MONTH) {
             YearMonth month = YearMonth.from(anyDay);
@@ -108,9 +123,40 @@ public class ReportService {
         LocalDate effectiveEnd = partial ? today.plusDays(1) : current.endExclusive();
         if (effectiveEnd.isBefore(current.start())) effectiveEnd = current.start();
 
-        Kpi kpi = kpi(userId, current.start(), effectiveEnd);
-        // 对比期一律取完整区间：与「只过了一半的当期」比没有意义
-        Kpi previous = kpi(userId, prev.start(), prev.endExclusive());
+        List<Item> workItems = new ArrayList<>();
+        List<DayPoint> workDaily = new ArrayList<>();
+        double currentWorkNetMinutes = 0;
+        int currentWorkDays = 0;
+        int currentOvertime = 0;
+        try {
+            List<WorkRow> workRows = jdbc.query(
+                    "SELECT date,TIMESTAMPDIFF(MINUTE,start_time,end_time)-COALESCE(lunch_min,0)-COALESCE(rest_min,0) net," +
+                            "COALESCE(overtime_min,0) ot,note FROM work_record " +
+                            "WHERE user_id=? AND deleted=FALSE AND date>=? AND date<? ORDER BY date ASC",
+                    (rs, i) -> new WorkRow(rs.getDate(1).toString(), Math.max(0, rs.getInt(2)),
+                            rs.getInt(3), blank(rs.getString(4))),
+                    userId, date(current.start()), date(effectiveEnd));
+            for (WorkRow row : workRows) {
+                workDaily.add(new DayPoint(row.date(), hours(row.netMinutes())));
+                currentWorkNetMinutes += row.netMinutes();
+                currentOvertime += row.overtimeMin();
+                currentWorkDays += 1;
+            }
+            for (int i = workRows.size() - 1; i >= 0 && workItems.size() < 31; i--) {
+                WorkRow row = workRows.get(i);
+                workItems.add(new Item(row.date(),
+                        hours(row.netMinutes()) + "h" + (row.overtimeMin() > 0 ? " · 加班 " + row.overtimeMin() + " 分钟" : ""),
+                        row.note(), "/records"));
+            }
+        } catch (RuntimeException ignored) {
+            // 工时表缺失时保持空
+        }
+
+        // 合并当期与对比期的 task 扫描为单次 SQL，并直接复用已读出的当期 work_record 汇总
+        KpiPair kpis = buildKpis(userId, current.start(), effectiveEnd, prev.start(), prev.endExclusive(),
+                currentWorkNetMinutes, currentWorkDays, currentOvertime);
+        Kpi kpi = kpis.current();
+        Kpi previous = kpis.previous();
 
         List<Item> taskItems = jdbc.query(
                 "SELECT t.public_id,t.title,DATE(t.completed_at),l.name FROM task t LEFT JOIN task_list l ON l.id=t.list_id " +
@@ -127,7 +173,7 @@ public class ReportService {
             expenseItems = jdbc.query(
                     "SELECT x.public_id,COALESCE(c.name,'未分类'),x.occurred_on,x.amount,x.note " +
                             "FROM ledger_transaction x LEFT JOIN ledger_category c ON c.id=x.category_id " +
-                            "WHERE x.user_id=? AND x.kind='EXPENSE' AND x.occurred_on>=? AND x.occurred_on<? " +
+                            "WHERE x.user_id=? AND x.deleted=FALSE AND x.kind='EXPENSE' AND x.occurred_on>=? AND x.occurred_on<? " +
                             "ORDER BY x.amount DESC LIMIT " + ITEM_LIMIT,
                     (rs, i) -> new Item(rs.getString(2), "¥" + money(rs.getBigDecimal(4)) + " · " + rs.getDate(3),
                             blank(rs.getString(5)), "/ledger/transactions"),
@@ -135,38 +181,18 @@ public class ReportService {
             expenseCategories = jdbc.query(
                     "SELECT COALESCE(c.name,'未分类') n, SUM(x.amount) amt, COUNT(*) c " +
                             "FROM ledger_transaction x LEFT JOIN ledger_category c ON c.id=x.category_id " +
-                            "WHERE x.user_id=? AND x.kind='EXPENSE' AND x.occurred_on>=? AND x.occurred_on<? " +
+                            "WHERE x.user_id=? AND x.deleted=FALSE AND x.kind='EXPENSE' AND x.occurred_on>=? AND x.occurred_on<? " +
                             "GROUP BY n ORDER BY amt DESC LIMIT 8",
                     (rs, i) -> new Bucket(rs.getString(1), decimal(rs.getBigDecimal(2)), rs.getInt(3)),
                     userId, date(current.start()), date(effectiveEnd));
             expenseDaily = jdbc.query(
                     "SELECT occurred_on d, SUM(amount) amt FROM ledger_transaction " +
-                            "WHERE user_id=? AND kind='EXPENSE' AND occurred_on>=? AND occurred_on<? " +
+                            "WHERE user_id=? AND deleted=FALSE AND kind='EXPENSE' AND occurred_on>=? AND occurred_on<? " +
                             "GROUP BY occurred_on ORDER BY d",
                     (rs, i) -> new DayPoint(rs.getDate(1).toString(), decimal(rs.getBigDecimal(2))),
                     userId, date(current.start()), date(effectiveEnd));
         } catch (RuntimeException ignored) {
             // 账本表未初始化时该段退化为空
-        }
-
-        List<Item> workItems = new ArrayList<>();
-        List<DayPoint> workDaily = new ArrayList<>();
-        try {
-            workItems = jdbc.query(
-                    "SELECT date,TIMESTAMPDIFF(MINUTE,start_time,end_time)-COALESCE(lunch_min,0)-COALESCE(rest_min,0) net," +
-                            "COALESCE(overtime_min,0) ot,note FROM work_record " +
-                            "WHERE user_id=? AND deleted=FALSE AND date>=? AND date<? ORDER BY date DESC LIMIT 31",
-                    (rs, i) -> new Item(rs.getDate(1).toString(),
-                            hours(Math.max(0, rs.getInt(2))) + "h" + (rs.getInt(3) > 0 ? " · 加班 " + rs.getInt(3) + " 分钟" : ""),
-                            blank(rs.getString(4)), "/records"),
-                    userId, date(current.start()), date(effectiveEnd));
-            workDaily = jdbc.query(
-                    "SELECT date d,TIMESTAMPDIFF(MINUTE,start_time,end_time)-COALESCE(lunch_min,0)-COALESCE(rest_min,0) net " +
-                            "FROM work_record WHERE user_id=? AND deleted=FALSE AND date>=? AND date<? ORDER BY d",
-                    (rs, i) -> new DayPoint(rs.getDate(1).toString(), hours(Math.max(0, rs.getInt(2)))),
-                    userId, date(current.start()), date(effectiveEnd));
-        } catch (RuntimeException ignored) {
-            // 工时表缺失时保持空
         }
 
         List<Bucket> habitStats = new ArrayList<>();
@@ -214,24 +240,53 @@ public class ReportService {
 
     // ---------------------------------------------------------------- 分段查询
 
-    private Kpi kpi(long userId, LocalDate start, LocalDate end) {
-        Timestamp from = ts(start);
-        Timestamp to = ts(end);
-        Map<String, Object> taskCounts = jdbc.queryForMap(
-                "SELECT COALESCE(SUM(status='COMPLETED' AND completed_at>=? AND completed_at<?),0) completed," +
-                        "COALESCE(SUM(created_at>=? AND created_at<?),0) created," +
-                        "COALESCE(SUM(status='OPEN'),0) open_cnt," +
-                        "COALESCE(SUM(status='OPEN' AND due_at IS NOT NULL AND due_at<?),0) overdue " +
-                        "FROM task WHERE user_id=? AND deleted=FALSE AND COALESCE(item_kind,'TASK')<>'NOTE'",
-                from, to, from, to, to, userId);
+    private record WorkRow(String date, int netMinutes, int overtimeMin, String note) {
+    }
 
+    private record KpiPair(Kpi current, Kpi previous) {
+    }
+
+    private KpiPair buildKpis(long userId, LocalDate curStart, LocalDate curEnd,
+                              LocalDate prevStart, LocalDate prevEnd,
+                              double curWorkNetMinutes, int curWorkDays, int curOvertime) {
+        Timestamp curFrom = ts(curStart);
+        Timestamp curTo = ts(curEnd);
+        Timestamp prevFrom = ts(prevStart);
+        Timestamp prevTo = ts(prevEnd);
+        Map<String, Object> taskCounts = jdbc.queryForMap(
+                "SELECT COALESCE(SUM(status='COMPLETED' AND completed_at>=? AND completed_at<?),0) cur_completed," +
+                        "COALESCE(SUM(created_at>=? AND created_at<?),0) cur_created," +
+                        "COALESCE(SUM(status='OPEN'),0) open_cnt," +
+                        "COALESCE(SUM(status='OPEN' AND due_at IS NOT NULL AND due_at<?),0) cur_overdue," +
+                        "COALESCE(SUM(status='COMPLETED' AND completed_at>=? AND completed_at<?),0) prev_completed," +
+                        "COALESCE(SUM(created_at>=? AND created_at<?),0) prev_created," +
+                        "COALESCE(SUM(status='OPEN' AND due_at IS NOT NULL AND due_at<?),0) prev_overdue " +
+                        "FROM task WHERE user_id=? AND deleted=FALSE AND COALESCE(item_kind,'TASK')<>'NOTE'",
+                curFrom, curTo, curFrom, curTo, curTo,
+                prevFrom, prevTo, prevFrom, prevTo, prevTo, userId);
+
+        Kpi currentKpi = finishKpi(userId, curStart, curEnd,
+                number(taskCounts.get("cur_completed")), number(taskCounts.get("cur_created")),
+                number(taskCounts.get("cur_overdue")), number(taskCounts.get("open_cnt")),
+                curWorkNetMinutes, curWorkDays, curOvertime, true);
+        Kpi prevKpi = finishKpi(userId, prevStart, prevEnd,
+                number(taskCounts.get("prev_completed")), number(taskCounts.get("prev_created")),
+                number(taskCounts.get("prev_overdue")), number(taskCounts.get("open_cnt")),
+                0, 0, 0, false);
+        return new KpiPair(currentKpi, prevKpi);
+    }
+
+    private Kpi finishKpi(long userId, LocalDate start, LocalDate end,
+                          int completed, int created, int overdue, int openCnt,
+                          double precomputedWorkNet, int precomputedWorkDays, int precomputedOvertime,
+                          boolean hasWorkSummary) {
         double expense = 0;
         double income = 0;
         int expenseCount = 0;
         try {
             List<Object[]> sums = jdbc.query(
                     "SELECT kind, COALESCE(SUM(amount),0) amt, COUNT(*) c FROM ledger_transaction " +
-                            "WHERE user_id=? AND occurred_on>=? AND occurred_on<? AND kind IN ('EXPENSE','INCOME') GROUP BY kind",
+                            "WHERE user_id=? AND deleted=FALSE AND occurred_on>=? AND occurred_on<? AND kind IN ('EXPENSE','INCOME') GROUP BY kind",
                     (rs, i) -> new Object[]{rs.getString(1), rs.getBigDecimal(2), rs.getInt(3)},
                     userId, date(start), date(end));
             for (Object[] row : sums) {
@@ -245,22 +300,24 @@ public class ReportService {
         } catch (RuntimeException ignored) {
         }
 
-        double netMinutes = 0;
-        int workDays = 0;
-        int overtime = 0;
-        try {
-            List<Object[]> records = jdbc.query(
-                    "SELECT TIMESTAMPDIFF(MINUTE,start_time,end_time)-COALESCE(lunch_min,0)-COALESCE(rest_min,0) net," +
-                            "COALESCE(overtime_min,0) ot FROM work_record " +
-                            "WHERE user_id=? AND deleted=FALSE AND date>=? AND date<?",
-                    (rs, i) -> new Object[]{rs.getInt(1), rs.getInt(2)},
-                    userId, date(start), date(end));
-            for (Object[] row : records) {
-                netMinutes += Math.max(0, (Integer) row[0]);
-                overtime += (Integer) row[1];
-                workDays += 1;
+        double netMinutes = precomputedWorkNet;
+        int workDays = precomputedWorkDays;
+        int overtime = precomputedOvertime;
+        if (!hasWorkSummary) {
+            try {
+                List<Object[]> records = jdbc.query(
+                        "SELECT TIMESTAMPDIFF(MINUTE,start_time,end_time)-COALESCE(lunch_min,0)-COALESCE(rest_min,0) net," +
+                                "COALESCE(overtime_min,0) ot FROM work_record " +
+                                "WHERE user_id=? AND deleted=FALSE AND date>=? AND date<?",
+                        (rs, i) -> new Object[]{rs.getInt(1), rs.getInt(2)},
+                        userId, date(start), date(end));
+                for (Object[] row : records) {
+                    netMinutes += Math.max(0, (Integer) row[0]);
+                    overtime += (Integer) row[1];
+                    workDays += 1;
+                }
+            } catch (RuntimeException ignored) {
             }
-        } catch (RuntimeException ignored) {
         }
 
         int habitDone = 0;
@@ -292,8 +349,7 @@ public class ReportService {
         }
 
         int habitTotal = habitDone + habitMiss;
-        return new Kpi(number(taskCounts.get("completed")), number(taskCounts.get("created")),
-                number(taskCounts.get("overdue")), number(taskCounts.get("open_cnt")),
+        return new Kpi(completed, created, overdue, openCnt,
                 round(expense), round(income), expenseCount,
                 round(netMinutes / 60.0), workDays, overtime,
                 habitDone, habitMiss, habitTotal == 0 ? 0 : round(habitDone * 100.0 / habitTotal),
@@ -396,15 +452,17 @@ public class ReportService {
     // ---------------------------------------------------------------- 工具
 
     private ZoneId zone(long userId) {
-        List<String> rows = jdbc.query("SELECT timezone FROM task_setting WHERE user_id=?",
-                (rs, i) -> rs.getString(1), userId);
-        String value = rows.isEmpty() ? null : rows.get(0);
-        if (value == null || value.isBlank()) return ZoneId.of("Asia/Shanghai");
-        try {
-            return ZoneId.of(value);
-        } catch (RuntimeException exception) {
-            return ZoneId.of("Asia/Shanghai");
-        }
+        return zoneCache.get(userId, id -> {
+            List<String> rows = jdbc.query("SELECT timezone FROM task_setting WHERE user_id=?",
+                    (rs, i) -> rs.getString(1), id);
+            String value = rows.isEmpty() ? null : rows.get(0);
+            if (value == null || value.isBlank()) return ZoneId.of("Asia/Shanghai");
+            try {
+                return ZoneId.of(value);
+            } catch (RuntimeException exception) {
+                return ZoneId.of("Asia/Shanghai");
+            }
+        });
     }
 
     private static Timestamp ts(LocalDate date) {

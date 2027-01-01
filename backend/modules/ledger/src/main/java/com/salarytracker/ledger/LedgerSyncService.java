@@ -4,9 +4,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.salarytracker.platform.ConflictException;
 import com.salarytracker.platform.ForbiddenException;
 import com.salarytracker.platform.SyncResetRequiredException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -35,21 +37,33 @@ public class LedgerSyncService {
     private final LedgerBookAccess access;
     private final LedgerBookService books;
     private final LedgerTransactionService transactions;
+    private final TransactionTemplate txTemplate;
 
     public LedgerSyncService(JdbcTemplate jdbc, ObjectMapper mapper, LedgerBookAccess access,
                              LedgerBookService books, LedgerTransactionService transactions) {
+        this(jdbc, mapper, access, books, transactions, null);
+    }
+
+    @Autowired
+    public LedgerSyncService(JdbcTemplate jdbc, ObjectMapper mapper, LedgerBookAccess access,
+                             LedgerBookService books, LedgerTransactionService transactions,
+                             PlatformTransactionManager transactionManager) {
         this.jdbc = jdbc;
         this.mapper = mapper;
         this.access = access;
         this.books = books;
         this.transactions = transactions;
+        this.txTemplate = transactionManager == null ? null : new TransactionTemplate(transactionManager);
     }
 
     public SyncPushResponse push(String bookPublicId, List<SyncOperationRequest> operations) {
         LedgerBookAccess.Context context = access.resolve(bookPublicId);
         List<SyncOperationResult> results = new ArrayList<>();
         for (SyncOperationRequest operation : operations == null ? List.<SyncOperationRequest>of() : operations) {
-            results.add(apply(context, operation));
+            SyncOperationResult item = txTemplate != null
+                    ? txTemplate.execute(status -> apply(context, operation))
+                    : apply(context, operation);
+            results.add(item);
         }
         long applied = results.stream().filter(result -> result.status() == SyncStatus.APPLIED).count();
         long duplicates = results.stream().filter(result -> result.status() == SyncStatus.DUPLICATE).count();
@@ -58,10 +72,11 @@ public class LedgerSyncService {
 
     public SyncPullResponse pull(String bookPublicId, long cursor, int limit) {
         LedgerBookAccess.Context context = access.resolve(bookPublicId);
-        long max = jdbc.queryForObject("SELECT COALESCE(MAX(id),0) FROM ledger_sync_oplog WHERE book_id=?",
-                Long.class, context.bookId());
-        long min = jdbc.queryForObject("SELECT COALESCE(MIN(id),0) FROM ledger_sync_oplog WHERE book_id=?",
-                Long.class, context.bookId());
+        DbRow bounds = DbRow.one(jdbc,
+                "SELECT COALESCE(MAX(id),0) max_id, COALESCE(MIN(id),0) min_id FROM ledger_sync_oplog WHERE book_id=?",
+                context.bookId());
+        long max = number(bounds.get("max_id"));
+        long min = number(bounds.get("min_id"));
         if (cursor < 0 || cursor > max || cursor > 0 && min > 0 && cursor < min - 1) {
             throw new SyncResetRequiredException("同步游标已失效，请重新下载当前账本");
         }
@@ -85,7 +100,6 @@ public class LedgerSyncService {
         return new SyncPullResponse(operations, nextCursor, nextCursor < max, max);
     }
 
-    @Transactional
     protected SyncOperationResult apply(LedgerBookAccess.Context context, SyncOperationRequest operation) {
         String opId = operation == null || text(operation.opId()).isBlank()
                 ? UUID.randomUUID().toString() : operation.opId();
@@ -180,13 +194,13 @@ public class LedgerSyncService {
         if (id == null || id.isBlank()) return null;
         try {
             return switch (type) {
-                case book -> books.books().stream().filter(item -> id.equals(item.id())).findFirst().orElse(null);
-                case account -> books.accounts(context.bookPublicId(), true).stream().filter(item -> id.equals(item.id())).findFirst().orElse(null);
-                case category -> books.categories(context.bookPublicId(), true).stream().filter(item -> id.equals(item.id())).findFirst().orElse(null);
-                case merchant -> books.merchants(context.bookPublicId(), true).stream().filter(item -> id.equals(item.id())).findFirst().orElse(null);
-                case project -> books.projects(context.bookPublicId(), true).stream().filter(item -> id.equals(item.id())).findFirst().orElse(null);
-                case member -> books.members(context.bookPublicId()).stream().filter(item -> id.equals(item.id())).findFirst().orElse(null);
-                case role -> books.roles(context.bookPublicId()).stream().filter(item -> id.equals(item.id())).findFirst().orElse(null);
+                case book -> books.findBookOptional(id, context.userId());
+                case account -> books.findAccountOptional(context, id);
+                case category -> books.findCategoryOptional(context, id);
+                case merchant -> books.findNamedResourceOptional(context, "merchant", id);
+                case project -> books.findNamedResourceOptional(context, "project", id);
+                case member -> books.findMemberOptional(context, id);
+                case role -> books.findRoleOptional(context, id);
                 case budget -> currentBudget(context, id);
                 case transaction -> transactions.get(context, id, false);
             };

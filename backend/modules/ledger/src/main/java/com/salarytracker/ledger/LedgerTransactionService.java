@@ -69,14 +69,9 @@ public class LedgerTransactionService {
         int pageSize = positiveInt(filters.pageSize(), 20, 1, 100);
         List<Object> args = new ArrayList<>();
         String where = where(context, filters, args, false);
-        long total = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM ledger_transaction t " +
-                        "LEFT JOIN ledger_account a ON a.id=t.account_id " +
-                        "LEFT JOIN ledger_category c ON c.id=t.category_id " +
-                        "LEFT JOIN ledger_merchant m ON m.id=t.merchant_id " +
-                        "LEFT JOIN ledger_project p ON p.id=t.project_id " +
-                        "WHERE " + where,
-                Long.class, args.toArray());
+        // 复用 summary 的聚合计数，省去重复执行的一条完整 COUNT(*) 扫描
+        TransactionSummary summary = summary(where, args, !text(filters.member()).isBlank());
+        long total = summary.count();
         String sort = sortColumn(filters.sort());
         String direction = "asc".equalsIgnoreCase(filters.direction()) ? "ASC" : "DESC";
         List<Object> pageArgs = new ArrayList<>(args);
@@ -87,7 +82,31 @@ public class LedgerTransactionService {
                         " LIMIT ?,?",
                 pageArgs.toArray()).stream().map(this::view).toList();
         return new TransactionPage(items, page, pageSize, total,
-                Math.max(1, (total + pageSize - 1) / pageSize), summary(context, filters));
+                Math.max(1, (total + pageSize - 1) / pageSize), summary);
+    }
+
+    /** 游标键集分页：供全量导出 O(N) 顺序扫描使用，避免深 OFFSET 二次方退化与重复 summary。 */
+    List<Transaction> listAfterCursor(LedgerBookAccess.Context context,
+                                      String from,
+                                      String to,
+                                      LocalDate lastOccurredOn,
+                                      Long lastInternalId,
+                                      int limit) {
+        List<Object> args = new ArrayList<>();
+        StringBuilder where = new StringBuilder("t.book_id=? AND t.deleted=FALSE AND t.kind<>'TRANSFER_IN'");
+        args.add(context.bookId());
+        addDate(where, args, "t.occurred_on>=?", from);
+        addDate(where, args, "t.occurred_on<=?", to);
+        if (lastOccurredOn != null && lastInternalId != null) {
+            where.append(" AND (t.occurred_on<? OR (t.occurred_on=? AND t.id<?))");
+            args.add(lastOccurredOn);
+            args.add(lastOccurredOn);
+            args.add(lastInternalId);
+        }
+        args.add(Math.min(Math.max(1, limit), 1000));
+        return DbRow.query(jdbc,
+                SELECT + "WHERE " + where + " ORDER BY t.occurred_on DESC,t.id DESC LIMIT ?",
+                args.toArray()).stream().map(this::view).toList();
     }
 
     public List<Transaction> recent(String bookPublicId, int limit) {
@@ -575,9 +594,10 @@ public class LedgerTransactionService {
         return where.toString();
     }
 
-    private TransactionSummary summary(LedgerBookAccess.Context context, TransactionQuery filters) {
-        List<Object> args = new ArrayList<>();
-        String where = where(context, filters, args, false);
+    private TransactionSummary summary(String where, List<Object> args, boolean joinMember) {
+        String memberJoins = joinMember
+                ? "LEFT JOIN ledger_book_member bm ON bm.id=t.member_id LEFT JOIN app_user u ON u.id=bm.user_id "
+                : "";
         DbRow row = DbRow.one(jdbc,
                 "SELECT COALESCE(SUM(CASE WHEN t.kind IN ('INCOME','BORROW_IN','COLLECT_DEBT') THEN t.amount ELSE 0 END),0) income," +
                         "COALESCE(SUM(CASE WHEN t.kind IN ('EXPENSE','LEND_OUT','REPAY_DEBT') THEN t.amount ELSE 0 END),0) expense," +
@@ -585,6 +605,7 @@ public class LedgerTransactionService {
                         "LEFT JOIN ledger_account a ON a.id=t.account_id " +
                         "LEFT JOIN ledger_category c ON c.id=t.category_id " +
                         "LEFT JOIN ledger_merchant m ON m.id=t.merchant_id " +
+                        memberJoins +
                         "LEFT JOIN ledger_project p ON p.id=t.project_id WHERE " + where,
                 args.toArray());
         BigDecimal income = decimal(row.get("income"));

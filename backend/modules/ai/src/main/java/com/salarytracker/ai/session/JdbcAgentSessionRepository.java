@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -78,15 +79,19 @@ public class JdbcAgentSessionRepository implements AgentSessionRepository {
 
     @Override
     public List<AgentConversationService.SessionSummary> listSessions(long userId, boolean archived) {
-        // 临时会话不进列表，顺手清掉 7 天没动过的，避免首页随手提问无限堆积
-        jdbc.update("DELETE FROM agent_session WHERE user_id=? AND ephemeral=1 AND updated_at < "
-                + "DATE_SUB(CURRENT_TIMESTAMP(6), INTERVAL 7 DAY)", userId);
         return jdbc.query("""
                         SELECT id,title,group_id,model_connection_id,created_at,updated_at,archived_at,pinned_at
                         FROM agent_session WHERE user_id=? AND (archived_at IS NOT NULL)=? AND ephemeral=0
                         ORDER BY (pinned_at IS NULL), pinned_at DESC, updated_at DESC LIMIT 100
                         """,
                 (result, rowNum) -> session(result), userId, archived);
+    }
+
+    /** 定时清理超过 7 天未活跃的临时会话，避免在 GET 会话列表路径里做写操作。 */
+    @Scheduled(cron = "0 40 3 * * *", zone = "Asia/Shanghai")
+    public void purgeExpiredEphemeralSessions() {
+        jdbc.update("DELETE FROM agent_session WHERE ephemeral=1 AND updated_at < "
+                + "DATE_SUB(CURRENT_TIMESTAMP(6), INTERVAL 7 DAY)");
     }
 
     @Override

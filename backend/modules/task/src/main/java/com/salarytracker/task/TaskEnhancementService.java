@@ -99,13 +99,16 @@ public class TaskEnhancementService {
         SmartFilter filter = filterForUser(id);
         Map<String, String> objectTypes = new LinkedHashMap<>();
         Set<String> hiddenFromSmartLists = new java.util.HashSet<>();
-        jdbc.query("SELECT public_id,object_type FROM task_list WHERE user_id=? AND deleted=FALSE", r -> {
-            objectTypes.put(r.getString(1), r.getString(2));
+        jdbc.query("SELECT public_id,object_type,show_in_smart_lists FROM task_list WHERE user_id=? AND deleted=FALSE", r -> {
+            String listId = r.getString(1);
+            objectTypes.put(listId, r.getString(2));
+            if (!r.getBoolean(3)) hiddenFromSmartLists.add(listId);
         }, currentUser.id());
-        jdbc.query("SELECT public_id FROM task_list WHERE user_id=? AND deleted=FALSE AND show_in_smart_lists=FALSE", r -> {
-            hiddenFromSmartLists.add(r.getString(1));
-        }, currentUser.id());
-        List<TaskModels.TaskItem> matched = openTasks(2000).stream().filter(task -> matches(filter, task, objectTypes, hiddenFromSmartLists)).toList();
+        // BASIC 模式下按指定 status 下推到 SQL，避免水合全部历史已完成任务
+        String pushStatus = !"ADVANCED".equals(filter.mode()) && !"ALL".equals(filter.status())
+                ? filter.status() : null;
+        List<TaskModels.TaskItem> matched = loadTasks(2000, pushStatus).stream()
+                .filter(task -> matches(filter, task, objectTypes, hiddenFromSmartLists)).toList();
         int safeSize = Math.min(Math.max(size, 1), 200), safePage = Math.max(page, 0), from = safePage * safeSize;
         List<TaskModels.TaskItem> content = from >= matched.size() ? List.of()
                 : matched.subList(from, Math.min(from + safeSize, matched.size()));
@@ -114,7 +117,9 @@ public class TaskEnhancementService {
 
     public Board board(String dimension) {
         String normalized = enumValue(dimension, List.of("LIST", "STATUS", "PRIORITY", "TAG"), "LIST");
-        List<TaskModels.TaskItem> rows = openTasks(2000);
+        List<TaskModels.TaskItem> rows = "STATUS".equals(normalized)
+                ? loadTasksByStatuses(2000, List.of("OPEN", "COMPLETED"))
+                : loadTasks(2000, "OPEN");
         Map<String, List<TaskModels.TaskItem>> groups = new LinkedHashMap<>();
         if ("LIST".equals(normalized)) for (TaskModels.TaskList list : tasks.listLists()) groups.put(list.publicId(), new ArrayList<>());
         if ("STATUS".equals(normalized)) { groups.put("OPEN", new ArrayList<>()); groups.put("COMPLETED", new ArrayList<>()); }
@@ -136,7 +141,7 @@ public class TaskEnhancementService {
         Map<String, List<TaskModels.TaskItem>> result = new LinkedHashMap<>();
         for (String key : List.of("IMPORTANT_URGENT", "IMPORTANT_NOT_URGENT", "NOT_IMPORTANT_URGENT", "NOT_IMPORTANT_NOT_URGENT")) result.put(key, new ArrayList<>());
         LocalDate today = LocalDate.now(ZoneId.of("Asia/Shanghai"));
-        for (TaskModels.TaskItem task : openTasks(2000)) {
+        for (TaskModels.TaskItem task : loadTasks(2000, "OPEN")) {
             boolean important = List.of("HIGH", "MEDIUM").contains(task.priority());
             boolean urgent = task.dueAt() != null && !Instant.parse(task.dueAt()).atZone(ZoneId.of(task.timezone())).toLocalDate().isAfter(today);
             result.get((important ? "IMPORTANT" : "NOT_IMPORTANT") + "_" + (urgent ? "URGENT" : "NOT_URGENT")).add(task);
@@ -266,7 +271,9 @@ public class TaskEnhancementService {
 
     public byte[] export(ExportCommand command) {
         String format=command==null?"csv":enumValue(command.format(),List.of("CSV","XLSX","ICS"),"CSV"); boolean completed=command!=null&&Boolean.TRUE.equals(command.includeCompleted());
-        List<TaskModels.TaskItem> rows=openTasks(10000).stream().filter(v->completed||!"COMPLETED".equals(v.status())).toList();
+        List<TaskModels.TaskItem> rows = completed
+                ? loadTasks(10000, null)
+                : loadTasksExcludingStatus(10000, "COMPLETED");
         if("ICS".equals(format)){DateTimeFormatter icsUtc=DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneId.of("UTC"));String stamp=icsUtc.format(Instant.now());StringBuilder out=new StringBuilder("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//MyWorkBoard//Tasks//CN\r\n");for(var row:rows){out.append("BEGIN:VEVENT\r\nUID:").append(row.publicId()).append("\r\nDTSTAMP:").append(stamp).append("\r\nSUMMARY:").append(ics(row.title())).append("\r\n");if(row.startAt()!=null)out.append("DTSTART:").append(icsUtc.format(Instant.parse(row.startAt()))).append("\r\n");else if(row.dueAt()!=null)out.append("DTSTART:").append(icsUtc.format(Instant.parse(row.dueAt()))).append("\r\n");if(row.dueAt()!=null)out.append("DTEND:").append(icsUtc.format(Instant.parse(row.dueAt()))).append("\r\n");out.append("END:VEVENT\r\n");}return out.append("END:VCALENDAR\r\n").toString().getBytes(StandardCharsets.UTF_8);}
         Map<String, String> listNames = new LinkedHashMap<>();
         tasks.listLists().forEach(l -> listNames.put(l.publicId(), l.name()));
@@ -275,7 +282,29 @@ public class TaskEnhancementService {
         StringBuilder out=new StringBuilder("\ufeff").append(String.join(",",head)).append('\n'); data.forEach(row->out.append(row.stream().map(this::csvCell).reduce((a,b)->a+","+b).orElse("")).append('\n'));return out.toString().getBytes(StandardCharsets.UTF_8);
     }
 
-    private List<TaskModels.TaskItem> openTasks(int limit){return tasks.getBatch(jdbc.query("SELECT public_id FROM task WHERE user_id=? AND deleted=FALSE ORDER BY updated_at DESC LIMIT ?",(r,n)->r.getString(1),currentUser.id(),limit));}
+    private List<TaskModels.TaskItem> loadTasks(int limit, String status) {
+        if (status == null) {
+            return tasks.getBatch(jdbc.query("SELECT public_id FROM task WHERE user_id=? AND deleted=FALSE ORDER BY updated_at DESC LIMIT ?",
+                    (r, n) -> r.getString(1), currentUser.id(), limit));
+        }
+        return tasks.getBatch(jdbc.query("SELECT public_id FROM task WHERE user_id=? AND deleted=FALSE AND status=? ORDER BY updated_at DESC LIMIT ?",
+                (r, n) -> r.getString(1), currentUser.id(), status, limit));
+    }
+
+    private List<TaskModels.TaskItem> loadTasksExcludingStatus(int limit, String excludedStatus) {
+        return tasks.getBatch(jdbc.query("SELECT public_id FROM task WHERE user_id=? AND deleted=FALSE AND status<>? ORDER BY updated_at DESC LIMIT ?",
+                (r, n) -> r.getString(1), currentUser.id(), excludedStatus, limit));
+    }
+
+    private List<TaskModels.TaskItem> loadTasksByStatuses(int limit, List<String> statuses) {
+        String placeholders = String.join(",", java.util.Collections.nCopies(statuses.size(), "?"));
+        List<Object> args = new ArrayList<>(statuses.size() + 2);
+        args.add(currentUser.id());
+        args.addAll(statuses);
+        args.add(limit);
+        return tasks.getBatch(jdbc.query("SELECT public_id FROM task WHERE user_id=? AND deleted=FALSE AND status IN (" + placeholders + ") ORDER BY updated_at DESC LIMIT ?",
+                (r, n) -> r.getString(1), args.toArray()));
+    }
     private SmartFilter filterForUser(String id){List<SmartFilter> rows=jdbc.query("SELECT * FROM task_filter WHERE public_id=? AND user_id=?",(r,n)->filter(r),id,currentUser.id());if(rows.isEmpty())throw new NotFoundException("智能清单不存在");return rows.get(0);}
     private SmartFilter filter(java.sql.ResultSet r)throws java.sql.SQLException{return new SmartFilter(r.getString("public_id"),r.getString("name"),r.getString("filter_mode"),split(r.getString("list_ids")),split(r.getString("tag_ids")),r.getString("tag_mode"),split(r.getString("task_types")),split(r.getString("priorities")),r.getString("task_status"),r.getString("due_range"),r.getString("due_start"),r.getString("due_end"),r.getString("keyword"),r.getBoolean("include_subtasks"),r.getBoolean("match_all_tags"),r.getInt("sort_order"),r.getBoolean("pinned"),r.getString("icon"),parseRules(r.getString("rules_json")),r.getLong("revision"));}
     private boolean matches(SmartFilter f,TaskModels.TaskItem t,Map<String,String> objectTypes,Set<String> hiddenFromSmartLists){

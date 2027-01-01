@@ -1,6 +1,8 @@
 package com.salarytracker.worktime;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.salarytracker.identity.CurrentUserResolver;
 import com.salarytracker.platform.ConflictException;
 import com.salarytracker.worktime.WorktimeModels.Basis;
@@ -23,6 +25,7 @@ import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Time;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
@@ -43,6 +46,10 @@ public class WorktimeService {
     private final ObjectMapper objectMapper;
     private final CurrentUserResolver currentUser;
     private final WorkdayCalendar workdayCalendar;
+    private final Cache<Long, Settings> settingsCache = Caffeine.newBuilder()
+            .maximumSize(2048)
+            .expireAfterWrite(Duration.ofMinutes(2))
+            .build();
 
     public WorktimeService(JdbcTemplate jdbcTemplate, ObjectMapper objectMapper, CurrentUserResolver currentUser) {
         this.jdbcTemplate = jdbcTemplate;
@@ -53,6 +60,14 @@ public class WorktimeService {
 
     public Settings readSettings() {
         long userId = currentUser.id();
+        Settings cached = settingsCache.getIfPresent(userId);
+        if (cached != null) return cached;
+        Settings loaded = querySettings(userId);
+        settingsCache.put(userId, loaded);
+        return loaded;
+    }
+
+    private Settings querySettings(long userId) {
         List<SettingRow> rows = jdbcTemplate.query(
                 "SELECT salary_pre, salary_post, basis, TIME_FORMAT(work_start, '%H:%i') work_start, " +
                         "TIME_FORMAT(work_end, '%H:%i') work_end, lunch_min, days_per_month, auto_days, revision " +
@@ -66,7 +81,7 @@ public class WorktimeService {
                         new MonthlySalary(result.getBigDecimal("salary_pre"), result.getBigDecimal("salary_post"))),
                 userId).forEach(monthly -> salaries.put(monthly.month(), monthly.salary()));
         return new Settings(row.salaryPre(), row.salaryPost(), row.basis(), row.workStart(), row.workEnd(),
-                row.lunchMin(), row.daysPerMonth(), row.autoDays(), salaries, row.revision());
+                row.lunchMin(), row.daysPerMonth(), row.autoDays(), Map.copyOf(salaries), row.revision());
     }
 
     @Transactional
@@ -95,6 +110,7 @@ public class WorktimeService {
                         userId, month, nonNegative(salary.pre(), BigDecimal.ZERO), nonNegative(salary.post(), BigDecimal.ZERO));
             });
         }
+        settingsCache.invalidate(userId);
         return readSettings();
     }
 
@@ -114,6 +130,7 @@ public class WorktimeService {
         }
         jdbcTemplate.update("INSERT INTO work_setting (user_id, lunch_min, revision) VALUES (?, ?, 1) " +
                 "ON DUPLICATE KEY UPDATE lunch_min = VALUES(lunch_min), revision = revision + 1", userId, lunch);
+        settingsCache.invalidate(userId);
         int recalculated = scope == LunchRecalculationScope.NONE ? 0 : recalculateHistory(userId, lunch, fromDate);
         return new LunchUpdateResult(readSettings(), recalculated, fromDate == null ? null : fromDate.toString());
     }
@@ -317,14 +334,19 @@ public class WorktimeService {
                 (result, rowNum) -> new RecalculationRow(result.getLong("id"), result.getString("date"),
                         result.getString("start_time"), result.getString("end_time"), result.getInt("rest_min")), args);
         Settings settings = readSettings();
+        if (rows.isEmpty()) return 0;
+        List<Object[]> batchArgs = new ArrayList<>(rows.size());
         for (RecalculationRow row : rows) {
             Calculation calculation = calculate(row.date(), row.start(), row.end(), row.rest(), lunch, settings);
             SalarySnapshot snapshot = new SalarySnapshot(settings.basis(), calculation.salary());
-            jdbcTemplate.update("UPDATE work_record SET lunch_min = ?, overtime_min = ?, real_hourly_wage = ?, " +
-                            "salary_snapshot = ?, calc_version = ?, revision = revision + 1 WHERE id = ? AND user_id = ?",
+            batchArgs.add(new Object[]{
                     lunch, calculation.overtimeMin(), calculation.realHourlyWage(), json(snapshot), CALC_VERSION,
-                    row.id(), userId);
+                    row.id(), userId
+            });
         }
+        jdbcTemplate.batchUpdate("UPDATE work_record SET lunch_min = ?, overtime_min = ?, real_hourly_wage = ?, " +
+                        "salary_snapshot = ?, calc_version = ?, revision = revision + 1 WHERE id = ? AND user_id = ?",
+                batchArgs);
         return rows.size();
     }
 

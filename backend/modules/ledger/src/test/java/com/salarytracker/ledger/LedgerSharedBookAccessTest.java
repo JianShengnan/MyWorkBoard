@@ -52,7 +52,8 @@ class LedgerSharedBookAccessTest {
         assertEquals(List.of("own-book", "shared-book"), visible.stream().map(Book::id).toList());
         assertEquals("MEMBER", visible.get(1).roleCode());
         assertEquals(List.of("TRANSACTION_OWN_WRITE", "RECYCLE_SELF"), visible.get(1).permissions());
-        verify(jdbc, times(2)).queryForList(org.mockito.ArgumentMatchers.contains("b.owner_user_id=m.user_id"), eq(42L));
+        // 默认账本缓存生效：books() 内先 ensureDefaultBook 再 resolve("default") 只查库一次
+        verify(jdbc, times(1)).queryForList(org.mockito.ArgumentMatchers.contains("b.owner_user_id=m.user_id"), eq(42L));
     }
 
     @Test

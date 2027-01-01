@@ -80,7 +80,6 @@ public class ReportController {
     }
 
     private LocalDate start(String type, LocalDate day) {
-        return LocalDate.parse(reports.build(currentUser.id(),
-                "MONTH".equals(type) ? "MONTH" : "WEEK", day).start());
+        return ReportService.periodStart("MONTH".equals(type) ? "MONTH" : "WEEK", day);
     }
 }

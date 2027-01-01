@@ -10,10 +10,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.sql.Date;
 import java.sql.Statement;
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -125,6 +128,7 @@ public class LedgerBookService {
             copyResources(access.resolve(sourceId), bookId, defaultContext.userId());
         }
         LedgerBookAccess.Context created = access.resolve(publicId);
+        access.invalidateUser(created.userId());
         Book result = book(publicId, created.userId());
         audit.record(created, "book.create", "book", publicId, null, result);
         appendSync(created, UUID.randomUUID().toString(), "book", publicId, "UPSERT", result);
@@ -164,6 +168,7 @@ public class LedgerBookService {
         jdbc.update(
                 "UPDATE ledger_book SET deleted=TRUE,deleted_at=CURRENT_TIMESTAMP,revision=revision+1 WHERE id=?",
                 context.bookId());
+        access.invalidateBook(context.bookId());
         DeletedResource result = tombstone(bookPublicId, before.revision() + 1, null);
         audit.record(context, "book.delete", "book", bookPublicId, before, result);
         appendSync(context, UUID.randomUUID().toString(), "book", bookPublicId, "DELETE", result);
@@ -538,6 +543,7 @@ public class LedgerBookService {
             throw new IllegalArgumentException("该用户已是当前账本成员，请刷新后重试", exception);
         }
         Member result = memberByUser(context, userId);
+        access.invalidateBook(context.bookId());
         changed(context, opId, "member.add", "member", result.id(), "UPSERT", null, result);
         return result;
     }
@@ -570,6 +576,7 @@ public class LedgerBookService {
                 input != null && input.icon() != null ? icon(input.icon(), "user") : before.icon(),
                 memberPublicId, context.bookId());
         Member result = member(context, memberPublicId, true);
+        access.invalidateBook(context.bookId());
         changed(context, opId, "member.update", "member", memberPublicId, "UPSERT", before, result);
         return result;
     }
@@ -589,6 +596,7 @@ public class LedgerBookService {
                         "WHERE public_id=? AND book_id=?",
                 memberPublicId, context.bookId());
         DeletedResource result = tombstone(memberPublicId, before.revision() + 1, before.createdBy());
+        access.invalidateBook(context.bookId());
         changed(context, opId, "member.delete", "member", memberPublicId, "DELETE", before, result);
         return result;
     }
@@ -639,6 +647,7 @@ public class LedgerBookService {
             replacePermissions(roleId, input.permissions());
         }
         Role result = role(context, rolePublicId, true);
+        access.invalidateBook(context.bookId());
         changed(context, opId, "role.update", "role", rolePublicId, "UPSERT", before, result);
         return result;
     }
@@ -661,34 +670,82 @@ public class LedgerBookService {
                 "UPDATE ledger_role SET deleted=TRUE,deleted_at=CURRENT_TIMESTAMP,revision=revision+1 WHERE id=?",
                 roleId);
         DeletedResource result = tombstone(rolePublicId, before.revision() + 1, before.createdBy());
+        access.invalidateBook(context.bookId());
         changed(context, opId, "role.delete", "role", rolePublicId, "DELETE", before, result);
         return result;
     }
 
     public List<Budget> budgets(String bookPublicId, String month) {
         LedgerBookAccess.Context context = access.resolve(bookPublicId);
-        String monthKey = month == null || month.isBlank() ? YearMonth.now().toString() : YearMonth.parse(month).toString();
-        return DbRow.query(jdbc,
-                "SELECT b.public_id,b.month_key,b.amount budget,b.revision,b.category_id,c.public_id category_public_id,c.name category," +
-                        "COALESCE((SELECT SUM(t.amount) FROM ledger_transaction t WHERE t.book_id=b.book_id " +
-                        "AND t.kind='EXPENSE' AND t.deleted=FALSE AND DATE_FORMAT(t.occurred_on,'%Y-%m')=b.month_key " +
-                        "AND (b.category_id IS NULL OR t.category_id=b.category_id OR EXISTS " +
-                        "(SELECT 1 FROM ledger_category tc WHERE tc.id=t.category_id AND tc.parent_id=b.category_id))),0) spent " +
+        YearMonth ym = month == null || month.isBlank() ? YearMonth.now() : YearMonth.parse(month);
+        String monthKey = ym.toString();
+        List<DbRow> rows = DbRow.query(jdbc,
+                "SELECT b.public_id,b.month_key,b.amount budget,b.revision,b.category_id,c.public_id category_public_id,c.name category " +
                         "FROM ledger_budget b LEFT JOIN ledger_category c ON c.id=b.category_id " +
                         "WHERE b.book_id=? AND b.month_key=? AND b.deleted=FALSE ORDER BY b.category_id IS NOT NULL,c.name",
-                context.bookId(), monthKey).stream().map(this::budgetView).toList();
+                context.bookId(), monthKey);
+        if (rows.isEmpty()) return List.of();
+
+        // 单次 SARGable 日期区间聚合，消除 DATE_FORMAT 索引失效与逐预算 EXISTS 依赖子查询
+        LocalDate start = ym.atDay(1);
+        LocalDate endExclusive = ym.plusMonths(1).atDay(1);
+        BigDecimal totalSpent = BigDecimal.ZERO;
+        Map<Long, BigDecimal> spentByCategory = new HashMap<>();
+        for (DbRow agg : DbRow.query(jdbc,
+                "SELECT t.category_id, c.parent_id, COALESCE(SUM(t.amount),0) spent " +
+                        "FROM ledger_transaction t LEFT JOIN ledger_category c ON c.id=t.category_id " +
+                        "WHERE t.book_id=? AND t.deleted=FALSE AND t.kind='EXPENSE' " +
+                        "AND t.occurred_on>=? AND t.occurred_on<? GROUP BY t.category_id, c.parent_id",
+                context.bookId(), Date.valueOf(start), Date.valueOf(endExclusive))) {
+            BigDecimal amount = decimal(agg.get("spent"));
+            totalSpent = totalSpent.add(amount);
+            Object catObj = agg.get("category_id");
+            if (catObj != null) {
+                spentByCategory.merge(number(catObj), amount, BigDecimal::add);
+            }
+            Object parentObj = agg.get("parent_id");
+            if (parentObj != null) {
+                spentByCategory.merge(number(parentObj), amount, BigDecimal::add);
+            }
+        }
+        List<Budget> result = new ArrayList<>(rows.size());
+        for (DbRow row : rows) {
+            Object catObj = row.get("category_id");
+            BigDecimal spent = catObj == null ? totalSpent : spentByCategory.getOrDefault(number(catObj), BigDecimal.ZERO);
+            result.add(new Budget(text(row.get("public_id")), nullableText(row.get("category_public_id")),
+                    row.get("category") == null ? "月度总预算" : text(row.get("category")),
+                    catObj == null ? "TOTAL" : "CATEGORY", text(row.get("month_key")),
+                    decimal(row.get("budget")), spent, number(row.get("revision"))));
+        }
+        return result;
     }
 
     public BigDecimal budgetSpent(String bookPublicId, String month, String categoryPublicId) {
         LedgerBookAccess.Context context = access.resolve(bookPublicId);
-        String monthKey = YearMonth.parse(month).toString();
+        YearMonth ym = YearMonth.parse(month);
         Long categoryId = budgetCategoryId(context, categoryPublicId);
-        BigDecimal spent = jdbc.queryForObject(
-                "SELECT COALESCE(SUM(t.amount),0) FROM ledger_transaction t WHERE t.book_id=? " +
-                        "AND t.kind='EXPENSE' AND t.deleted=FALSE AND DATE_FORMAT(t.occurred_on,'%Y-%m')=? " +
-                        "AND (? IS NULL OR t.category_id=? OR EXISTS " +
-                        "(SELECT 1 FROM ledger_category tc WHERE tc.id=t.category_id AND tc.parent_id=?))",
-                BigDecimal.class, context.bookId(), monthKey, categoryId, categoryId, categoryId);
+        return budgetSpentByCategoryId(context.bookId(), ym, categoryId);
+    }
+
+    private BigDecimal budgetSpentByCategoryId(long bookId, YearMonth ym, Long categoryId) {
+        Date start = Date.valueOf(ym.atDay(1));
+        Date endExclusive = Date.valueOf(ym.plusMonths(1).atDay(1));
+        BigDecimal spent;
+        if (categoryId == null) {
+            spent = jdbc.queryForObject(
+                    "SELECT COALESCE(SUM(t.amount),0) FROM ledger_transaction t " +
+                            "WHERE t.book_id=? AND t.deleted=FALSE AND t.kind='EXPENSE' " +
+                            "AND t.occurred_on>=? AND t.occurred_on<?",
+                    BigDecimal.class, bookId, start, endExclusive);
+        } else {
+            spent = jdbc.queryForObject(
+                    "SELECT COALESCE(SUM(t.amount),0) FROM ledger_transaction t " +
+                            "LEFT JOIN ledger_category tc ON tc.id=t.category_id " +
+                            "WHERE t.book_id=? AND t.deleted=FALSE AND t.kind='EXPENSE' " +
+                            "AND t.occurred_on>=? AND t.occurred_on<? " +
+                            "AND (t.category_id=? OR tc.parent_id=?)",
+                    BigDecimal.class, bookId, start, endExclusive, categoryId, categoryId);
+        }
         return spent == null ? BigDecimal.ZERO : spent;
     }
 
@@ -801,6 +858,7 @@ public class LedgerBookService {
                 "UPDATE " + table.table() + " SET deleted=FALSE,deleted_at=NULL,revision=revision+1 " +
                         "WHERE public_id=? AND book_id=?",
                 resourceId, context.bookId());
+        if ("member".equals(type) || "role".equals(type)) access.invalidateBook(context.bookId());
         ResourceView result = activeResource(context, table, resourceId);
         changed(context, opId, type + ".restore", type, resourceId, "UPSERT", before, result);
         return result;
@@ -872,17 +930,58 @@ public class LedgerBookService {
     Account account(LedgerBookAccess.Context context, String publicId, boolean includeHidden) {
         String hidden = includeHidden ? "" : " AND a.hidden=FALSE";
         List<DbRow> rows = DbRow.query(jdbc,
-                "SELECT a.public_id,a.name,a.icon,a.account_type,a.currency,a.opening_balance,a.hidden,a.revision,a.created_at," +
-                        "a.opening_balance+COALESCE((SELECT SUM(" + ACCOUNT_BALANCE_DELTA + ") FROM ledger_transaction t " +
-                        "WHERE t.book_id=a.book_id AND t.deleted=FALSE " +
-                        "AND ((t.account_id=a.id AND t.kind<>'TRANSFER_IN') OR (t.counterparty_account_id=a.id AND t.kind='TRANSFER_OUT') " +
-                        "OR (t.account_id=a.id AND t.kind='TRANSFER_IN' AND NOT EXISTS " +
-                        "(SELECT 1 FROM ledger_transaction source_transfer WHERE source_transfer.transfer_group_id=t.transfer_group_id " +
-                        "AND source_transfer.kind='TRANSFER_OUT' AND source_transfer.book_id=t.book_id AND source_transfer.deleted=FALSE)))),0) balance " +
+                "SELECT a.id,a.public_id,a.name,a.icon,a.account_type,a.currency,a.opening_balance,a.hidden,a.revision,a.created_at " +
                         "FROM ledger_account a WHERE a.public_id=? AND a.book_id=? AND a.deleted=FALSE" + hidden,
                 publicId, context.bookId());
         if (rows.isEmpty()) throw new IllegalArgumentException("账户不存在");
-        return accountView(rows.get(0));
+        DbRow row = rows.get(0);
+        long accountId = number(row.get("id"));
+        BigDecimal mainDelta = jdbc.queryForObject(
+                "SELECT COALESCE(SUM(CASE " +
+                        "WHEN t.kind IN ('INCOME','BORROW_IN','COLLECT_DEBT') THEN t.amount " +
+                        "WHEN t.kind IN ('EXPENSE','LEND_OUT','REPAY_DEBT','TRANSFER_OUT') THEN -t.amount " +
+                        "WHEN t.kind='TRANSFER_IN' AND paired.gid IS NULL THEN t.amount ELSE 0 END),0) " +
+                        "FROM ledger_transaction t LEFT JOIN (SELECT transfer_group_id gid FROM ledger_transaction " +
+                        "WHERE book_id=? AND deleted=FALSE AND kind='TRANSFER_OUT' AND transfer_group_id IS NOT NULL " +
+                        "GROUP BY transfer_group_id) paired ON paired.gid=t.transfer_group_id " +
+                        "WHERE t.book_id=? AND t.deleted=FALSE AND t.account_id=?",
+                BigDecimal.class, context.bookId(), context.bookId(), accountId);
+        BigDecimal counterpartyDelta = jdbc.queryForObject(
+                "SELECT COALESCE(SUM(t.amount),0) FROM ledger_transaction t " +
+                        "WHERE t.book_id=? AND t.deleted=FALSE AND t.kind='TRANSFER_OUT' AND t.counterparty_account_id=?",
+                BigDecimal.class, context.bookId(), accountId);
+        BigDecimal opening = decimal(row.get("opening_balance"));
+        BigDecimal balance = opening
+                .add(mainDelta == null ? BigDecimal.ZERO : mainDelta)
+                .add(counterpartyDelta == null ? BigDecimal.ZERO : counterpartyDelta);
+        return new Account(text(row.get("public_id")), text(row.get("name")), text(row.get("icon")),
+                text(row.get("account_type")), text(row.get("currency")), opening,
+                balance, bool(row.get("hidden")), number(row.get("revision")),
+                text(row.get("created_at")));
+    }
+
+    Book findBookOptional(String publicId, long userId) {
+        try { return book(publicId, userId); } catch (IllegalArgumentException ignored) { return null; }
+    }
+
+    Account findAccountOptional(LedgerBookAccess.Context context, String publicId) {
+        try { return account(context, publicId, true); } catch (IllegalArgumentException ignored) { return null; }
+    }
+
+    Category findCategoryOptional(LedgerBookAccess.Context context, String publicId) {
+        try { return category(context, publicId, true); } catch (IllegalArgumentException ignored) { return null; }
+    }
+
+    NamedResource findNamedResourceOptional(LedgerBookAccess.Context context, String type, String publicId) {
+        try { return namedResource(context, resourceTable(type), publicId, true); } catch (IllegalArgumentException ignored) { return null; }
+    }
+
+    Member findMemberOptional(LedgerBookAccess.Context context, String publicId) {
+        try { return member(context, publicId, true); } catch (IllegalArgumentException ignored) { return null; }
+    }
+
+    Role findRoleOptional(LedgerBookAccess.Context context, String publicId) {
+        try { return role(context, publicId, true); } catch (IllegalArgumentException ignored) { return null; }
     }
 
     Category category(LedgerBookAccess.Context context, String publicId, boolean includeHidden) {
@@ -1079,16 +1178,19 @@ public class LedgerBookService {
                                        boolean activeOnly) {
         String deleted = activeOnly ? " AND b.deleted=FALSE" : "";
         List<DbRow> rows = DbRow.query(jdbc,
-                "SELECT b.public_id,b.month_key,b.amount budget,b.revision,b.category_id,c.public_id category_public_id,c.name category," +
-                        "COALESCE((SELECT SUM(t.amount) FROM ledger_transaction t WHERE t.book_id=b.book_id " +
-                        "AND t.kind='EXPENSE' AND t.deleted=FALSE AND DATE_FORMAT(t.occurred_on,'%Y-%m')=b.month_key " +
-                        "AND (b.category_id IS NULL OR t.category_id=b.category_id OR EXISTS " +
-                        "(SELECT 1 FROM ledger_category tc WHERE tc.id=t.category_id AND tc.parent_id=b.category_id))),0) spent " +
+                "SELECT b.public_id,b.month_key,b.amount budget,b.revision,b.category_id,c.public_id category_public_id,c.name category " +
                         "FROM ledger_budget b LEFT JOIN ledger_category c ON c.id=b.category_id " +
                         "WHERE b.public_id=? AND b.book_id=?" + deleted,
                 publicId, context.bookId());
         if (rows.isEmpty()) throw new IllegalArgumentException("预算不存在");
-        return budgetView(rows.get(0));
+        DbRow row = rows.get(0);
+        Object catObj = row.get("category_id");
+        Long categoryId = catObj == null ? null : number(catObj);
+        BigDecimal spent = budgetSpentByCategoryId(context.bookId(), YearMonth.parse(text(row.get("month_key"))), categoryId);
+        return new Budget(text(row.get("public_id")), nullableText(row.get("category_public_id")),
+                row.get("category") == null ? "月度总预算" : text(row.get("category")),
+                categoryId == null ? "TOTAL" : "CATEGORY", text(row.get("month_key")),
+                decimal(row.get("budget")), spent, number(row.get("revision")));
     }
 
     private Book book(String publicId, long userId) {

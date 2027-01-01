@@ -21,8 +21,11 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 @Service
 public class AgentTurnService {
@@ -35,11 +38,22 @@ public class AgentTurnService {
     private final ObjectMapper mapper;
     private final AiModelConnectionService models;
     private final AgentTraceService traces;
-    private final ExecutorService executor = Executors.newCachedThreadPool(runnable -> {
-        Thread thread = new Thread(runnable, "agent-turn");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private final AtomicInteger workerSeq = new AtomicInteger(1);
+    private final ExecutorService executor = createTurnExecutor();
+
+    private ExecutorService createTurnExecutor() {
+        ThreadPoolExecutor pool = new ThreadPoolExecutor(
+                4, 12, 60L, TimeUnit.SECONDS,
+                new LinkedBlockingQueue<>(64),
+                runnable -> {
+                    Thread thread = new Thread(runnable, "agent-turn-" + workerSeq.getAndIncrement());
+                    thread.setDaemon(true);
+                    return thread;
+                },
+                new ThreadPoolExecutor.CallerRunsPolicy());
+        pool.allowCoreThreadTimeOut(true);
+        return pool;
+    }
     private final Map<String, TurnEvents> subscribers = new ConcurrentHashMap<>();
     private final Map<String, Thread> running = new ConcurrentHashMap<>();
     private final Map<String, AtomicBoolean> dispatching = new ConcurrentHashMap<>();
@@ -88,25 +102,25 @@ public class AgentTurnService {
     private AgentTurnRepository.AgentTurnView enqueue(String sessionId, String clientRequestId, String message,
                                                        boolean deepThinking, String retryOfTurnId) {
         long userId = currentUser.id();
-        conversations.openOwned(userId, sessionId, message);
+        String ownedSessionId = conversations.assertOwnedWithMessage(userId, sessionId, message);
         String requestId = normalizeId(clientRequestId, "clientRequestId");
         String proposedTurnId = UUID.randomUUID().toString();
-        return turns.enqueue(proposedTurnId, sessionId, userId, requestId,
+        return turns.enqueue(proposedTurnId, ownedSessionId, userId, requestId,
                 message == null ? "" : message.trim(), deepThinking, retryOfTurnId);
     }
 
     public AgentTurnRepository.QueueView queue(String sessionId) {
         long userId = currentUser.id();
-        conversations.openOwned(userId, sessionId, "读取队列");
-        return new AgentTurnRepository.QueueView(turns.queueRevision(sessionId, userId),
-                turns.listQueue(sessionId, userId));
+        String ownedSessionId = conversations.assertOwned(userId, sessionId);
+        return new AgentTurnRepository.QueueView(turns.queueRevision(ownedSessionId, userId),
+                turns.listQueue(ownedSessionId, userId));
     }
 
     public AgentTurnRepository.QueueView reorder(String sessionId, long revision, List<String> turnIds) {
         long userId = currentUser.id();
-        conversations.openOwned(userId, sessionId, "调整队列");
-        long updated = turns.reorder(sessionId, userId, revision, turnIds == null ? List.of() : turnIds);
-        return new AgentTurnRepository.QueueView(updated, turns.listQueue(sessionId, userId));
+        String ownedSessionId = conversations.assertOwned(userId, sessionId);
+        long updated = turns.reorder(ownedSessionId, userId, revision, turnIds == null ? List.of() : turnIds);
+        return new AgentTurnRepository.QueueView(updated, turns.listQueue(ownedSessionId, userId));
     }
 
     public AgentTurnRepository.AgentTurnView retry(String turnId, String clientRequestId) {
@@ -217,8 +231,7 @@ public class AgentTurnService {
             String json = mapper.writeValueAsString(response);
             try { traces.persist(turn, model, response); } catch (Exception ignored) { /* trace must not block replies */ }
             if (turns.complete(turn.id(), userId, response.content(), response.reasoningContent(), json)) {
-                conversations.complete(conversations.openOwned(userId, turn.sessionId(), turn.userMessage()),
-                        turn.id(), turn.userMessage(), response.content(), json);
+                conversations.complete(userId, turn.sessionId(), turn.id(), turn.userMessage(), response.content(), json);
                 events.completed(turn.id(), response);
             } else if (turns.find(turn.id(), userId).map(AgentTurnRepository.AgentTurnView::status)
                     .orElse(AgentTurnStatus.FAILED) == AgentTurnStatus.CANCELLED) {
@@ -241,8 +254,7 @@ public class AgentTurnService {
     private void persistTerminalMessage(AgentTurnRepository.AgentTurnView turn, String content, String status) {
         try {
             String metadata = mapper.writeValueAsString(Map.of("content", content, "status", status));
-            conversations.complete(conversations.openOwned(turn.userId(), turn.sessionId(), turn.userMessage()),
-                    turn.id(), turn.userMessage(), content, metadata);
+            conversations.complete(turn.userId(), turn.sessionId(), turn.id(), turn.userMessage(), content, metadata);
         } catch (Exception ignored) {
             // The turn remains recoverable even if the presentation message cannot be stored.
         }

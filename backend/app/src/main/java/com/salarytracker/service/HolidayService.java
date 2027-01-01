@@ -2,6 +2,8 @@ package com.salarytracker.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.salarytracker.entity.KvEntry;
 import com.salarytracker.mapper.KvEntryMapper;
 import org.slf4j.Logger;
@@ -48,6 +50,10 @@ public class HolidayService {
             .connectTimeout(Duration.ofSeconds(5))
             .followRedirects(HttpClient.Redirect.NORMAL)
             .build();
+    private final Cache<Integer, HolidayResponse> memoryCache = Caffeine.newBuilder()
+            .maximumSize(32)
+            .expireAfterWrite(Duration.ofHours(6))
+            .build();
 
     public HolidayService(ObjectMapper objectMapper, KvEntryMapper kvEntryMapper) {
         this(objectMapper, kvEntryMapper, null);
@@ -67,6 +73,16 @@ public class HolidayService {
      * @return {days: {"2026-01-01": {name, off}}, source: cache|remote|builtin|none}
      */
     public HolidayResponse getHolidays(int year) {
+        HolidayResponse cachedResponse = memoryCache.getIfPresent(year);
+        if (cachedResponse != null) return cachedResponse;
+        HolidayResponse loaded = loadHolidays(year);
+        if (loaded.source() != HolidaySource.NONE) {
+            memoryCache.put(year, loaded);
+        }
+        return loaded;
+    }
+
+    private HolidayResponse loadHolidays(int year) {
         if (jdbcTemplate != null) {
             try {
                 List<HolidayRow> rows = jdbcTemplate.query(
@@ -190,6 +206,7 @@ public class HolidayService {
 
     /** 清除某年缓存（refresh=1 时调用） */
     public void evictCache(int year) {
+        memoryCache.invalidate(year);
         try {
             kvEntryMapper.deleteById("holidays:" + year);
         } catch (Exception e) {
