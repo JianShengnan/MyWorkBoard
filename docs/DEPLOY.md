@@ -1,28 +1,26 @@
 # 部署说明
 
-## 2027-01-01 全栈性能优化与 2C2G 配置调优说明（待发布，仅本地提交 `cde03d2..012d53a`）
+## 2027-01-01 全栈性能优化（一期–四期）与 2C2G 配置调优前后端联合发布（09673bb）
 
-> 本轮仅完成本地四期提交与本地服务/浏览器验收，**尚未推送或部署至生产服务器**。后续执行生产发布时，需按以下变更清单核对配置与迁移：
-
-- **数据库迁移（Flyway `V76`）**：新增 `V76__performance_indexes.sql`，在 `agent_turn`、`ledger_transaction`（7 条）、`ledger_category`、`ledger_budget`、`ledger_audit_log`、`task`（4 条）、`holiday`、`work_record` 上共新建 16 条复合/覆盖索引，并删除与 `uk_work_record_user_date` 重复的 `idx_work_record_user_date`。发布前照例执行逻辑备份；`salary-mysql` 数据卷不重建。
-- **2C2G 资源预算默认值**：
-  - `deploy/docker-compose.yml` 与 `deploy/docker-compose.prod.yml`：MySQL 启动参数新增 `--innodb-buffer-pool-size=${MYSQL_BUFFER_POOL_SIZE:-256M}`（宿主机升级至 4G/8G 时可在 `.env` 中调大 `MYSQL_BUFFER_POOL_SIZE`）；后端容器新增 `JAVA_OPTS=${JAVA_OPTS:--Xms128m -Xmx512m -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError}`（配合 `Dockerfile.backend` / `Dockerfile.backend.runtime` 的 `sh -c "exec java $JAVA_OPTS -jar /app/app.jar"` 生效）。
-  - JDBC URL 统一追加 `&rewriteBatchedStatements=true&cachePrepStmts=true&prepStmtCacheSize=250&prepStmtCacheSqlLimit=2048&useServerPrepStmts=true`。
-- **生产宿主机 Nginx 增量补丁指引（严禁直接覆盖 `/home/ubuntu/salary-tracker/nginx-locations.conf`，必须保留同域 `/exam/` 代理块）**：
-  1. 在宿主机挂载的 `nginx.conf` 顶部 `http` 级（`map` 之前）新增：
-     ```nginx
-     upstream salary_backend {
-         server salary-backend:8080;
-         keepalive 32;
-         keepalive_requests 1000;
-         keepalive_timeout 60s;
-     }
-     ```
-  2. 在宿主机 `/home/ubuntu/salary-tracker/nginx-locations.conf` 中（保留原有 `/exam/` 块不动）：
-     - `location /assets/` 内新增 `gzip_static on;`（配合前端构建生成的 130 个 `.gz` 静态产物）；
-     - 将指向后端的 `proxy_pass http://salary-backend:8080;` 替换为 `proxy_pass http://salary_backend;` 并补齐 `proxy_http_version 1.1;` 与 `proxy_set_header Connection "";`（`/api/v1/tasks/inbox/stream` 保持 `gzip off; proxy_buffering off;`）。
-  3. 修改后先备份原配置并在容器内执行 `nginx -t && nginx -s reload` 验证。
-- **前端构建产物变更**：已移除未使用的 5 个 `@fullcalendar/*` 包，构建期新增 `.gz` 预压缩产物；Service Worker 预缓存由 178 项收紧至 20 项核心外壳资源，静态资源改走 `CacheFirst` 运行时缓存。
+- 提交 `cde03d2`、`7d58a75`、`ce7c3cc`、`ff1863e`、`012d53a`、`8378a82`、`09673bb` 已推送至远程 `origin/main`，本轮为前后端 + 数据库（Flyway `V76`）+ 宿主机 Nginx/Compose 联合发布：
+  - **前端与同步引擎**：入口 JS `581.6 KB → 213.0 KB`（`gz 67.5 KB`）、CSS `224 KB → 163.1 KB`，移除 5 个未使用的 `@fullcalendar/*` 包，构建期生成 130 个 `.gz` 预压缩产物；SW 预缓存由 178 项收紧至 20 项；IndexedDB v3 新增 `by_book` 索引与 `markRaw`，财务趋势/收支聚合单遍 $O(T)$ 化（万级实测提速 33×–41×），流水页视口裁剪与聊天 Markdown LRU。
+  - **后端并发、SQL 与缓存**：定时调度线程池扩至 6、`AgentTurnService` 改为有界线程池（4–12/64）、`AuditAspect` 异步无锁入队并解耦 `AuthenticatedUser` SPI；消除 `ReportService` 24 次查表与 `TaskService` 相关子查询/N+1、`TaskStatsService` 7→1 单次聚合、`TaskEfficiencyService` GET 零写、Caffeine 本地缓存与 `EtagFilterConfig`（忽略随机 `traceId` 实现只读接口 `304 Not Modified`）。
+  - **数据库迁移（Flyway `V76`）**：执行 `V76__performance_indexes.sql`，新建 16 条复合/覆盖索引并删除重复索引 `idx_work_record_user_date`；生产库耗时 **10.342s**（`flyway_schema_history` 已确认 `version=76, success=1`）。
+  - **2C2G 宿主机增量补丁（保留全部密钥、飞书/CalDAV/ntfy/Radicale 配置与同域 `/exam/` 代理块）**：
+    - `nginx.conf`：顶部新增 `upstream salary_backend { server salary-backend:8080; keepalive 32; keepalive_requests 1000; keepalive_timeout 60s; }`。
+    - `nginx-locations.conf`：`location /assets/` 开启 `gzip_static on;`，后端 `proxy_pass` 统一指向 `http://salary_backend` 并启用 HTTP/1.1 keepalive（保留 `/exam/` 块不动，`nginx -t` 通过）。
+    - `docker-compose.prod.yml`：`DB_URL` 追加 JDBC 批处理与服务端预编译参数；后端新增 `JAVA_OPTS=${JAVA_OPTS:--Xms128m -Xmx512m -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError}`；宿主机 `.env` / 仓库模板默认 `MYSQL_BUFFER_POOL_SIZE=256M`（本轮未重启 `salary-mysql` 容器）。
+- 发布前数据库逻辑备份：`backups/salary-before-09673bb-20270101-215018.sql.gz`（18 MB，`gzip -t` 校验通过）；`salary-mysql`（Up 7 weeks healthy）、`salary-radicale`、`salary-ntfy`、`docker-web-1`、`docker-server-1` 全程未动。
+- 生产镜像（`linux/amd64`，于生产机 `/home/ubuntu/salary-tracker/releases/09673bb` 本机构建）：
+  - `salary-backend:09673bb`：镜像 ID `sha256:54e48e64a55fc18f758a07626087f2af545ac81752f31608b65619b2a2f2e244`（177,088,553 字节）；
+  - `salary-frontend:09673bb`：镜像 ID `sha256:1d601d92a501f79abfb0455299c4a6d548984a8312cc3e695321e8b2e1de7419`（32,039,619 字节，入口 `/assets/index-CqN56tzL.js` 与 `/assets/index-DFMfNkqb.css`）。
+- 回滚物资：旧镜像保留为 `salary-backend:pre-09673bb`（原 `c2bf3de`）与 `salary-frontend:pre-09673bb`（原 `6e632f8`），配置备份为 `docker-compose.prod.yml.bak.09673bb`、`nginx.conf.bak.09673bb`、`nginx-locations.conf.bak.09673bb`，`DEPLOYED_RELEASE` 已更新为 `09673bb`。
+- 公网验收（`https://jsn1024.cn`）：
+  - `/api/health`：`200`（`{"ok":true}`，TTFB 124ms）；
+  - `/`：`200`（`cache-control: no-cache, must-revalidate`，已加载 `/assets/index-CqN56tzL.js` 与 `/assets/index-DFMfNkqb.css`）；
+  - `/assets/index-CqN56tzL.js`：`200`（`content-encoding: gzip`、`content-length: 68987`、`vary: Accept-Encoding`、`cache-control: public, max-age=31536000, immutable`）；
+  - `/api/v1/holidays?year=2026`：首次 `200` 返回 `ETag: W/"03d8eb7d46539f34181db0e872f6f6e51"`，携带 `If-None-Match` 复请求命中 **`304 Not Modified`（0B）**；
+  - `/manifest.webmanifest`、`/sw.js`、`/ledger`、`/tasks/today`、`/calendar`、`/settings`、同域 `/exam/` 均返回 `200`；宿主机内存 `1.4Gi / 1.9Gi`（可用 `488Mi`，Swap 由 `1.3Gi` 降至 `1.0Gi`）。
 
 ## 2026-12-31 「拾序」全项目移动端适配（P0–P3）前端发布（6e632f8）
 
