@@ -58,7 +58,7 @@
           <div v-if="loading && !sortedTransactions.length" class="flow-loading">正在读取流水…</div>
           <Empty v-else-if="!sortedTransactions.length" description="没有符合条件的流水" />
           <template v-else>
-            <div class="flow-desktop-table">
+            <div v-if="!isMobileViewport" class="flow-desktop-table">
               <Table>
                 <colgroup><col v-for="column in visibleColumns" :key="column.key" :style="{width:`${columnWidths[column.key]}px`}"><col :style="{width:`${actionsColumnWidth}px`}"></colgroup>
                 <thead><tr>
@@ -94,6 +94,7 @@
               </Table>
             </div>
 
+            <template v-else>
             <div class="flow-mobile-list" v-if="displayMode==='flat'">
               <article v-for="item in paginatedTransactions" :key="item.id" class="flow-mobile-item">
                 <div class="flow-mobile-top"><span class="flow-kind" :class="`tone-${kindMeta(item.kind).tone}`">{{ kindMeta(item.kind).label }}</span><b :class="amountClass(item)">{{ amountPrefix(item) }}¥{{ money(item.amount) }}</b></div>
@@ -106,6 +107,7 @@
             <div v-else class="flow-mobile-list flow-mobile-day-list"><template v-for="group in transactionGroups" :key="group.date"><div class="flow-day-heading"><b>{{ formatDate(group.date) }}</b><span>收入 ¥{{ money(group.income) }} · 支出 ¥{{ money(group.expense) }}</span></div><article v-for="item in group.items" :key="item.id" class="flow-mobile-item">
               <div class="flow-mobile-top"><span class="flow-kind" :class="`tone-${kindMeta(item.kind).tone}`">{{ kindMeta(item.kind).label }}</span><b :class="amountClass(item)">{{ amountPrefix(item) }}¥{{ money(item.amount) }}</b></div><div class="flow-mobile-title"><strong>{{ item.payee||item.categoryName||(item.kind==='TRANSFER'?'账户互转':'未命名流水') }}</strong><span>{{ formatDate(item.occurredOn) }}</span></div><div class="flow-mobile-meta"><span>{{ item.accountName }}<template v-if="item.targetAccountName"> → {{ item.targetAccountName }}</template></span><span class="flow-mobile-resource"><i :style="{ background: item.categoryColor || item.parentCategoryColor || 'var(--muted)' }" />{{ item.categoryName||'未分类' }}</span><span v-if="item.member">{{ item.member }}</span><span v-if="item.project" class="flow-mobile-resource"><i :style="{ background: item.projectColor || 'var(--muted)' }" />{{ item.project }}</span></div><p v-if="item.note" class="flow-mobile-note" :title="item.note">{{ item.note }}</p><div class="flow-mobile-actions"><LedgerActionIcon v-if="canWriteOwn" action="copy" label="复制流水" @click="openCopy(item)" /><LedgerActionIcon v-if="canWrite(item)" action="edit" label="编辑流水" @click="openEdit(item)" /><LedgerActionIcon v-if="canWrite(item)" action="delete" label="删除流水" @click="deleteTarget=item" /></div>
             </article></template></div>
+            </template>
           </template>
           <template #footer>
             <div class="flow-table-footer">
@@ -544,13 +546,17 @@ watch(displayMode, value => localStorage.setItem('ledger-transactions-display-mo
 watch([columns, columnWidths], () => {
   localStorage.setItem(columnStorageKey, JSON.stringify(columns.map(column => ({ key: column.key, visible: column.visible, pinned: isColumnPinned(column), width: columnWidths[column.key] }))))
 }, { deep: true })
+const isMobileViewport = ref(typeof window !== 'undefined' && window.matchMedia?.('(max-width: 767px)').matches)
+let mobileViewportMql = null
+function onMobileViewportChange(event) { isMobileViewport.value = Boolean(event.matches) }
+
 watch([
   () => ledgerStore.accounts,
   () => ledgerStore.categories,
   () => ledgerStore.merchants,
   () => ledgerStore.members,
   () => ledgerStore.projects
-], applyCachedResources, { deep: true })
+], applyCachedResources)
 watch([() => ledgerStore.online, () => ledgerStore.pending], ([online, pending]) => {
   if (!online) applyCachedData()
   else if (pending === 0) loadPage()
@@ -563,6 +569,11 @@ watch([filters, searchText], () => {
 }, { deep: true })
 watch([currentPage, pageSize, () => sort.key, () => sort.direction], loadPage)
 onMounted(async () => {
+  if (typeof window !== 'undefined' && window.matchMedia) {
+    mobileViewportMql = window.matchMedia('(max-width: 767px)')
+    isMobileViewport.value = mobileViewportMql.matches
+    mobileViewportMql.addEventListener?.('change', onMobileViewportChange)
+  }
   await loadData()
   if (route.query.action === 'create') openCreate(queryValue(route.query.date))
   window.addEventListener('ledger-book-changed', loadData)
@@ -570,6 +581,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   requestSequence++
   window.clearTimeout(filterTimer)
+  mobileViewportMql?.removeEventListener?.('change', onMobileViewportChange)
   window.removeEventListener('ledger-book-changed', loadData)
 })
 </script>

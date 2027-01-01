@@ -725,7 +725,7 @@ import LedgerResourceIcon from '../components/ledger/LedgerResourceIcon.vue'
 import LedgerActionIcon from '../components/ledger/LedgerActionIcon.vue'
 import LoadingOverlay from '../components/ledger/LoadingOverlay.vue'
 import { categoryColor, categorySeries, resourceSeries, stableResourceColor } from '../components/ledger/chartPalette'
-import { accountBalancesAt, liabilityEntries, totalLedgerAssets, totalLedgerLiabilities } from '../components/ledger/ledgerAccounting'
+import { accountBalancesAt, liabilityEntries, monthlyNetAssetTrend, totalLedgerAssets, totalLedgerLiabilities } from '../components/ledger/ledgerAccounting'
 import { apiLedgerMonthlyAnalysis, apiListLedgerBudgets } from '../../packages/api-client/src/index.js'
 import { useLedgerStore } from '../stores/ledger'
 
@@ -1036,14 +1036,7 @@ const netAssetTrendRows = computed(() => {
   if (rangeScope.value !== 'year') {
     return [{ key: rangeDates.value.to.slice(0, 7), value: periodNetAssets.value }]
   }
-  return Array.from({ length: 12 }, (_, index) => {
-    const month = `${period.value}-${String(index + 1).padStart(2, '0')}`
-    const cutoff = endOfMonth(month)
-    const balances = accountBalancesAt(activeAccounts.value, ledger.transactions, cutoff)
-    const assets = totalLedgerAssets(balances, ledger.transactions, cutoff)
-    const liabilities = totalLedgerLiabilities(balances, ledger.transactions, cutoff)
-    return { key: month, value: assets - liabilities }
-  })
+  return monthlyNetAssetTrend(activeAccounts.value, ledger.transactions, period.value)
 })
 const selectableCategories = computed(() => activeCategories.value.filter(item => {
   const kind = selectedReport.value === 'income-category' ? 'INCOME' : 'EXPENSE'

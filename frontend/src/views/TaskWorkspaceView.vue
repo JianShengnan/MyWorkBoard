@@ -739,12 +739,18 @@
               <ChevronDown :size="16" :class="{ rotated: isCompletedGroupCollapsed(group.key) }" /><strong>{{ group.label }}</strong><span>{{ group.total }}</span>
             </button>
             <div class="clone-collapse-panel" :class="{ 'is-collapsed': isCompletedGroupCollapsed(group.key) }" :aria-hidden="Boolean(isCompletedGroupCollapsed(group.key))">
-              <TransitionGroup name="clone-sort" tag="div" class="clone-task-rows clone-collapse-inner" :inert="Boolean(isCompletedGroupCollapsed(group.key))">
+              <TransitionGroup name="clone-sort" tag="div" class="clone-task-rows clone-collapse-inner" v-if="group.shown.length <= ROW_TRANSITION_LIMIT" :inert="Boolean(isCompletedGroupCollapsed(group.key))">
                 <article v-for="task in group.shown" :key="task.publicId" class="clone-task-row checked" :class="{ selected: selectedTask?.publicId === task.publicId, 'is-note': isNoteTask(task), multi: selectedIds.has(task.publicId), 'print-content': printMode === 'CONTENT' }" :data-priority="task.priority" :style="{ '--task-group-color': groupColor(task) }" @contextmenu.prevent="openContext(task, $event)">
                   <button v-if="!isNoteTask(task)" type="button" class="clone-check" :aria-label="`重新打开${task.title}`" @click="handleTaskCheckClick(task, $event)"><Check :size="14" /></button><GripVertical class="clone-drag-handle" :size="15" /><button type="button" class="clone-task-content" @click="handleTaskContentClick(task, $event)"><span class="clone-print-task-copy"><strong>{{ task.title }}</strong><small v-if="task.description" class="clone-print-description">{{ printDescription(task.description) }}</small></span></button>
                   <div class="clone-task-metadata"><span v-if="showTags && task.tagIds?.length" class="clone-task-tags" :aria-label="taskTagSummary(task)"><RouterLink v-for="tagId in visibleTaskTagIds(task)" :key="tagId" :to="`/tasks/tag/${tagId}`" class="clone-task-tag" :style="taskTagStyle(tagId)" @click.stop>{{ tagName(tagId) }}</RouterLink></span><span v-if="isCompletionRoute && taskRangeLabel(task)" class="clone-task-date is-range" :title="`时间段 ${formatDate(task.startAt)} 至 ${formatDate(task.dueAt)}`"><CalendarRange :size="14" />{{ taskRangeLabel(task) }}</span><span v-if="isCompletionRoute && task.completedAt" class="clone-task-date is-completed" :title="`完成于 ${formatDate(task.completedAt)}`"><CalendarCheck :size="14" />{{ completedDateLabel(task) }}</span><button v-else-if="task.dueAt" type="button" class="clone-task-date" data-row-date-trigger @click.stop="openRowDateEditor(task, $event.currentTarget)"><CalendarClock :size="14" />{{ taskDateLabel(task) }}</button><button v-if="showListLink" type="button" class="clone-task-list-link" :title="listName(task.listId)" @click.stop="navigateToTaskList(task)"><span class="clone-task-list-dot" :style="{ backgroundColor: taskListColor(task) }"></span>{{ listName(task.listId) }}</button></div>
                 </article>
               </TransitionGroup>
+              <div v-else class="clone-task-rows clone-collapse-inner" :inert="Boolean(isCompletedGroupCollapsed(group.key))">
+                <article v-for="task in group.shown" :key="task.publicId" class="clone-task-row checked" :class="{ selected: selectedTask?.publicId === task.publicId, 'is-note': isNoteTask(task), multi: selectedIds.has(task.publicId), 'print-content': printMode === 'CONTENT' }" :data-priority="task.priority" :style="{ '--task-group-color': groupColor(task) }" @contextmenu.prevent="openContext(task, $event)">
+                  <button v-if="!isNoteTask(task)" type="button" class="clone-check" :aria-label="`重新打开${task.title}`" @click="handleTaskCheckClick(task, $event)"><Check :size="14" /></button><GripVertical class="clone-drag-handle" :size="15" /><button type="button" class="clone-task-content" @click="handleTaskContentClick(task, $event)"><span class="clone-print-task-copy"><strong>{{ task.title }}</strong><small v-if="task.description" class="clone-print-description">{{ printDescription(task.description) }}</small></span></button>
+                  <div class="clone-task-metadata"><span v-if="showTags && task.tagIds?.length" class="clone-task-tags" :aria-label="taskTagSummary(task)"><RouterLink v-for="tagId in visibleTaskTagIds(task)" :key="tagId" :to="`/tasks/tag/${tagId}`" class="clone-task-tag" :style="taskTagStyle(tagId)" @click.stop>{{ tagName(tagId) }}</RouterLink></span><span v-if="isCompletionRoute && taskRangeLabel(task)" class="clone-task-date is-range" :title="`时间段 ${formatDate(task.startAt)} 至 ${formatDate(task.dueAt)}`"><CalendarRange :size="14" />{{ taskRangeLabel(task) }}</span><span v-if="isCompletionRoute && task.completedAt" class="clone-task-date is-completed" :title="`完成于 ${formatDate(task.completedAt)}`"><CalendarCheck :size="14" />{{ completedDateLabel(task) }}</span><button v-else-if="task.dueAt" type="button" class="clone-task-date" data-row-date-trigger @click.stop="openRowDateEditor(task, $event.currentTarget)"><CalendarClock :size="14" />{{ taskDateLabel(task) }}</button><button v-if="showListLink" type="button" class="clone-task-list-link" :title="listName(task.listId)" @click.stop="navigateToTaskList(task)"><span class="clone-task-list-dot" :style="{ backgroundColor: taskListColor(task) }"></span>{{ listName(task.listId) }}</button></div>
+                </article>
+              </div>
             </div>
           </section>
         </template>
@@ -1925,7 +1931,7 @@ const batchDueAt = ref("");
 const batchDueClear = ref(false);
 const batchListId = ref("");
 const batchTagIds = ref([]);
-const selectedTasks = computed(() => [...selectedIds].map(id => store.tasks.find(task => task.publicId === id)).filter(Boolean));
+const selectedTasks = computed(() => [...selectedIds].map(id => store.getTaskById(id)).filter(Boolean));
 const batchParentCandidates = computed(() => {
   const targets = selectedTasks.value;
   if (!targets.length || targets.some(task => task.parentId) || new Set(targets.map(task => task.listId)).size !== 1) return [];
@@ -2869,8 +2875,10 @@ const visibleTasks = computed(() => {
     values = values.filter((task) => task.status === "ABANDONED");
   else if (route.name === "tasks-list")
     values = values.filter((task) => task.listId === route.params.publicId);
-  else if (route.name === "tasks-group")
-    values = values.filter((task) => store.lists.some(list => list.publicId === task.listId && list.groupId === route.params.publicId));
+  else if (route.name === "tasks-group") {
+    const groupListIds = new Set(store.lists.filter(list => list.groupId === route.params.publicId).map(list => list.publicId));
+    values = values.filter((task) => groupListIds.has(task.listId));
+  }
   else if (route.name === "tasks-tag")
     values = values.filter((task) =>
       task.tagIds?.includes(route.params.publicId),
@@ -3873,6 +3881,11 @@ async function clearDetailDatePanel() {
 function refreshAttributePopoverLayout() {
   popoverViewportRevision.value += 1;
   positionTagFlyout();
+}
+function handleViewportPopoverLayout() {
+  // 无属性浮层或标签浮窗打开时，滚动/缩放不做任何响应式写入或布局测量
+  if (!datePopoverOpen.value && !priorityPopoverOpen.value && !tagFlyout.open) return;
+  refreshAttributePopoverLayout();
 }
 function attributePopoverStyle(kind) {
   void popoverViewportRevision.value;
@@ -8294,8 +8307,8 @@ onMounted(() => {
   document.addEventListener("pointerdown", closeWorkspaceMenusOnOutsidePointer);
   document.addEventListener("pointerdown", closeCompletionFilterOnOutsidePointer);
   document.addEventListener("pointerdown", closeAttributePopoversOnOutsidePointer);
-  window.addEventListener("resize", refreshAttributePopoverLayout, { passive: true });
-  window.addEventListener("scroll", refreshAttributePopoverLayout, { passive: true, capture: true });
+  window.addEventListener("resize", handleViewportPopoverLayout, { passive: true });
+  window.addEventListener("scroll", handleViewportPopoverLayout, { passive: true, capture: true });
   window.addEventListener("scroll", loadMoreCompletedOnScroll, { passive: true });
   window.addEventListener("keydown", onKeydown);
   window.addEventListener("popstate", onDetailHistoryPopState);
@@ -8328,8 +8341,8 @@ onBeforeUnmount(() => {
   document.removeEventListener("pointerdown", closeWorkspaceMenusOnOutsidePointer);
   document.removeEventListener("pointerdown", closeCompletionFilterOnOutsidePointer);
   document.removeEventListener("pointerdown", closeAttributePopoversOnOutsidePointer);
-  window.removeEventListener("resize", refreshAttributePopoverLayout);
-  window.removeEventListener("scroll", refreshAttributePopoverLayout, true);
+  window.removeEventListener("resize", handleViewportPopoverLayout);
+  window.removeEventListener("scroll", handleViewportPopoverLayout, true);
   window.removeEventListener("scroll", loadMoreCompletedOnScroll);
   window.removeEventListener("keydown", onKeydown);
   window.removeEventListener("popstate", onDetailHistoryPopState);

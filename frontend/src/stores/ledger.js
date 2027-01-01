@@ -1,3 +1,4 @@
+import { markRaw } from 'vue'
 import { defineStore } from 'pinia'
 import { createLedgerSyncEngine } from '../../packages/sync-engine/src/index.js'
 import { accountScopeFor, currentLedgerBookStorageKey, ledgerDatabaseName, setActiveAccountScope } from '../utils/accountScope.js'
@@ -42,6 +43,9 @@ let listenersInstalled = false
 let syncTimer
 let activeSyncPromise
 let sessionEpoch = 0
+let lastFullRefreshAt = 0
+const REFRESH_COOLDOWN_MS = 60_000
+const PAGE_CONCURRENCY = 5
 const repairedTransferBooks = new Set()
 const OFFLINE_RESOURCE_TYPES = new Set(['account', 'category', 'merchant', 'project', 'budget'])
 
@@ -157,6 +161,7 @@ export const useLedgerStore = defineStore('ledger', {
       clearTimeout(syncTimer)
       syncTimer = undefined
       activeSyncPromise = null
+      lastFullRefreshAt = 0
       repairedTransferBooks.clear()
       clearLedgerState(this)
       this.accountScope = nextScope
@@ -209,7 +214,12 @@ export const useLedgerStore = defineStore('ledger', {
       })
       window.addEventListener('offline', () => { this.online = false })
       document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible' && navigator.onLine) this.refreshServer()
+        if (document.visibilityState !== 'visible' || !navigator.onLine) return
+        if (this.ready && Date.now() - lastFullRefreshAt < REFRESH_COOLDOWN_MS) {
+          void this.syncNow()
+        } else {
+          void this.refreshServer()
+        }
       })
     },
 
@@ -266,6 +276,7 @@ export const useLedgerStore = defineStore('ledger', {
         }
         await this.refreshResources()
         await this.syncNow()
+        lastFullRefreshAt = Date.now()
         if (bookChanged && epoch === sessionEpoch && typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('ledger-book-changed'))
         }
@@ -309,7 +320,26 @@ export const useLedgerStore = defineStore('ledger', {
         scopedEngine.replace('role', roles, { bookId }),
         scopedEngine.replace('budget', budgets, { bookId })
       ])
-      if (epoch === sessionEpoch && scopedEngine === engine) await this.hydrate()
+      // 仅刷新轻量字典集合，不重读并重建全本 8500+ 流水
+      if (epoch === sessionEpoch && scopedEngine === engine) await this.hydrateResources()
+    },
+
+    async hydrateResources() {
+      const bookId = this.currentBookId
+      if (!bookId) return
+      const epoch = sessionEpoch
+      const scopedEngine = engine
+      const [accounts, categories, merchants, members, projects, roles, budgets] = await Promise.all([
+        scopedEngine.list('account', { bookId }),
+        scopedEngine.list('category', { bookId }),
+        scopedEngine.list('merchant', { bookId }),
+        scopedEngine.list('member', { bookId }),
+        scopedEngine.list('project', { bookId }),
+        scopedEngine.list('role', { bookId }),
+        scopedEngine.list('budget', { bookId })
+      ])
+      if (epoch !== sessionEpoch || scopedEngine !== engine || String(bookId) !== String(this.currentBookId)) return
+      Object.assign(this, { accounts, categories, merchants, members, projects, roles, budgets })
     },
 
     async refreshAccounts() {
@@ -330,14 +360,20 @@ export const useLedgerStore = defineStore('ledger', {
       const scopedEngine = engine
       await this.refreshResources(month)
       if (epoch !== sessionEpoch || scopedEngine !== engine || String(bookId) !== String(this.currentBookId)) return
-      const transactions = []
-      let page = 1
-      while (true) {
-        const response = await apiListLedgerTransactions(bookId, { page, pageSize: 100 })
+      const pageSize = 100
+      const first = await apiListLedgerTransactions(bookId, { page: 1, pageSize })
+      if (epoch !== sessionEpoch || scopedEngine !== engine || String(bookId) !== String(this.currentBookId)) return
+      const transactions = [...(first?.items || [])]
+      const total = Number(first?.total || transactions.length)
+      const totalPages = Math.ceil(total / pageSize)
+      for (let start = 2; start <= totalPages; start += PAGE_CONCURRENCY) {
+        const requests = []
+        for (let page = start; page < Math.min(start + PAGE_CONCURRENCY, totalPages + 1); page += 1) {
+          requests.push(apiListLedgerTransactions(bookId, { page, pageSize }))
+        }
+        const pages = await Promise.all(requests)
         if (epoch !== sessionEpoch || scopedEngine !== engine || String(bookId) !== String(this.currentBookId)) return
-        transactions.push(...(response.items || []))
-        if (transactions.length >= Number(response.total || 0)) break
-        page++
+        for (const page of pages) transactions.push(...(page?.items || []))
       }
       await scopedEngine.replace('transaction', transactions, { bookId })
       await this.hydrate()
@@ -358,7 +394,7 @@ export const useLedgerStore = defineStore('ledger', {
         scopedEngine.list('project', { bookId }),
         scopedEngine.list('role', { bookId }),
         scopedEngine.list('budget', { bookId }),
-        scopedEngine.list('transaction', { bookId }),
+        scopedEngine.list('transaction', { bookId, sort: false }),
         scopedEngine.conflicts(bookId),
         scopedEngine.rejected(bookId),
         scopedEngine.pendingOperations(bookId)
@@ -373,7 +409,8 @@ export const useLedgerStore = defineStore('ledger', {
         projects,
         roles,
         budgets,
-        transactions: normalizeLedgerTransactions(transactions),
+        // 单条流水对象标记 markRaw 避免 8500+ 条深层 Vue Proxy 开销，数组本身仍保持响应式
+        transactions: normalizeLedgerTransactions(transactions).map(item => (item && typeof item === 'object' ? markRaw(item) : item)),
         conflicts,
         rejected,
         pending: pending.length
@@ -448,22 +485,23 @@ export const useLedgerStore = defineStore('ledger', {
         if (index >= 0) list.splice(index, 1)
         return true
       }
+      const itemRecord = collectionKey === 'transactions' && typeof record === 'object' ? markRaw(record) : record
       if (collectionKey === 'transactions' && record.transferGroupId) {
         const groupId = String(record.transferGroupId)
         const groupIndex = list.findIndex((item, i) => i !== index && String(item.transferGroupId || '') === groupId)
         if (index >= 0) {
-          list.splice(index, 1, record)
+          list.splice(index, 1, itemRecord)
           if (groupIndex >= 0) list.splice(groupIndex, 1)
           return true
         }
         if (groupIndex >= 0) {
           const existing = list[groupIndex]
-          if (Number(record.revision || 0) >= Number(existing.revision || 0)) list.splice(groupIndex, 1, record)
+          if (Number(record.revision || 0) >= Number(existing.revision || 0)) list.splice(groupIndex, 1, itemRecord)
           return true
         }
       }
-      if (index >= 0) list.splice(index, 1, record)
-      else list.unshift(record)
+      if (index >= 0) list.splice(index, 1, itemRecord)
+      else list.unshift(itemRecord)
       return true
     },
 

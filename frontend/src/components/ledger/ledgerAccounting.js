@@ -120,3 +120,119 @@ export function accountBalancesAt(accounts, transactions, date, { today } = {}) 
     return { ...account, balance, liability: isLiabilityAccount(account) }
   })
 }
+
+function endOfMonthIso(year, monthIndex) {
+  const ym = `${year}-${String(monthIndex + 1).padStart(2, '0')}`
+  const lastDay = new Date(Number(year), monthIndex + 1, 0).getDate()
+  return `${ym}-${String(lastDay).padStart(2, '0')}`
+}
+
+/**
+ * 年度 12 个月净资产趋势（单遍扫描 O(T + 12*A)）：
+ * 与逐月调用 accountBalancesAt + totalLedgerAssets - totalLedgerLiabilities 严格等价，
+ * 避免 12 × 账户数 × 全历史流水的嵌套遍历。
+ */
+export function monthlyNetAssetTrend(accounts = [], transactions = [], year, { today } = {}) {
+  const yearStr = String(year || '')
+  const liveDate = today || localTodayIso()
+  const accountList = accounts || []
+  const count = accountList.length
+  const indexById = new Map()
+  const isLiab = new Array(count)
+  const assetMask = new Array(count)
+  const opening = new Float64Array(count)
+  const liveBal = new Float64Array(count)
+  const hasLiveBal = new Array(count)
+  for (let i = 0; i < count; i += 1) {
+    const acc = accountList[i]
+    indexById.set(String(acc.id), i)
+    const liab = isLiabilityAccount(acc)
+    isLiab[i] = liab
+    assetMask[i] = !liab
+    opening[i] = Number(acc.openingBalance || 0)
+    hasLiveBal[i] = acc.balance != null
+    liveBal[i] = Number(acc.balance || 0)
+  }
+
+  const cutoffs = Array.from({ length: 12 }, (_, m) => endOfMonthIso(yearStr, m))
+  const transferOutGroups = new Set()
+  for (const tx of transactions || []) {
+    if (String(tx.storedKind || '') === 'TRANSFER_OUT' && tx.transferGroupId) {
+      transferOutGroups.add(String(tx.transferGroupId))
+    }
+  }
+
+  // bucket 0 = 早于本年（< YYYY-01-01），bucket 1..12 = 本年 1..12 月
+  const accDeltas = Array.from({ length: 13 }, () => new Float64Array(count))
+  const lentDelta = new Float64Array(13)
+  const collectedDelta = new Float64Array(13)
+  const borrowedDelta = new Float64Array(13)
+  const repaidDelta = new Float64Array(13)
+
+  const yearStart = `${yearStr}-01-01`
+  const yearEnd = cutoffs[11]
+  for (const tx of transactions || []) {
+    if (tx.deleted) continue
+    const occurredOn = String(tx.occurredOn || '')
+    if (occurredOn > yearEnd) continue
+    const bucket = occurredOn < yearStart ? 0 : Number(occurredOn.slice(5, 7))
+    if (bucket < 0 || bucket > 12 || Number.isNaN(bucket)) continue
+
+    const amount = Number(tx.amount || 0)
+    const kind = tx.kind
+    const storedKind = String(tx.storedKind || '')
+    const accIdx = indexById.get(String(tx.accountId || ''))
+
+    // 应收款（仅资产类账户上的 LEND_OUT - COLLECT_DEBT）与借入应付款
+    if (accIdx !== undefined && assetMask[accIdx]) {
+      if (kind === 'LEND_OUT') lentDelta[bucket] += amount
+      else if (kind === 'COLLECT_DEBT') collectedDelta[bucket] += amount
+    }
+    if (kind === 'BORROW_IN') borrowedDelta[bucket] += amount
+    else if (kind === 'REPAY_DEBT') repaidDelta[bucket] += amount
+
+    // 账户余额变动（过滤配对 TRANSFER_IN）
+    if (storedKind === 'TRANSFER_IN' && transferOutGroups.has(String(tx.transferGroupId))) continue
+    if (accIdx !== undefined) {
+      if (storedKind === 'TRANSFER_IN') accDeltas[bucket][accIdx] += amount
+      else if (storedKind === 'TRANSFER_OUT' || kind === 'TRANSFER') accDeltas[bucket][accIdx] -= amount
+      else if (kind === 'INCOME' || kind === 'BORROW_IN' || kind === 'COLLECT_DEBT') accDeltas[bucket][accIdx] += amount
+      else if (kind === 'EXPENSE' || kind === 'LEND_OUT' || kind === 'REPAY_DEBT') accDeltas[bucket][accIdx] -= amount
+    }
+    if (kind === 'TRANSFER') {
+      const targetIdx = indexById.get(String(tx.targetAccountId || ''))
+      if (targetIdx !== undefined) accDeltas[bucket][targetIdx] += amount
+    }
+  }
+
+  const running = Float64Array.from(opening)
+  for (let i = 0; i < count; i += 1) running[i] += accDeltas[0][i]
+  let runningLent = lentDelta[0]
+  let runningCollected = collectedDelta[0]
+  let runningBorrowed = borrowedDelta[0]
+  let runningRepaid = repaidDelta[0]
+
+  const result = []
+  for (let m = 0; m < 12; m += 1) {
+    const bucket = m + 1
+    const cutoff = cutoffs[m]
+    const useLive = cutoff >= liveDate
+    for (let i = 0; i < count; i += 1) running[i] += accDeltas[bucket][i]
+    runningLent += lentDelta[bucket]
+    runningCollected += collectedDelta[bucket]
+    runningBorrowed += borrowedDelta[bucket]
+    runningRepaid += repaidDelta[bucket]
+
+    let assets = 0
+    let liabilities = 0
+    for (let i = 0; i < count; i += 1) {
+      const bal = useLive && hasLiveBal[i] ? liveBal[i] : running[i]
+      if (!isLiab[i] && bal > 0) assets += bal
+      if (bal < 0) liabilities += -bal
+    }
+    assets += Math.max(0, runningLent - runningCollected)
+    liabilities += Math.max(0, runningBorrowed - runningRepaid)
+    result.push({ key: `${yearStr}-${String(m + 1).padStart(2, '0')}`, value: assets - liabilities })
+  }
+  return result
+}

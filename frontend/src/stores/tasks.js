@@ -382,11 +382,11 @@ export const useTasksStore = defineStore('tasks', {
       let payload
       try {
         payload = await Promise.all([
-          scoped.list('task-list', { bookId: SCOPE, includeDeleted: true }), scoped.list('task-tag', { bookId: SCOPE }),
-          scoped.list('task', { bookId: SCOPE, includeDeleted: true }),
-          scoped.list('habit', { bookId: SCOPE, includeDeleted: true }),
-          scoped.list('habit-checkin', { bookId: SCOPE, includeDeleted: true }),
-          scoped.list('countdown', { bookId: SCOPE, includeDeleted: true }),
+          scoped.list('task-list', { bookId: SCOPE, includeDeleted: true, sort: false }), scoped.list('task-tag', { bookId: SCOPE, sort: false }),
+          scoped.list('task', { bookId: SCOPE, includeDeleted: true, sort: false }),
+          scoped.list('habit', { bookId: SCOPE, includeDeleted: true, sort: false }),
+          scoped.list('habit-checkin', { bookId: SCOPE, includeDeleted: true, sort: false }),
+          scoped.list('countdown', { bookId: SCOPE, includeDeleted: true, sort: false }),
           scoped.conflicts(SCOPE), scoped.rejected(SCOPE), scoped.pendingOperations(SCOPE),
           scoped.meta(LIST_GROUPS_CACHE_META_KEY), scoped.meta(COUNTDOWN_GROUPS_CACHE_META_KEY)
         ])
@@ -495,30 +495,34 @@ export const useTasksStore = defineStore('tasks', {
           if (epoch !== sessionEpoch || scoped !== engine) return
           this.listGroups = listGroups || []
           this.countdownGroups = countdownGroups || []
-          await scoped.setMeta(LIST_GROUPS_CACHE_META_KEY, this.listGroups)
-          await scoped.setMeta(COUNTDOWN_GROUPS_CACHE_META_KEY, this.countdownGroups)
-          await replaceRemoteCollection(scoped, 'task-list', [...(lists || []), ...(deletedLists || []).map(item => ({ ...item, deleted: true }))])
-          await replaceRemoteCollection(scoped, 'task-tag', tags || [])
-          await replaceRemoteCollection(scoped, 'habit', habits || [])
-          await replaceRemoteCollection(scoped, 'countdown', countdowns || [])
+          await Promise.all([
+            scoped.setMeta(LIST_GROUPS_CACHE_META_KEY, this.listGroups),
+            scoped.setMeta(COUNTDOWN_GROUPS_CACHE_META_KEY, this.countdownGroups),
+            replaceRemoteCollection(scoped, 'task-list', [...(lists || []), ...(deletedLists || []).map(item => ({ ...item, deleted: true }))]),
+            replaceRemoteCollection(scoped, 'task-tag', tags || []),
+            replaceRemoteCollection(scoped, 'habit', habits || []),
+            replaceRemoteCollection(scoped, 'countdown', countdowns || [])
+          ])
           // 习惯历史打卡可达上万条：仅在本地为空时全量兜底拉取一次，日常变更由 syncNow oplog 增量维护
+          let downloadedCheckins = false
           if (!this.habitCheckins.length && (habits || []).length) {
             const habitStats = await Promise.all((habits || []).map(habit => apiGetHabitStats(habit.publicId)))
             const checkins = habitStats.flatMap(result => result?.checkins || [])
             await replaceRemoteCollection(scoped, 'habit-checkin', checkins || [])
+            downloadedCheckins = true
           }
           const downloadedTasks = await this.downloadTasksWhenLocalEmpty(scoped, epoch)
           lastFullRefreshAt = Date.now()
           if (downloadedTasks || !this.tasks.length) {
             await this.hydrate()
           } else {
-            // 未重新下载任务时，只刷新轻量元数据集合，避免重读并重建上万条 tasks
+            // 未重新下载任务时，只刷新轻量元数据集合，避免重读并重建上万条 tasks 与 habitCheckins
             const [localLists, localTags, localHabits, localCheckins, localCountdowns, conflicts, rejected, pending] = await Promise.all([
-              scoped.list('task-list', { bookId: SCOPE, includeDeleted: true }),
-              scoped.list('task-tag', { bookId: SCOPE }),
-              scoped.list('habit', { bookId: SCOPE, includeDeleted: true }),
-              scoped.list('habit-checkin', { bookId: SCOPE, includeDeleted: true }),
-              scoped.list('countdown', { bookId: SCOPE, includeDeleted: true }),
+              scoped.list('task-list', { bookId: SCOPE, includeDeleted: true, sort: false }),
+              scoped.list('task-tag', { bookId: SCOPE, sort: false }),
+              scoped.list('habit', { bookId: SCOPE, includeDeleted: true, sort: false }),
+              downloadedCheckins ? scoped.list('habit-checkin', { bookId: SCOPE, includeDeleted: true, sort: false }) : Promise.resolve(null),
+              scoped.list('countdown', { bookId: SCOPE, includeDeleted: true, sort: false }),
               scoped.conflicts(SCOPE), scoped.rejected(SCOPE), scoped.pendingOperations(SCOPE)
             ])
             if (epoch !== sessionEpoch || scoped !== engine) return
@@ -526,7 +530,7 @@ export const useTasksStore = defineStore('tasks', {
             this.deletedLists = localLists.filter(item => item.deleted).map(item => ({ ...item, publicId: item.id }))
             this.tags = localTags.map(item => ({ ...item, publicId: item.id })).sort((a, b) => a.sortOrder - b.sortOrder)
             this.habits = localHabits.filter(item => !item.deleted).map(localTask).sort((a, b) => a.sortOrder - b.sortOrder)
-            this.habitCheckins = localCheckins.filter(item => !item.deleted).map(localTask)
+            if (localCheckins) this.habitCheckins = localCheckins.filter(item => !item.deleted).map(localTask)
             this.countdowns = localCountdowns.filter(item => !item.deleted).map(localTask)
             this.conflicts = conflicts
             this.rejected = rejected
@@ -975,13 +979,27 @@ export const useTasksStore = defineStore('tasks', {
       // 批量清空时由调用方在所有条目录完后再统一 hydrate，避免 N 条清空触发 N 次全量拉取
       if (!options.deferHydrate) await this.hydrate()
     },
+    async hydrateMetadata() {
+      const epoch = sessionEpoch
+      const scoped = engine
+      const [localLists, localTags, pending] = await Promise.all([
+        scoped.list('task-list', { bookId: SCOPE, includeDeleted: true, sort: false }),
+        scoped.list('task-tag', { bookId: SCOPE, sort: false }),
+        scoped.pendingOperations(SCOPE)
+      ])
+      if (epoch !== sessionEpoch || scoped !== engine) return
+      this.lists = localLists.filter(item => !item.deleted).map(item => ({ ...item, publicId: item.id })).sort((a, b) => a.sortOrder - b.sortOrder)
+      this.deletedLists = localLists.filter(item => item.deleted).map(item => ({ ...item, publicId: item.id }))
+      this.tags = localTags.map(item => ({ ...item, publicId: item.id })).sort((a, b) => a.sortOrder - b.sortOrder)
+      this.pending = pending.length
+    },
     async createList(payload) {
       const groupId = payload.groupId || ''
       if (groupId && !this.online) throw new Error('在文件夹内创建清单需要联网执行')
       const { groupId: ignoredGroupId, ...listPayload } = payload
       const created = await engine.put('task-list', { ...listPayload, id: createClientId(), revision: 0,
         archived: Boolean(payload.archived), sortOrder: payload.sortOrder ?? (this.lists.reduce((max, item) => Math.max(max, Number(item.sortOrder) || 0), 0) + 1024) }, { bookId: SCOPE })
-      await this.hydrate()
+      await this.hydrateMetadata()
       if (groupId) {
         await this.syncNow()
         if ((await engine.pendingOperations(SCOPE)).some(operation => operation.entityId === created.id)) {
@@ -996,7 +1014,7 @@ export const useTasksStore = defineStore('tasks', {
       const { groupId: ignoredGroupId, ...listPayload } = payload
       const changed = await engine.put('task-list', { ...item, ...listPayload, id: item.publicId, publicId: undefined },
         await organizationOptions('task-list', item))
-      await this.hydrate()
+      await this.hydrateMetadata()
       this.scheduleSync()
       return changed
     },
@@ -1009,20 +1027,20 @@ export const useTasksStore = defineStore('tasks', {
       } else {
         await engine.remove('task-list', item.publicId, options)
       }
-      await this.hydrate()
+      await this.hydrateMetadata()
       this.scheduleSync()
     },
     async createTag(payload) {
       const created = await engine.put('task-tag', { ...payload, id: createClientId(), revision: 0,
         sortOrder: payload.sortOrder ?? this.tags.length }, { bookId: SCOPE })
-      await this.hydrate()
+      await this.hydrateMetadata()
       this.scheduleSync()
       return created
     },
     async updateTag(item, payload) {
       const changed = await engine.put('task-tag', { ...item, ...payload, id: item.publicId, publicId: undefined },
         await organizationOptions('task-tag', item))
-      await this.hydrate()
+      await this.hydrateMetadata()
       this.scheduleSync()
       return changed
     },
@@ -1034,11 +1052,15 @@ export const useTasksStore = defineStore('tasks', {
       } else {
         await engine.remove('task-tag', item.publicId, options)
       }
-      for (const task of this.tasks.filter(value => value.tagIds?.includes(item.publicId))) {
-        await engine.put('task', { ...task, id: task.publicId, tagIds: task.tagIds.filter(id => id !== item.publicId) },
-          { bookId: SCOPE, recordOp: false })
+      const affected = this.tasks.filter(value => value.tagIds?.includes(item.publicId))
+      if (affected.length) {
+        const entries = affected.map(task => ({
+          value: { ...task, id: task.publicId, tagIds: task.tagIds.filter(id => id !== item.publicId) }
+        }))
+        const saved = await engine.putBatch('task', entries, { bookId: SCOPE, recordOp: false })
+        this.upsertTasksInMemory(saved.map(localTask))
       }
-      await this.hydrate()
+      await this.hydrateMetadata()
       this.scheduleSync()
     },
     scheduleSync() {
@@ -1093,7 +1115,7 @@ export const useTasksStore = defineStore('tasks', {
             if (result?.resetRequired) {
               result = await scoped.sync(SCOPE)
               if (epoch === sessionEpoch && scoped === engine) {
-                await this.downloadTasksWhenLocalEmpty()
+                await this.downloadTasksWhenLocalEmpty(scoped, epoch)
               }
             }
             const reconciliation = await reconcileSafeListConflicts(scoped)

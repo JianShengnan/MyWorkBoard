@@ -48,22 +48,53 @@ export function periodSummary(transactions = [], fromKey = '', toKey = '') {
  */
 export function cashflowSeries(transactions = [], { mode = 'day', today = new Date() } = {}) {
   const todayDate = toDate(today)
-  const rows = liveTransactions(transactions)
   if (mode === 'month') {
     const year = yearKeyOf(todayDate)
-    return Array.from({ length: 12 }, (_, index) => {
-      const key = `${year}-${pad(index + 1)}`
-      const summary = periodSummary(rows, `${key}-01`, `${key}-31`)
-      return { key, label: `${index + 1}月`, ...summary }
-    })
+    const buckets = Array.from({ length: 12 }, (_, index) => ({
+      key: `${year}-${pad(index + 1)}`,
+      label: `${index + 1}月`,
+      income: 0,
+      expense: 0,
+      net: 0,
+      incomeCount: 0,
+      expenseCount: 0
+    }))
+    for (const row of transactions || []) {
+      if (!row || row.deleted) continue
+      const occurredOn = String(row.occurredOn || '')
+      if (!occurredOn.startsWith(year)) continue
+      const idx = Number(occurredOn.slice(5, 7)) - 1
+      if (idx < 0 || idx >= 12) continue
+      const amount = Number(row.amount) || 0
+      const slot = buckets[idx]
+      if (row.kind === 'INCOME') { slot.income += amount; slot.incomeCount += 1; slot.net += amount }
+      else if (row.kind === 'EXPENSE') { slot.expense += amount; slot.expenseCount += 1; slot.net -= amount }
+    }
+    return buckets
   }
   const monthKey = monthKeyOf(todayDate)
   const days = CALC.daysInMonth(monthKey)
-  return Array.from({ length: days }, (_, index) => {
-    const key = `${monthKey}-${pad(index + 1)}`
-    const summary = periodSummary(rows, key, key)
-    return { key, label: String(index + 1), ...summary }
-  })
+  const buckets = Array.from({ length: days }, (_, index) => ({
+    key: `${monthKey}-${pad(index + 1)}`,
+    label: String(index + 1),
+    income: 0,
+    expense: 0,
+    net: 0,
+    incomeCount: 0,
+    expenseCount: 0
+  }))
+  for (const row of transactions || []) {
+    if (!row || row.deleted) continue
+    const occurredOn = String(row.occurredOn || '')
+    if (!occurredOn.startsWith(monthKey)) continue
+    const idx = Number(occurredOn.slice(8, 10)) - 1
+    if (idx < 0 || idx >= days) continue
+    const amount = Number(row.amount) || 0
+    const slot = buckets[idx]
+    if (row.kind === 'INCOME') { slot.income += amount; slot.incomeCount += 1; slot.net += amount }
+    else if (row.kind === 'EXPENSE') { slot.expense += amount; slot.expenseCount += 1; slot.net -= amount }
+  }
+  return buckets
 }
 
 /**
@@ -103,22 +134,30 @@ const budgetMonthOf = budget => String(budget.monthKey || budget.month || '').sl
 /** 预算执行：categoryId 缺省视为月度总预算；一级分类预算要连二级分类一起累计 */
 export function budgetExecutions(budgets = [], transactions = [], categories = [], monthKey = '') {
   const byId = new Map(categories.map(item => [String(item.id), item]))
-  const expenses = liveTransactions(transactions)
-    .filter(row => row.kind === 'EXPENSE' && String(row.occurredOn || '').startsWith(monthKey))
+  let totalSpent = 0
+  const spentByCategory = new Map()
+  for (const row of transactions || []) {
+    if (!row || row.deleted || row.kind !== 'EXPENSE') continue
+    if (monthKey && !String(row.occurredOn || '').startsWith(monthKey)) continue
+    const amount = Number(row.amount) || 0
+    totalSpent += amount
+    const rowCategoryId = String(row.categoryId || '')
+    if (rowCategoryId) {
+      spentByCategory.set(rowCategoryId, (spentByCategory.get(rowCategoryId) || 0) + amount)
+      const parentId = byId.get(rowCategoryId)?.parentId
+      if (parentId) {
+        const pid = String(parentId)
+        spentByCategory.set(pid, (spentByCategory.get(pid) || 0) + amount)
+      }
+    }
+  }
   const rows = budgets
     .filter(budget => !budget.deleted && (!monthKey || budgetMonthOf(budget) === monthKey))
     .map(budget => {
       const categoryId = budget.categoryId ? String(budget.categoryId) : ''
       const category = categoryId ? byId.get(categoryId) : null
       const parent = category?.parentId ? byId.get(String(category.parentId)) : null
-      const spent = categoryId
-        ? expenses.reduce((sum, row) => {
-          const rowCategoryId = String(row.categoryId)
-          const rowCategory = byId.get(rowCategoryId)
-          const hit = rowCategoryId === categoryId || (rowCategory?.parentId && String(rowCategory.parentId) === categoryId)
-          return hit ? sum + (Number(row.amount) || 0) : sum
-        }, 0)
-        : expenses.reduce((sum, row) => sum + (Number(row.amount) || 0), 0)
+      const spent = categoryId ? (spentByCategory.get(categoryId) || 0) : totalSpent
       const amount = Number(budget.amount ?? budget.budget ?? 0)
       return {
         id: budget.id || budget.publicId,

@@ -850,7 +850,19 @@ function endQueueDrag() { draggedQueueId.value = ''; queueDropIndex.value = -1 }
 function queueStatusLabel(status) { return status === 'QUEUED' ? '排队中 · ' : status === 'RECEIVED' ? '正在启动 · ' : '正在处理 · ' }
 async function cancelTurn(turnId) { try { await apiCancelAgentTurn(turnId); activeTurnController?.abort(); await loadQueue(activeId.value); const target = activeMessages.value.find(item => item.turnId === turnId); if (target) Object.assign(target, { status: 'CANCELLED', typing: false, content: target.content || '本轮对话已取消。' }); message.success('已停止生成') } catch { message.error('停止生成失败') } }
 async function retryTurn(item) { try { const turn = await apiRetryAgentTurn(item.turnId, uid()); queuedPrompts.value = [...queuedPrompts.value, normalizeQueueItem(turn)]; item.retryTurnId = turn.id; message.success('已加入重试队列'); await loadQueue(activeId.value) } catch (error) { message.error(error?.response?.data?.detail || '重试失败') } }
-function renderMarkdown(content) { return DOMPurify.sanitize(marked.parse(content || '', { breaks: true }), { ALLOWED_TAGS: ['p', 'br', 'strong', 'em', 'del', 'h1', 'h2', 'h3', 'h4', 'ul', 'ol', 'li', 'blockquote', 'pre', 'code', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'a', 'hr'], ALLOWED_ATTR: ['href', 'title'] }) }
+const markdownHtmlCache = new Map()
+function renderMarkdown(content) {
+  const source = content || ''
+  const cached = markdownHtmlCache.get(source)
+  if (cached !== undefined) return cached
+  const html = DOMPurify.sanitize(marked.parse(source, { breaks: true }), { ALLOWED_TAGS: ['p', 'br', 'strong', 'em', 'del', 'h1', 'h2', 'h3', 'h4', 'ul', 'ol', 'li', 'blockquote', 'pre', 'code', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'a', 'hr'], ALLOWED_ATTR: ['href', 'title'] })
+  if (markdownHtmlCache.size > 200) {
+    const oldestKey = markdownHtmlCache.keys().next().value
+    if (oldestKey !== undefined) markdownHtmlCache.delete(oldestKey)
+  }
+  markdownHtmlCache.set(source, html)
+  return html
+}
 function handleMessageWheel(event) { if (event.deltaY < 0) { userPausedFollow = true; autoFollow.value = false } }
 function handleMessageScroll() {
   const viewport = messageViewport.value
@@ -938,9 +950,12 @@ async function executePrompt(pending) {
 }
 async function pollAgentState() {
   if (!activeId.value || !store.authUser || store.offlineSession) return
+  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
   const sessionId = activeId.value
-  const before = activeQueuedPrompts.value.map(item => `${item.id}:${item.status}`).join('|')
   const hadItems = queuePresence.get(sessionId) || false
+  // 空闲态不每 1.5s 打 /queue，只在存在排队/执行中 turn 或刚有队列活动时轮询
+  if (!turnRunning.value && !activeQueuedPrompts.value.length && !hadItems) return
+  const before = activeQueuedPrompts.value.map(item => `${item.id}:${item.status}`).join('|')
   try {
     await loadQueue(sessionId)
     if (activeId.value !== sessionId) return

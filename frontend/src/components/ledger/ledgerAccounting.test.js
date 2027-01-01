@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   accountBalancesAt,
   liabilityEntries,
+  monthlyNetAssetTrend,
   outstandingBorrowedPrincipal,
   totalLedgerAssets,
   totalLedgerLiabilities
@@ -55,4 +56,44 @@ test('respects asOf cutoff when computing borrowed liabilities and historical ba
   const after = accountBalancesAt(accounts, transactions, '2026-12-31', { today: '2026-12-28' })
   assert.equal(after[0].balance, 11000)
   assert.equal(totalLedgerLiabilities(after, transactions, '2026-12-31'), 10000)
+})
+
+test('monthlyNetAssetTrend single-pass matches 12-month accountBalancesAt calculation exactly', () => {
+  const accounts = [
+    { id: 'bank', name: '银行卡', accountType: 'bank', openingBalance: 50000, balance: 62000 },
+    { id: 'cash', name: '现金', accountType: 'cash', openingBalance: 2000, balance: 3500 },
+    { id: 'card', name: '信用卡', accountType: 'card', openingBalance: -1500, balance: -4200 }
+  ]
+  const transactions = [
+    { id: 'p1', accountId: 'bank', kind: 'INCOME', amount: 8000, occurredOn: '2025-11-10' },
+    { id: 't1', accountId: 'bank', kind: 'INCOME', amount: 15000, occurredOn: '2026-01-15' },
+    { id: 't2', accountId: 'card', kind: 'EXPENSE', amount: 2600, occurredOn: '2026-02-05' },
+    { id: 't3', accountId: 'bank', targetAccountId: 'card', kind: 'TRANSFER', storedKind: 'TRANSFER_OUT', transferGroupId: 'g1', amount: 2000, occurredOn: '2026-03-01' },
+    { id: 't3m', accountId: 'card', kind: 'TRANSFER', storedKind: 'TRANSFER_IN', transferGroupId: 'g1', amount: 2000, occurredOn: '2026-03-01' },
+    { id: 't4', accountId: 'bank', kind: 'LEND_OUT', amount: 5000, occurredOn: '2026-04-20' },
+    { id: 't5', accountId: 'bank', kind: 'COLLECT_DEBT', amount: 1500, occurredOn: '2026-06-11' },
+    { id: 't6', accountId: 'bank', kind: 'BORROW_IN', amount: 10000, occurredOn: '2026-07-08' },
+    { id: 't7', accountId: 'bank', kind: 'REPAY_DEBT', amount: 3000, occurredOn: '2026-09-19' },
+    { id: 't8', accountId: 'cash', kind: 'EXPENSE', amount: 450, occurredOn: '2026-10-03', deleted: true }
+  ]
+  const today = '2026-10-15'
+  const fast = monthlyNetAssetTrend(accounts, transactions, '2026', { today })
+  const endOfMonth = ym => {
+    const [y, m] = ym.split('-').map(Number)
+    return `${ym}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`
+  }
+  const baseline = Array.from({ length: 12 }, (_, idx) => {
+    const key = `2026-${String(idx + 1).padStart(2, '0')}`
+    const cutoff = endOfMonth(key)
+    const balances = accountBalancesAt(accounts, transactions, cutoff, { today })
+    return {
+      key,
+      value: totalLedgerAssets(balances, transactions, cutoff) - totalLedgerLiabilities(balances, transactions, cutoff)
+    }
+  })
+  assert.equal(fast.length, 12)
+  for (let i = 0; i < 12; i += 1) {
+    assert.equal(fast[i].key, baseline[i].key)
+    assert.equal(Number(fast[i].value.toFixed(2)), Number(baseline[i].value.toFixed(2)))
+  }
 })

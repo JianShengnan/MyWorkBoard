@@ -27,11 +27,17 @@ export class SyncEngine {
     if (this.dbPromise) return this.dbPromise
     if (typeof indexedDB === 'undefined') return null
     this.dbPromise = new Promise((resolve, reject) => {
-      const request = indexedDB.open(this.dbName, 2)
+      const request = indexedDB.open(this.dbName, 3)
       request.onupgradeneeded = () => {
         const db = request.result
+        const tx = request.transaction
         for (const store of [...this.stores, 'oplog', 'meta', 'conflicts', 'rejected']) {
-          if (!db.objectStoreNames.contains(store)) db.createObjectStore(store, { keyPath: 'key' })
+          const objectStore = db.objectStoreNames.contains(store)
+            ? tx.objectStore(store)
+            : db.createObjectStore(store, { keyPath: 'key' })
+          if (store !== 'meta' && !objectStore.indexNames.contains('by_book')) {
+            objectStore.createIndex('by_book', 'bookId', { unique: false })
+          }
         }
       }
       request.onsuccess = () => resolve(request.result)
@@ -103,12 +109,21 @@ export class SyncEngine {
     return stripLocal(records.find(record => String(record.id) === String(id)))
   }
 
-  async list(entityType, { bookId, includeDeleted = false } = {}) {
-    return (await this.readAll(this.storeName(entityType)))
-      .filter(record => !bookId || String(record.bookId) === String(bookId))
-      .filter(record => includeDeleted || !record.deleted)
-      .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))
-      .map(stripLocal)
+  async list(entityType, { bookId, includeDeleted = false, sort = true } = {}) {
+    const store = this.storeName(entityType)
+    const { rows, fresh } = bookId
+      ? await this.readByBookWithOrigin(store, bookId)
+      : await this.readAllWithOrigin(store)
+    const filtered = []
+    for (let i = 0; i < rows.length; i += 1) {
+      const record = rows[i]
+      if (!record) continue
+      if (bookId && String(record.bookId) !== String(bookId)) continue
+      if (!includeDeleted && record.deleted) continue
+      filtered.push(fresh ? stripLocalFast(record) : stripLocal(record))
+    }
+    if (sort) filtered.sort(compareUpdatedAtDesc)
+    return filtered
   }
 
   /**
@@ -138,7 +153,7 @@ export class SyncEngine {
   async replace(entityType, values, { bookId } = {}) {
     const store = this.storeName(entityType)
     const now = new Date().toISOString()
-    const current = await this.readAll(store)
+    const current = bookId ? await this.readByBook(store, bookId) : await this.readAll(store)
     const deleteKeys = current
       .filter(item => !bookId || String(item.bookId) === String(bookId))
       .map(item => String(item.key))
@@ -171,8 +186,8 @@ export class SyncEngine {
       })
     }
     return nextRecords
-      .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))
-      .map(stripLocal)
+      .sort(compareUpdatedAtDesc)
+      .map(record => (db ? stripLocalFast(record) : stripLocal(record)))
   }
 
   /**
@@ -281,22 +296,31 @@ export class SyncEngine {
   }
 
   async pendingOperations(bookId) {
-    return (await this.readAll('oplog'))
+    const { rows, fresh } = bookId
+      ? await this.readByBookWithOrigin('oplog', bookId)
+      : await this.readAllWithOrigin('oplog')
+    return rows
       .filter(item => !bookId || String(item.bookId) === String(bookId))
       .sort(compareOplogOrder)
-      .map(stripLocal)
+      .map(item => (fresh ? stripLocalFast(item) : stripLocal(item)))
   }
 
   async conflicts(bookId) {
-    return (await this.readAll('conflicts'))
+    const { rows, fresh } = bookId
+      ? await this.readByBookWithOrigin('conflicts', bookId)
+      : await this.readAllWithOrigin('conflicts')
+    return rows
       .filter(item => !bookId || String(item.bookId) === String(bookId))
-      .map(stripLocal)
+      .map(item => (fresh ? stripLocalFast(item) : stripLocal(item)))
   }
 
   async rejected(bookId) {
-    return (await this.readAll('rejected'))
+    const { rows, fresh } = bookId
+      ? await this.readByBookWithOrigin('rejected', bookId)
+      : await this.readAllWithOrigin('rejected')
+    return rows
       .filter(item => !bookId || String(item.bookId) === String(bookId))
-      .map(stripLocal)
+      .map(item => (fresh ? stripLocalFast(item) : stripLocal(item)))
   }
 
   async sync(bookId) {
@@ -651,11 +675,26 @@ export class SyncEngine {
   }
 
   async resetBook(bookId) {
+    const db = await this.open()
+    const targetBook = String(bookId)
     for (const store of this.stores) {
-      const records = await this.readAll(store)
-      await Promise.all(records
-        .filter(item => String(item.bookId) === String(bookId))
-        .map(item => this.removeStore(store, item.key)))
+      const records = await this.readByBook(store, targetBook)
+      const keys = records
+        .filter(item => String(item.bookId) === targetBook)
+        .map(item => String(item.key))
+      if (!keys.length) continue
+      if (!db) {
+        const mem = this.memory.get(store)
+        if (mem) for (const key of keys) mem.delete(key)
+        continue
+      }
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(store, 'readwrite')
+        const objectStore = tx.objectStore(store)
+        for (const key of keys) objectStore.delete(key)
+        tx.oncomplete = () => resolve()
+        tx.onerror = () => reject(tx.error)
+      })
     }
   }
 
@@ -709,12 +748,43 @@ export class SyncEngine {
   }
 
   async readAll(store) {
+    return (await this.readAllWithOrigin(store)).rows
+  }
+
+  async readAllWithOrigin(store) {
     const db = await this.open()
-    if (!db) return [...(this.memory.get(store)?.values() || [])]
+    if (!db) return { rows: [...(this.memory.get(store)?.values() || [])], fresh: false }
     return new Promise(resolve => {
       const request = db.transaction(store, 'readonly').objectStore(store).getAll()
-      request.onsuccess = () => resolve(request.result || [])
-      request.onerror = () => resolve([])
+      request.onsuccess = () => resolve({ rows: request.result || [], fresh: true })
+      request.onerror = () => resolve({ rows: [], fresh: true })
+    })
+  }
+
+  async readByBook(store, bookId) {
+    return (await this.readByBookWithOrigin(store, bookId)).rows
+  }
+
+  async readByBookWithOrigin(store, bookId) {
+    const db = await this.open()
+    const targetBook = String(bookId)
+    if (!db) {
+      const rows = []
+      const map = this.memory.get(store)
+      if (map) {
+        for (const item of map.values()) {
+          if (String(item.bookId) === targetBook) rows.push(item)
+        }
+      }
+      return { rows, fresh: false }
+    }
+    return new Promise(resolve => {
+      const objectStore = db.transaction(store, 'readonly').objectStore(store)
+      const request = objectStore.indexNames.contains('by_book')
+        ? objectStore.index('by_book').getAll(targetBook)
+        : objectStore.getAll()
+      request.onsuccess = () => resolve({ rows: request.result || [], fresh: true })
+      request.onerror = () => resolve({ rows: [], fresh: true })
     })
   }
 
@@ -815,6 +885,18 @@ function rebasePayload(base, local, server) {
   return { merged, touched }
 }
 
+function compareUpdatedAtDesc(left, right) {
+  const a = String(left?.updatedAt || '')
+  const b = String(right?.updatedAt || '')
+  return b < a ? -1 : b > a ? 1 : 0
+}
+
+function stripLocalFast(value) {
+  if (!value) return value
+  const { key: _key, ...rest } = value
+  return rest
+}
+
 function stripLocal(value) {
   if (!value) return value
   const result = cloneSerializable(value)
@@ -847,7 +929,7 @@ function nextOplogSeq() {
 function compareOplogOrder(left, right) {
   const leftTime = String(left?.createdAt || '')
   const rightTime = String(right?.createdAt || '')
-  if (leftTime !== rightTime) return leftTime.localeCompare(rightTime)
+  if (leftTime !== rightTime) return leftTime < rightTime ? -1 : 1
   return Number(left?.seq || 0) - Number(right?.seq || 0)
 }
 

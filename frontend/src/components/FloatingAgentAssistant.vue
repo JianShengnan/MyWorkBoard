@@ -307,13 +307,33 @@ async function openFullConversation() {
 function handleOutsidePointer(event) {
   if (root.value && !root.value.contains(event.target)) { open.value = false; menuOpen.value = false }
 }
+const MODAL_SELECTOR = '[aria-modal="true"], dialog[open], .ui-dialog-backdrop, .ui-sheet-backdrop, .ui-drawer-backdrop, .clone-detail-backdrop, .clone-workspace-detail-backdrop, .clone-sidebar-backdrop, .clone-batch-backdrop, .mobile-more-backdrop, .mobile-nav-menu, .cal-settings-mask, .cal-task-backdrop'
+function nodeTouchesModal(node) {
+  if (!node || node.nodeType !== 1) return false
+  if (node.matches?.(MODAL_SELECTOR)) return true
+  return Boolean(node.querySelector?.(MODAL_SELECTOR))
+}
 function syncModalObscured() {
-  const selector = '[aria-modal="true"], dialog[open], .ui-dialog-backdrop, .ui-sheet-backdrop, .ui-drawer-backdrop, .clone-detail-backdrop, .clone-workspace-detail-backdrop, .clone-sidebar-backdrop, .clone-batch-backdrop, .mobile-more-backdrop, .mobile-nav-menu, .cal-settings-mask, .cal-task-backdrop'
-  modalObscured.value = [...document.querySelectorAll(selector)].some(element => !root.value?.contains(element) && element.getClientRects().length && getComputedStyle(element).visibility !== 'hidden')
+  modalObscured.value = [...document.querySelectorAll(MODAL_SELECTOR)].some(element => !root.value?.contains(element) && element.getClientRects().length && getComputedStyle(element).visibility !== 'hidden')
   if (modalObscured.value) { open.value = false; menuOpen.value = false }
 }
 function scheduleModalCheck(records) {
-  if (records.every(record => root.value?.contains(record.target)) || modalFrame) return
+  if (modalFrame) return
+  // 忽略业务树内普通输入、hover 或列表更新，只在有模态/遮罩节点增删或属性变化时触发回流检查
+  let relevant = false
+  for (let i = 0; i < records.length; i += 1) {
+    const record = records[i]
+    if (root.value?.contains(record.target)) continue
+    if (record.type === 'attributes') {
+      if (record.target?.matches?.(MODAL_SELECTOR)) { relevant = true; break }
+    } else if (record.type === 'childList') {
+      for (const node of record.addedNodes) { if (nodeTouchesModal(node)) { relevant = true; break } }
+      if (relevant) break
+      for (const node of record.removedNodes) { if (nodeTouchesModal(node)) { relevant = true; break } }
+      if (relevant) break
+    }
+  }
+  if (!relevant) return
   modalFrame = requestAnimationFrame(() => { modalFrame = 0; syncModalObscured() })
 }
 onMounted(() => {
