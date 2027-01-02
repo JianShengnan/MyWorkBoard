@@ -153,6 +153,65 @@ class FlywayMigrationIntegrationTest {
         }
     }
 
+    @Test
+    @Order(3)
+    void upgradesUtf8mb4UnicodeCiAiTablesWithForeignKeysTo0900AiCi() throws Exception {
+        Flyway cleanup = flyway(false);
+        cleanup.clean();
+
+        Flyway toV76 = Flyway.configure()
+                .dataSource(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword())
+                .locations("classpath:db/migration")
+                .target("76")
+                .cleanDisabled(false)
+                .load();
+        toV76.migrate();
+
+        String[] aiTables = {
+                "agent_approval", "agent_message", "agent_pending_action", "agent_prompt_version",
+                "agent_session", "agent_session_group", "agent_tool_call", "agent_turn",
+                "ai_environment_pricing", "ai_model_connection", "ai_model_pricing",
+                "ai_usage", "ai_usage_alert", "ai_usage_budget", "mcp_external_action"
+        };
+        try (Connection connection = DriverManager.getConnection(
+                MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
+             var statement = connection.createStatement()) {
+            statement.execute("SET FOREIGN_KEY_CHECKS = 0");
+            for (String table : aiTables) {
+                statement.execute("ALTER TABLE " + table +
+                        " CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+            }
+            statement.execute("SET FOREIGN_KEY_CHECKS = 1");
+            assertEquals(15L, scalar(statement,
+                    "SELECT COUNT(*) FROM information_schema.tables " +
+                            "WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE' " +
+                            "AND table_name <> 'flyway_schema_history' AND table_collation = 'utf8mb4_unicode_ci'"));
+        }
+
+        Flyway latest = flyway(false);
+        latest.migrate();
+        latest.validate();
+
+        assertEquals("77", latest.info().current().getVersion().getVersion());
+        try (Connection connection = DriverManager.getConnection(
+                MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
+             var statement = connection.createStatement()) {
+            assertEquals(0L, scalar(statement,
+                    "SELECT COUNT(*) FROM information_schema.tables " +
+                            "WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE' " +
+                            "AND table_name <> 'flyway_schema_history' AND table_collation = 'utf8mb4_unicode_ci'"));
+            assertEquals("utf8mb4_0900_ai_ci", scalarString(statement,
+                    "SELECT TABLE_COLLATION FROM information_schema.tables " +
+                            "WHERE table_schema = DATABASE() AND table_name = 'agent_approval'"));
+            assertEquals("utf8mb4_0900_ai_ci", scalarString(statement,
+                    "SELECT TABLE_COLLATION FROM information_schema.tables " +
+                            "WHERE table_schema = DATABASE() AND table_name = 'agent_turn'"));
+            assertEquals("utf8mb4_0900_ai_ci", scalarString(statement,
+                    "SELECT TABLE_COLLATION FROM information_schema.tables " +
+                            "WHERE table_schema = DATABASE() AND table_name = 'agent_session'"));
+        }
+    }
+
     private Flyway flyway(boolean baselineLegacy) {
         var configuration = Flyway.configure()
                 .dataSource(MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword())

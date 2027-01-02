@@ -1,4 +1,6 @@
 -- 统一 15 张 AI/MCP 表排序规则至 utf8mb4_0900_ai_ci，与生产库其余 90 张表保持一致
+SET FOREIGN_KEY_CHECKS = 0;
+
 ALTER TABLE agent_approval CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 ALTER TABLE agent_message CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 ALTER TABLE agent_pending_action CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
@@ -14,3 +16,5 @@ ALTER TABLE ai_usage CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci
 ALTER TABLE ai_usage_alert CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 ALTER TABLE ai_usage_budget CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 ALTER TABLE mcp_external_action CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+
+SET FOREIGN_KEY_CHECKS = 1;
