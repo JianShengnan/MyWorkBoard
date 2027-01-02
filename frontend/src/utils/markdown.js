@@ -10,18 +10,25 @@ function ensureSafeLinkHook() {
       node.setAttribute('target', '_blank')
       node.setAttribute('rel', 'noopener noreferrer')
     }
+    if (node?.tagName === 'INPUT') {
+      const type = String(node.getAttribute('type') || '').toLowerCase()
+      if (type !== 'checkbox') node.remove()
+      else node.setAttribute('disabled', '')
+    }
   })
 }
 
 /**
  * Markdown → 安全 HTML。
- * breaks: true 让单个换行保留成 <br>；DOMPurify 用默认策略（自带 javascript:/data: 过滤）。
- * 注意不要给 sanitize 传自定义配置，那样会把 <input> 的 type 属性剥掉。
+ * breaks: true 让单个换行保留成 <br>；显式收紧标签与属性白名单，禁止 style 与危险表单元素。
  */
 export function renderMarkdown(value) {
   try {
     ensureSafeLinkHook()
-    return DOMPurify.sanitize(marked.parse(value || '', { async: false, breaks: true }))
+    return DOMPurify.sanitize(marked.parse(value || '', { async: false, breaks: true }), {
+      FORBID_TAGS: ['form', 'textarea', 'select', 'option', 'button', 'iframe', 'object', 'embed', 'style'],
+      FORBID_ATTR: ['style', 'formaction']
+    })
   } catch {
     return `<p>${String(value || '').replace(/[&<>]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[char]))}</p>`
   }

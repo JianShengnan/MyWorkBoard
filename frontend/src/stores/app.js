@@ -6,6 +6,7 @@ import { nextSunTransition, resolveLocation, sunTimes, themeForSun } from '../ut
 import { useLedgerStore } from './ledger.js'
 import { useWorktimeStore } from './worktime.js'
 import { useTasksStore } from './tasks.js'
+import { useQuitSmokingStore } from './quitSmoking.js'
 
 const LS_THEME = 'st_theme'
 const LS_ACCENT = 'st_accent'
@@ -273,6 +274,7 @@ export const useAppStore = defineStore('app', {
       this.offlineSession = false
       this.dbMode = true
       useWorktimeStore().reset()
+      useQuitSmokingStore().reset()
       await Promise.all([
         useLedgerStore().switchUser(user),
         useTasksStore().switchUser(user)
@@ -290,6 +292,7 @@ export const useAppStore = defineStore('app', {
       this.offlineSession = true
       this.dbMode = false
       useWorktimeStore().reset()
+      useQuitSmokingStore().reset()
       await Promise.all([
         useLedgerStore().switchUser(user),
         useTasksStore().switchUser(user)
@@ -309,6 +312,7 @@ export const useAppStore = defineStore('app', {
         await useLedgerStore().clearSession()
         await useTasksStore().clearSession()
         useWorktimeStore().reset()
+        useQuitSmokingStore().reset()
         this.authUser = null
         this.accountScope = ''
         this.authRequired = true
@@ -355,6 +359,7 @@ export const useAppStore = defineStore('app', {
         await useLedgerStore().clearSession()
         await useTasksStore().clearSession()
         useWorktimeStore().reset()
+        useQuitSmokingStore().reset()
         this.authUser = null
         this.accountScope = ''
         this.authRequired = true

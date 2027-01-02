@@ -466,3 +466,53 @@ test('服务端 REJECTED 或 FORBIDDEN 时自动回滚本地乐观实体', async
   assert.ok(summary.changed.tasks.includes('tasks:existing-task'))
   assert.ok(summary.changed.tasks.includes('tasks:new-task'))
 })
+
+test('待推送操作超过 200 条时按 200 分片顺序推送', async () => {
+  const { createTaskSyncEngine } = await import('./index.js')
+  const batchSizes = []
+  const engine = createTaskSyncEngine({
+    dbName: 'tasks:push-chunking',
+    transport: {
+      push: async (_bookId, operations) => {
+        batchSizes.push(operations.length)
+        return {
+          results: operations.map(op => ({
+            opId: op.opId,
+            status: 'APPLIED',
+            entity: { ...op.payload, revision: 1 }
+          }))
+        }
+      },
+      pull: async (_bookId, cursor) => ({ cursor, operations: [] })
+    }
+  })
+
+  for (let i = 0; i < 405; i += 1) {
+    await engine.put('task', { id: `t-${i}`, title: `任务 ${i}`, revision: 0 }, { bookId: 'tasks', opId: `op-${i}`, baseRevision: 0 })
+  }
+  const summary = await engine.sync('tasks')
+  assert.deepEqual(batchSizes, [200, 200, 5])
+  assert.equal(summary.pushed, 405)
+  assert.equal((await engine.pendingOperations('tasks')).length, 0)
+})
+
+test('push 返回 400 或 422 时终止重试并直接抛出异常', async () => {
+  const { createTaskSyncEngine } = await import('./index.js')
+  let attempts = 0
+  const engine = createTaskSyncEngine({
+    dbName: 'tasks:push-422',
+    transport: {
+      push: async () => {
+        attempts += 1
+        const error = new Error('Unprocessable Entity')
+        error.response = { status: 422 }
+        throw error
+      },
+      pull: async (_bookId, cursor) => ({ cursor, operations: [] })
+    }
+  })
+
+  await engine.put('task', { id: 'bad-1', title: '异常任务', revision: 0 }, { bookId: 'tasks', opId: 'op-bad', baseRevision: 0 })
+  await assert.rejects(() => engine.sync('tasks'), error => error.response?.status === 422)
+  assert.equal(attempts, 1)
+})

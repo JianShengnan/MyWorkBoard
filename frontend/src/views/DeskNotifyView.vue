@@ -198,7 +198,7 @@ function notify(payload) {
   })
   note.onclick = () => {
     window.focus()
-    if (payload.click) openExternalUrl(payload.click)
+    if (payload.click && /^https?:\/\//i.test(String(payload.click).trim())) openExternalUrl(payload.click)
   }
 }
 
@@ -212,7 +212,7 @@ function clear() {
 }
 
 function open(item) {
-  if (item.click) openExternalUrl(item.click)
+  if (item.click && /^https?:\/\//i.test(String(item.click).trim())) openExternalUrl(item.click)
 }
 
 function clock(value) {

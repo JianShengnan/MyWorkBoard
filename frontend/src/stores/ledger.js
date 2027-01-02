@@ -82,6 +82,10 @@ function onlineRequired(message) {
   return error
 }
 
+function localMonthKey(date = new Date()) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
+}
+
 function clearLedgerState(store) {
   Object.assign(store, {
     ready: false,
@@ -97,6 +101,9 @@ function clearLedgerState(store) {
     roles: [],
     budgets: [],
     transactions: [],
+    resourcesVersion: 0,
+    transactionsVersion: 0,
+    budgetsVersion: 0,
     conflicts: [],
     rejected: [],
     pending: 0,
@@ -122,6 +129,9 @@ export const useLedgerStore = defineStore('ledger', {
     roles: [],
     budgets: [],
     transactions: [],
+    resourcesVersion: 0,
+    transactionsVersion: 0,
+    budgetsVersion: 0,
     conflicts: [],
     rejected: [],
     pending: 0,
@@ -274,8 +284,10 @@ export const useLedgerStore = defineStore('ledger', {
           if (storageKey) localStorage.setItem(storageKey, this.currentBookId)
           await this.hydrate()
         }
+        // 先推拉本地待同步修改，避免服务端旧数据覆盖离线写入
+        await this.syncNow({ force: true })
+        if (epoch !== sessionEpoch) return
         await this.refreshResources()
-        await this.syncNow()
         lastFullRefreshAt = Date.now()
         if (bookChanged && epoch === sessionEpoch && typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('ledger-book-changed'))
@@ -296,21 +308,27 @@ export const useLedgerStore = defineStore('ledger', {
       this.books = await scopedEngine.list('book')
     },
 
-    async refreshResources(month = new Date().toISOString().slice(0, 7)) {
+    async refreshResources(month = localMonthKey()) {
       const bookId = this.currentBookId
       if (!bookId || !this.online) return
       const epoch = sessionEpoch
       const scopedEngine = engine
-      const [accounts, categories, merchants, members, projects, roles, budgets] = await Promise.all([
+      const [accounts, categories, merchants, members, projects, roles, budgets, existingBudgets] = await Promise.all([
         apiListLedgerAccounts(bookId, true),
         apiListLedgerCategories(bookId, true),
         apiListLedgerNamed(bookId, 'merchants', true),
         apiListLedgerMembers(bookId),
         apiListLedgerNamed(bookId, 'projects', true),
         apiListLedgerRoles(bookId),
-        apiListLedgerBudgets(bookId, month)
+        apiListLedgerBudgets(bookId, month),
+        scopedEngine.list('budget', { bookId })
       ])
       if (epoch !== sessionEpoch || scopedEngine !== engine || String(bookId) !== String(this.currentBookId)) return
+      // 按 monthKey 合并预算，避免刷新当前月时清掉已缓存的其他月份预算
+      const mergedBudgets = [
+        ...(existingBudgets || []).filter(item => String(item.monthKey || item.month || '') !== String(month)),
+        ...(budgets || [])
+      ]
       await Promise.all([
         scopedEngine.replace('account', accounts, { bookId }),
         scopedEngine.replace('category', categories, { bookId }),
@@ -318,7 +336,7 @@ export const useLedgerStore = defineStore('ledger', {
         scopedEngine.replace('member', members, { bookId }),
         scopedEngine.replace('project', projects, { bookId }),
         scopedEngine.replace('role', roles, { bookId }),
-        scopedEngine.replace('budget', budgets, { bookId })
+        scopedEngine.replace('budget', mergedBudgets, { bookId })
       ])
       // 仅刷新轻量字典集合，不重读并重建全本 8500+ 流水
       if (epoch === sessionEpoch && scopedEngine === engine) await this.hydrateResources()
@@ -340,6 +358,8 @@ export const useLedgerStore = defineStore('ledger', {
       ])
       if (epoch !== sessionEpoch || scopedEngine !== engine || String(bookId) !== String(this.currentBookId)) return
       Object.assign(this, { accounts, categories, merchants, members, projects, roles, budgets })
+      this.resourcesVersion += 1
+      this.budgetsVersion += 1
     },
 
     async refreshAccounts() {
@@ -350,10 +370,13 @@ export const useLedgerStore = defineStore('ledger', {
       const accounts = await apiListLedgerAccounts(bookId, true)
       if (epoch !== sessionEpoch || scopedEngine !== engine || String(bookId) !== String(this.currentBookId)) return
       await scopedEngine.replace('account', accounts, { bookId })
-      if (epoch === sessionEpoch && scopedEngine === engine) this.accounts = await scopedEngine.list('account', { bookId })
+      if (epoch === sessionEpoch && scopedEngine === engine) {
+        this.accounts = await scopedEngine.list('account', { bookId })
+        this.resourcesVersion += 1
+      }
     },
 
-    async refreshCurrentBook(month = new Date().toISOString().slice(0, 7), { sync = true } = {}) {
+    async refreshCurrentBook(month = localMonthKey(), { sync = true } = {}) {
       const bookId = this.currentBookId
       if (!bookId || !this.online) return
       const epoch = sessionEpoch
@@ -415,6 +438,9 @@ export const useLedgerStore = defineStore('ledger', {
         rejected,
         pending: pending.length
       })
+      this.resourcesVersion += 1
+      this.transactionsVersion += 1
+      this.budgetsVersion += 1
       if (poisonedTransfers && this.online && pending.length === 0 && !repairedTransferBooks.has(String(bookId))) {
         repairedTransferBooks.add(String(bookId))
         this.refreshCurrentBook(undefined, { sync: false }).catch(() => {})
@@ -476,13 +502,20 @@ export const useLedgerStore = defineStore('ledger', {
       if (!Array.isArray(list) || !record) return false
       const id = String(record.id ?? record.publicId ?? '')
       if (!id) return false
+      const bump = () => {
+        if (collectionKey === 'transactions') this.transactionsVersion += 1
+        else if (collectionKey === 'budgets') this.budgetsVersion += 1
+        else this.resourcesVersion += 1
+      }
       const index = list.findIndex(item => String(item.id ?? item.publicId) === id)
       if (collectionKey === 'transactions' && isTransferMirror(record)) {
         if (index >= 0) list.splice(index, 1)
+        bump()
         return true
       }
       if (record.deleted) {
         if (index >= 0) list.splice(index, 1)
+        bump()
         return true
       }
       const itemRecord = collectionKey === 'transactions' && typeof record === 'object' ? markRaw(record) : record
@@ -492,16 +525,19 @@ export const useLedgerStore = defineStore('ledger', {
         if (index >= 0) {
           list.splice(index, 1, itemRecord)
           if (groupIndex >= 0) list.splice(groupIndex, 1)
+          bump()
           return true
         }
         if (groupIndex >= 0) {
           const existing = list[groupIndex]
           if (Number(record.revision || 0) >= Number(existing.revision || 0)) list.splice(groupIndex, 1, itemRecord)
+          bump()
           return true
         }
       }
       if (index >= 0) list.splice(index, 1, itemRecord)
       else list.unshift(itemRecord)
+      bump()
       return true
     },
 

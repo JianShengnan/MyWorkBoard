@@ -550,13 +550,7 @@ const isMobileViewport = ref(typeof window !== 'undefined' && window.matchMedia?
 let mobileViewportMql = null
 function onMobileViewportChange(event) { isMobileViewport.value = Boolean(event.matches) }
 
-watch([
-  () => ledgerStore.accounts,
-  () => ledgerStore.categories,
-  () => ledgerStore.merchants,
-  () => ledgerStore.members,
-  () => ledgerStore.projects
-], applyCachedResources)
+watch(() => ledgerStore.resourcesVersion, applyCachedResources)
 watch([() => ledgerStore.online, () => ledgerStore.pending], ([online, pending]) => {
   if (!online) applyCachedData()
   else if (pending === 0) loadPage()

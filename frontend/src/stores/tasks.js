@@ -557,8 +557,8 @@ export const useTasksStore = defineStore('tasks', {
      * 留这个兜底是因为 oplog 只记录经过 TaskService 的写入：直接用 SQL 导入的历史
      * 数据没有 oplog，新设备首次登录会拉到空游标。本地已有任务时不再触发。
      */
-    async downloadTasksWhenLocalEmpty(scoped, epoch) {
-      if (this.tasks.length) return false
+    async downloadTasksWhenLocalEmpty(scoped, epoch, { force = false } = {}) {
+      if (!force && this.tasks.length) return false
       const stale = () => epoch !== sessionEpoch || scoped !== engine
       const fetchAllPages = async view => {
         const first = await apiListTasks({ view, page: 0, size: 200 })
@@ -647,6 +647,22 @@ export const useTasksStore = defineStore('tasks', {
       return this.saveEfficiency('habit-checkin', { ...(existing || {}), ...payload, count, habitId: habit.publicId,
         publicId: existing?.publicId || createClientId(), revision: existing?.revision || 0 })
     },
+    uncheckHabit(habit, dateKey) {
+      const existing = this.habitCheckins.find(item => item.habitId === habit.publicId && item.date === dateKey)
+      if (!existing) return Promise.resolve(null)
+      return this.saveEfficiency('habit-checkin', {
+        ...existing,
+        status: 'CLEAR',
+        count: 0,
+        amount: 0,
+        mood: '',
+        note: '',
+        skipReason: '',
+        habitId: habit.publicId,
+        publicId: existing.publicId,
+        revision: existing.revision || 0
+      })
+    },
     createCountdown(payload) { return this.saveEfficiency('countdown', { ...payload, publicId: createClientId(), revision: 0 }) },
     updateCountdown(item, payload) { return this.saveEfficiency('countdown', { ...item, ...payload }) },
     deleteCountdown(item) { return this.saveEfficiency('countdown', item, 'DELETE') },
@@ -706,10 +722,14 @@ export const useTasksStore = defineStore('tasks', {
           status: 'OPEN', source: 'WEB', revision: 0, completedAt: null, abandonedAt: null })
       } finally { this.saving = false }
     },
+    pushUndo(entry) {
+      this.undoStack.push(entry)
+      if (this.undoStack.length > 30) this.undoStack.splice(0, this.undoStack.length - 30)
+    },
     async update(item, payload) {
       this.saving = true
       try {
-        this.undoStack.push({ item: { ...item }, label: '编辑任务' })
+        this.pushUndo({ item: { ...item }, label: '编辑任务' })
         if (payload.listId && payload.listId !== item.listId) {
           const queue = [item.publicId]
           const movedChildren = []
@@ -727,14 +747,14 @@ export const useTasksStore = defineStore('tasks', {
       }
       finally { this.saving = false }
     },
-    async complete(item) { this.undoStack.push({ item: { ...item }, label: '完成任务' }); return this.saveLocal({ ...item, status: 'COMPLETED', completedAt: new Date().toISOString(), abandonedAt: null }) },
+    async complete(item) { this.pushUndo({ item: { ...item }, label: '完成任务' }); return this.saveLocal({ ...item, status: 'COMPLETED', completedAt: new Date().toISOString(), abandonedAt: null }) },
     async abandon(item) {
       if (item.status === 'ABANDONED') return item
-      this.undoStack.push({ item: { ...item }, label: '放弃任务' })
+      this.pushUndo({ item: { ...item }, label: '放弃任务' })
       return this.saveLocal({ ...item, status: 'ABANDONED', completedAt: null, abandonedAt: new Date().toISOString() })
     },
     async reopen(item) {
-      this.undoStack.push({ item: { ...item }, label: '重新打开任务' })
+      this.pushUndo({ item: { ...item }, label: '重新打开任务' })
       if (item.rrule && item.seriesId && this.tasks.some(value => value.seriesId === item.seriesId && value.seriesSequence > (item.seriesSequence || 0) && value.status === 'OPEN' && !value.deleted)) {
         throw new Error('周期任务的下一实例已生成，无法重开当前实例')
       }
@@ -743,7 +763,11 @@ export const useTasksStore = defineStore('tasks', {
     async undoLast() {
       const entry = this.undoStack.pop()
       if (!entry) return false
-      await this.saveLocal(entry.item)
+      const existing = this.getTaskById(entry.item?.publicId)
+      const payload = existing
+        ? { ...entry.item, revision: existing.revision }
+        : entry.item
+      await this.saveLocal(payload)
       return true
     },
     async remove(item) {
@@ -1113,10 +1137,11 @@ export const useTasksStore = defineStore('tasks', {
             }
             result = await scoped.sync(SCOPE)
             if (result?.resetRequired) {
-              result = await scoped.sync(SCOPE)
               if (epoch === sessionEpoch && scoped === engine) {
-                await this.downloadTasksWhenLocalEmpty(scoped, epoch)
+                const downloaded = await this.downloadTasksWhenLocalEmpty(scoped, epoch, { force: true })
+                if (downloaded) await this.hydrate()
               }
+              result = await scoped.sync(SCOPE)
             }
             const reconciliation = await reconcileSafeListConflicts(scoped)
             if (reconciliation.requeued && reconcilePass < 1) {

@@ -65,16 +65,36 @@ export async function downloadBlob(blob, filename) {
 }
 
 /**
- * 统一外部链接打开：避免在 Android WebView / iOS Standalone 中被 window.open 拦截。
+ * 统一外部链接打开：严格校验协议白名单，避免 javascript:/data: XSS 及 noopener 返回 null 引发的同页劫持。
  */
-export function openExternalUrl(url) {
-  if (!url || typeof window === 'undefined') return
+export function isSafeHttpUrl(url, baseOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://localhost') {
+  if (!url) return false
   const target = String(url).trim()
-  if (!target) return
-  if (target.startsWith('/') || target.startsWith(window.location.origin)) {
-    window.location.assign(target)
-    return
+  if (!target || target.startsWith('//')) return false
+  try {
+    const parsed = new URL(target, baseOrigin)
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:'
+  } catch {
+    return false
   }
-  const opened = window.open(target, '_blank', 'noopener,noreferrer')
-  if (!opened) window.location.assign(target)
+}
+
+export function openExternalUrl(url) {
+  if (!url || typeof window === 'undefined') return false
+  const target = String(url).trim()
+  if (!isSafeHttpUrl(target, window.location.origin)) return false
+  const parsed = new URL(target, window.location.origin)
+  if (parsed.origin === window.location.origin && !target.startsWith('http://') && !target.startsWith('https://')) {
+    window.location.assign(parsed.href)
+    return true
+  }
+  const anchor = document.createElement('a')
+  anchor.href = parsed.href
+  anchor.target = '_blank'
+  anchor.rel = 'noopener noreferrer'
+  anchor.style.display = 'none'
+  document.body.appendChild(anchor)
+  anchor.click()
+  anchor.remove()
+  return true
 }

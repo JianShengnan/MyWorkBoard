@@ -194,8 +194,7 @@ const ledgerStore = useLedgerStore()
 const worktimeStore = useWorktimeStore()
 
 const todayKey = dateKeyOf(new Date())
-const storageKey = calendarViewStorageKey(store.accountScope)
-const view = ref(readCalendarView(storageKey))
+const view = ref(readCalendarView(calendarViewStorageKey(store.accountScope)))
 const anchorKey = ref(todayKey)
 const selectedKey = ref('')
 const editingTaskId = ref('')
@@ -262,7 +261,7 @@ function setView(key) {
   view.value = key
   selectedKey.value = ''
   anchorKey.value = todayKey
-  writeCalendarView(storageKey, key)
+  writeCalendarView(calendarViewStorageKey(store.accountScope), key)
 }
 
 function shift(direction) {

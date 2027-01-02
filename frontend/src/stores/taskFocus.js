@@ -8,6 +8,7 @@ import { loadFocusPresets, saveFocusPresets } from '../utils/focusPresets.js'
 
 let ticker
 let autoCompleteAttemptedId = ''
+let focusSessionEpoch = 0
 
 function dateKey(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
@@ -105,19 +106,25 @@ export const useTaskFocusStore = defineStore('task-focus', {
       saveFocusPresets(this.scopeKey(), list)
     },
     reset() {
+      focusSessionEpoch += 1
       this.stopTicker()
       autoCompleteAttemptedId = ''
       this.current = null
       this.settings = null
       this.stats = null
       this.sessions = []
+      this.loading = false
+      this.loadingSessions = false
       this.error = ''
     },
     async refreshCurrentOnly() {
       const app = useAppStore()
       if (!app.authUser || app.offlineSession) return
+      const epoch = focusSessionEpoch
       try {
-        this.current = await apiGetCurrentFocus()
+        const current = await apiGetCurrentFocus()
+        if (epoch !== focusSessionEpoch) return
+        this.current = current
         this.now = Date.now()
         if (this.current) this.installTicker()
         else this.stopTicker()
@@ -128,10 +135,12 @@ export const useTaskFocusStore = defineStore('task-focus', {
     async refresh() {
       const app = useAppStore()
       if (!app.authUser || app.offlineSession) return
+      const epoch = focusSessionEpoch
       this.error = ''
       this.loadPresets()
       try {
         const [current, settings, stats] = await Promise.all([apiGetCurrentFocus(), apiGetFocusSettings(), apiGetFocusStats()])
+        if (epoch !== focusSessionEpoch) return
         this.current = current
         this.settings = settings
         this.stats = stats
@@ -140,7 +149,7 @@ export const useTaskFocusStore = defineStore('task-focus', {
         else this.stopTicker()
         await this.reloadSessions()
       } catch (error) {
-        this.error = error?.response?.data?.detail || error?.message || '专注数据加载失败'
+        if (epoch === focusSessionEpoch) this.error = error?.response?.data?.detail || error?.message || '专注数据加载失败'
       }
     },
     /** 重置到「本周」窗口重新拉记录 */
@@ -154,12 +163,14 @@ export const useTaskFocusStore = defineStore('task-focus', {
       await this.loadSessions({ from: this.rangeStart, to: this.rangeEnd })
     },
     async loadSessions({ from, to, append = false }) {
+      const epoch = focusSessionEpoch
       this.loadingSessions = true
       try {
         const list = await apiListFocusSessions({ from, to })
+        if (epoch !== focusSessionEpoch) return
         this.sessions = append ? [...this.sessions, ...(list || [])] : (list || [])
       } finally {
-        this.loadingSessions = false
+        if (epoch === focusSessionEpoch) this.loadingSessions = false
       }
     },
     /**

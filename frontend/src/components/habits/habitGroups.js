@@ -6,9 +6,13 @@
 const STORAGE_KEY = 'habit_groups_v1'
 const MAX_LENGTH = 16
 
-export function loadCustomGroups() {
+function storageKey(scope) {
+  return scope ? `${STORAGE_KEY}:${scope}` : STORAGE_KEY
+}
+
+export function loadCustomGroups(scope = '') {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
+    const raw = localStorage.getItem(storageKey(scope))
     if (!raw) return []
     const list = JSON.parse(raw)
     if (!Array.isArray(list)) return []
@@ -20,9 +24,9 @@ export function loadCustomGroups() {
   }
 }
 
-export function saveCustomGroups(list) {
+export function saveCustomGroups(list, scope = '') {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(list || []))
+    localStorage.setItem(storageKey(scope), JSON.stringify(list || []))
   } catch {
     /* 隐私模式下写不进去就算了，不影响使用 */
   }

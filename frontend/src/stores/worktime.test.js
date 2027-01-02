@@ -237,3 +237,50 @@ test('clearResources deletes records and resets settings through resource endpoi
   assert.deepEqual(store.records, {})
   assert.equal(store.settings.workStart, '09:00')
 })
+
+test('importResources upserts before deleting stale records and preserves data on error', async t => {
+  const originalAdapter = api.defaults.adapter
+  const requests = []
+  let failOnSecondSave = true
+  api.defaults.adapter = async config => {
+    requests.push({ method: config.method, url: config.url })
+    if (config.url === '/api/v1/worktime/settings') {
+      return response(config, { ...JSON.parse(config.data), revision: 3 })
+    }
+    if (config.method === 'post' && failOnSecondSave) {
+      failOnSecondSave = false
+      const error = new Error('network failed')
+      error.config = config
+      error.response = { status: 500, data: { detail: 'server error' } }
+      throw error
+    }
+    if (config.method === 'post') {
+      return response(config, { id: 20, date: '2026-09-20', revision: 1 })
+    }
+    return response(config, { deleted: true })
+  }
+  t.after(() => { api.defaults.adapter = originalAdapter })
+
+  setActivePinia(createPinia())
+  const store = useWorktimeStore()
+  store.settings = { workStart: '09:00', revision: 2 }
+  store.records = {
+    '2026-09-17': { id: 17, date: '2026-09-17', revision: 2 }
+  }
+
+  await assert.rejects(() => store.importResources({
+    settings: { workStart: '08:30' },
+    records: { '2026-09-20': { start: '09:00', end: '18:00', rest: 60 } }
+  }))
+  assert.ok(store.records['2026-09-17'], 'existing record must stay intact when upsert fails')
+  assert.equal(requests.some(item => item.method === 'delete'), false)
+
+  requests.length = 0
+  await store.importResources({
+    settings: { workStart: '08:30' },
+    records: { '2026-09-20': { start: '09:00', end: '18:00', rest: 60 } }
+  })
+  assert.deepEqual(requests.map(item => item.method), ['put', 'post', 'delete'])
+  assert.equal(store.records['2026-09-17'], undefined)
+  assert.equal(store.records['2026-09-20'].id, 20)
+})

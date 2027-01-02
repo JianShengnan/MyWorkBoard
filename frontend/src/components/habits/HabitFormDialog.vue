@@ -242,6 +242,9 @@ import {
   blankHabit, dateKey, frequencyLabel, groupLabel, parseKey, targetLabel, todayKey
 } from './habitUtils.js'
 import { loadCustomGroups, saveCustomGroups, groupKeyFromLabel } from './habitGroups.js'
+import { useAppStore } from '../../stores/app.js'
+
+const appStore = useAppStore()
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -269,7 +272,7 @@ const openPanel = ref('')
 const calendarMonth = ref(new Date())
 const customGoal = ref('')
 const newGroup = ref('')
-const customGroups = ref(loadCustomGroups())
+const customGroups = ref(loadCustomGroups(appStore.accountScope))
 const iconMode = ref('EMOJI')
 const goalInputEl = ref(null)
 const groupInputEl = ref(null)
@@ -320,7 +323,7 @@ useExclusivePanels('habit-form', [
 watch(() => props.open, value => {
   if (!value) return
   openPanel.value = ''
-  customGroups.value = loadCustomGroups()
+  customGroups.value = loadCustomGroups(appStore.accountScope)
   const source = props.habit
   Object.assign(draft, blankHabit(), {
     name: source?.name || '',
@@ -471,7 +474,7 @@ function commitAddGroup() {
   const key = groupKeyFromLabel(newGroup.value, allGroups.value)
   if (!key) return
   customGroups.value = [...customGroups.value, { key, label: newGroup.value.trim().slice(0, 16) }]
-  saveCustomGroups(customGroups.value)
+  saveCustomGroups(customGroups.value, appStore.accountScope)
   draft.groupKey = key
   openPanel.value = ''
 }

@@ -526,14 +526,13 @@ watch([categoryScope,categoryLevel,rangeMode,customFrom,customTo],()=>{
   scheduleDraw()
 })
 watch([
-  ()=>ledgerStore.accounts,
-  ()=>ledgerStore.categories,
-  ()=>ledgerStore.transactions
+  ()=>ledgerStore.resourcesVersion,
+  ()=>ledgerStore.transactionsVersion
 ],()=>{
   applyLedgerProjection()
   scheduleDraw()
 })
-watch(()=>ledgerStore.budgets,()=>{
+watch(()=>ledgerStore.budgetsVersion,()=>{
   applyStoreBudgets()
   scheduleDraw()
 })

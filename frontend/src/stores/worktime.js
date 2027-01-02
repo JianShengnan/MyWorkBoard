@@ -45,6 +45,8 @@ async function fetchAllRecords() {
 }
 
 let activeFetchPromise = null
+let activeFetchEpoch = -1
+let worktimeSessionEpoch = 0
 
 export const useWorktimeStore = defineStore('worktime', {
   state: () => {
@@ -65,25 +67,31 @@ export const useWorktimeStore = defineStore('worktime', {
       return this.fetch()
     },
     async fetch() {
-      if (activeFetchPromise) return activeFetchPromise
+      if (activeFetchPromise && activeFetchEpoch === worktimeSessionEpoch) return activeFetchPromise
+      const epoch = worktimeSessionEpoch
       this.loading = true
-      activeFetchPromise = (async () => {
+      const promise = (async () => {
         try {
           const [settings, records] = await Promise.all([
             getWorktimeSettings(),
             fetchAllRecords()
           ])
+          if (epoch !== worktimeSessionEpoch) return { settings: this.settings, records: this.records }
           this.settings = { ...DEFAULT_WORKTIME_SETTINGS, ...(settings || {}) }
           this.records = indexRecords(records)
           this.revision = Number(this.settings.revision || 0)
           this.loaded = true
           return { settings: this.settings, records: this.records }
         } finally {
-          this.loading = false
-          activeFetchPromise = null
+          if (epoch === worktimeSessionEpoch) {
+            this.loading = false
+            if (activeFetchPromise === promise) activeFetchPromise = null
+          }
         }
       })()
-      return activeFetchPromise
+      activeFetchEpoch = epoch
+      activeFetchPromise = promise
+      return promise
     },
     /**
      * 跨天时把「默认打卡日」推进到新的一天。
@@ -128,14 +136,22 @@ export const useWorktimeStore = defineStore('worktime', {
       return { settings: this.settings, records: this.records }
     },
     async importResources(payload = {}) {
-      await this.clearResources(payload.settings || {})
-      for (const [date, record] of Object.entries(payload.records || {})) {
+      // 先写入新设置和记录，全部成功后再删除不在导入集中的旧记录，避免中途网络失败导致历史清空。
+      const incomingEntries = Object.entries(payload.records || {})
+      const incomingDates = new Set(incomingEntries.map(([date]) => date))
+      await this.saveSettings({ ...DEFAULT_WORKTIME_SETTINGS, ...(payload.settings || {}) })
+      for (const [date, record] of incomingEntries) {
         await this.saveRecord({ ...record, date })
+      }
+      for (const date of Object.keys(this.records)) {
+        if (!incomingDates.has(date)) await this.deleteRecord(date)
       }
       return { settings: this.settings, records: this.records }
     },
     reset() {
       const today = todayKey()
+      worktimeSessionEpoch += 1
+      activeFetchEpoch = -1
       activeFetchPromise = null
       this.settings = { ...DEFAULT_WORKTIME_SETTINGS }
       this.records = {}

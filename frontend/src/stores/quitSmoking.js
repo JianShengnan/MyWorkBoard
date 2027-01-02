@@ -20,6 +20,8 @@ export function errorText(error, fallback = '操作失败') {
   return error?.problem?.detail || error?.response?.data?.detail || error?.message || fallback
 }
 
+let quitSessionEpoch = 0
+
 export const useQuitSmokingStore = defineStore('quitSmoking', {
   state: () => ({
     settings: null,
@@ -47,7 +49,19 @@ export const useQuitSmokingStore = defineStore('quitSmoking', {
     }
   },
   actions: {
+    reset() {
+      quitSessionEpoch += 1
+      this.settings = null
+      this.summary = null
+      this.days = {}
+      this.cravings = []
+      this.loading = false
+      this.saving = false
+      this.error = ''
+      this.loaded = false
+    },
     async fetchAll() {
+      const epoch = quitSessionEpoch
       this.loading = true
       this.error = ''
       try {
@@ -58,15 +72,17 @@ export const useQuitSmokingStore = defineStore('quitSmoking', {
           apiListQuitSmokingDays({ from: addDate(today, { days: -89 }), to: today }),
           apiListQuitSmokingCravings({ from: addDate(today, { days: -29 }), to: today })
         ])
+        if (epoch !== quitSessionEpoch) return
         this.settings = settings
         this.summary = summary
         this.days = Object.fromEntries((days || []).map(day => [day.date, day]))
         this.cravings = cravings || []
         this.loaded = true
       } catch (error) {
+        if (epoch !== quitSessionEpoch) return
         this.error = errorText(error, '戒烟数据加载失败')
       } finally {
-        this.loading = false
+        if (epoch === quitSessionEpoch) this.loading = false
       }
     },
 

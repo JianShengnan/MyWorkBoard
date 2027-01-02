@@ -1,5 +1,5 @@
 import { newId } from './id.js'
-import { api, clearAccessToken, generatedConfiguration, getAccessToken, setAccessToken } from './transport.js'
+import { api, clearAccessToken, generatedConfiguration, getAccessToken, refreshAccessTokenLocked, setAccessToken } from './transport.js'
 
 /**
  * 延迟加载按域拆分的 OpenAPI 客户端类，避免入口包一次性打包 500KB+ 生成代码，
@@ -149,7 +149,7 @@ export async function apiStreamAgentTurn(sessionId, payload, onEvent, signal) {
 
 export async function apiLogin(credentials) { const result = data(await auth.login({ credentials })); setAccessToken(result?.accessToken); return result }
 export async function apiRegister(credentials) { const result = data(await auth.register({ credentials })); setAccessToken(result?.accessToken); return result }
-export async function apiRefresh() { const result = data(await auth.refreshAccessToken({ refreshRequest: {} })); setAccessToken(result?.accessToken); return result }
+export async function apiRefresh() { return refreshAccessTokenLocked() }
 export async function apiLogout() { try { return data(await auth.logout()) } finally { clearAccessToken() } }
 
 export const getWorktimeSettings = async () => data(await worktime.getWorktimeSettings())

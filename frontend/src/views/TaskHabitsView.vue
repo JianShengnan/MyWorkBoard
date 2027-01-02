@@ -224,9 +224,11 @@ import { uuid } from '../utils/uuid.js'
 import { playCompleteSound } from '../utils/completeSound.js'
 import { useSettings } from '../components/settings/useSettings.js'
 import { useTasksStore } from '../stores/tasks.js'
+import { useAppStore } from '../stores/app.js'
 
 const router = useRouter()
 const store = useTasksStore()
+const appStore = useAppStore()
 const pageEl = ref(null)
 const pageHeight = ref(0)
 const pageStyle = computed(() => (pageHeight.value ? { height: `${pageHeight.value}px` } : {}))
@@ -268,7 +270,8 @@ const containerWidth = ref(0)
 const sideWidth = ref(Number(localStorage.getItem(SIDE_KEY)) || 366)
 const resizing = ref(false)
 const layout = ref(localStorage.getItem(LAYOUT_KEY) === 'grid' ? 'grid' : 'list')
-const customGroups = ref(loadCustomGroups())
+const customGroups = ref(loadCustomGroups(appStore.accountScope))
+watch(() => appStore.accountScope, scope => { customGroups.value = loadCustomGroups(scope) })
 const checkSettingOpen = ref(false)
 const checkSettingValue = ref(localStorage.getItem(CHECK_SETTING_KEY) !== 'false')
 const logMuted = ref(localStorage.getItem(LOG_MUTED_KEY) === 'true')

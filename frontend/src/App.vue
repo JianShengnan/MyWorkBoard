@@ -183,6 +183,10 @@ function syncShellSession() {
   if (userId && !offline) {
     const key = `${userId}:online`
     if (activeShellSessionKey === key) return
+    if (activeShellSessionKey) {
+      taskInbox.disconnect()
+      focus.reset()
+    }
     activeShellSessionKey = key
     void Promise.all([taskInbox.refreshUnreadOnly(), focus.refreshCurrentOnly()])
     taskInbox.connect()

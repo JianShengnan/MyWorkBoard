@@ -441,7 +441,22 @@ const cards = [
 ]
 
 function uid() { return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}` }
-function persist() { localStorage.setItem(historyKey.value, JSON.stringify(conversations.value.slice(0, 60))) }
+function persist() {
+  const list = conversations.value.slice(0, 60)
+  try {
+    localStorage.setItem(historyKey.value, JSON.stringify(list))
+  } catch {
+    // 浏览器配额满时裁剪历史旧会话重试，避免中断当前流式回复或误报服务端保存失败
+    for (const limit of [25, 10, 3]) {
+      try {
+        localStorage.setItem(historyKey.value, JSON.stringify(list.slice(0, limit)))
+        return
+      } catch {
+        /* 继续降级裁剪 */
+      }
+    }
+  }
+}
 function parseMetadata(value) { return parseAgentMetadata(value) }
 function cloneValue(value) { return value == null ? value : JSON.parse(JSON.stringify(value)) }
 function normalizeActions(actions = []) { return normalizeAgentActions(actions) }

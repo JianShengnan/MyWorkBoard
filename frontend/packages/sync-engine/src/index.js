@@ -1,6 +1,7 @@
 const DEFAULT_DB = 'salary-tracker-sync-v2'
 // 合并时超过这个条数才值得全表预读建索引；日常改一条任务只应点查那一两条
 const BULK_MERGE_THRESHOLD = 200
+const MAX_PUSH_BATCH_SIZE = 200
 const DEFAULT_STORES = [
   'ledger-books',
   'ledger-accounts',
@@ -26,7 +27,7 @@ export class SyncEngine {
   async open() {
     if (this.dbPromise) return this.dbPromise
     if (typeof indexedDB === 'undefined') return null
-    this.dbPromise = new Promise((resolve, reject) => {
+    const pendingPromise = new Promise((resolve, reject) => {
       const request = indexedDB.open(this.dbName, 3)
       request.onupgradeneeded = () => {
         const db = request.result
@@ -40,10 +41,22 @@ export class SyncEngine {
           }
         }
       }
-      request.onsuccess = () => resolve(request.result)
+      request.onblocked = () => reject(new Error('IndexedDB open blocked by another tab'))
+      request.onsuccess = () => {
+        const db = request.result
+        db.onversionchange = () => {
+          db.close?.()
+          if (this.dbPromise === pendingPromise) this.dbPromise = null
+        }
+        resolve(db)
+      }
       request.onerror = () => reject(request.error)
-    }).catch(() => null)
-    return this.dbPromise
+    }).catch(() => {
+      if (this.dbPromise === pendingPromise) this.dbPromise = null
+      return null
+    })
+    this.dbPromise = pendingPromise
+    return pendingPromise
   }
 
   async close() {
@@ -55,37 +68,96 @@ export class SyncEngine {
   async put(entityType, value, options = {}) {
     const safeValue = cloneSerializable(value)
     const entityStore = this.storeName(entityType)
+    const singularType = singular(entityType)
     const entityId = String(safeValue.id ?? randomId())
-    const bookId = String(options.bookId || safeValue.bookId || (singular(entityType) === 'book' ? entityId : 'default'))
+    const bookId = String(options.bookId || safeValue.bookId || (singularType === 'book' ? entityId : 'default'))
     const opId = options.opId || randomId()
+    const now = new Date().toISOString()
     const record = {
       ...safeValue,
       id: entityId,
       bookId,
       key: entityKey(bookId, entityId),
-      updatedAt: safeValue.updatedAt ?? new Date().toISOString()
+      updatedAt: safeValue.updatedAt ?? now
     }
-    // base 是「这次改动之前、最后一次与服务端对齐的状态」，冲突时用它做三段合并：
-    // 只把本地真正改过的字段盖到服务端版本上，服务端另改的字段保留，能合就自动重推。
-    const pending = options.recordOp === false ? null : await this.read('oplog', opId)
-    const previous = pending ? null : await this.read(entityStore, record.key)
-    const base = pending?.base ?? (previous ? stripLocal(previous) : null)
-    await this.write(entityStore, record)
-    if (options.recordOp !== false) {
-      await this.write('oplog', {
-        key: opId,
-        id: opId,
-        opId,
-        bookId,
-        entityType: singular(entityType),
-        entityId,
-        operation: options.operation || 'UPSERT',
-        baseRevision: Number(options.baseRevision ?? safeValue.revision ?? 0),
-        base,
-        payload: stripLocal(record),
-        createdAt: pending?.createdAt || new Date().toISOString()
+    const recordOp = options.recordOp !== false
+    const db = await this.open()
+    if (!db) {
+      if (!this.memory.has(entityStore)) this.memory.set(entityStore, new Map())
+      const entityMap = this.memory.get(entityStore)
+      const oplogMap = this.memory.get('oplog')
+      const pending = recordOp ? oplogMap.get(String(opId)) : null
+      const previous = recordOp && !pending ? entityMap.get(record.key) : null
+      const base = pending?.base ?? (previous ? stripLocal(previous) : null)
+      entityMap.set(record.key, record)
+      if (recordOp) {
+        oplogMap.set(String(opId), {
+          key: String(opId),
+          id: opId,
+          opId,
+          bookId,
+          entityType: singularType,
+          entityId,
+          operation: options.operation || 'UPSERT',
+          baseRevision: Number(options.baseRevision ?? safeValue.revision ?? 0),
+          base,
+          payload: stripLocal(record),
+          createdAt: pending?.createdAt || now,
+          seq: pending?.seq ?? nextOplogSeq()
+        })
+      }
+      return stripLocal(record)
+    }
+    if (!recordOp) {
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(entityStore, 'readwrite')
+        tx.objectStore(entityStore).put(record)
+        tx.oncomplete = () => resolve()
+        tx.onerror = () => reject(tx.error)
+        tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction aborted'))
       })
+      return stripLocal(record)
     }
+    // 实体与 oplog 在同一 readwrite 事务中原子落库，避免进程中断导致两者不一致。
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction([entityStore, 'oplog'], 'readwrite')
+      const eStore = tx.objectStore(entityStore)
+      const oStore = tx.objectStore('oplog')
+      const writeBoth = base => {
+        eStore.put(record)
+        oStore.put({
+          key: String(opId),
+          id: opId,
+          opId,
+          bookId,
+          entityType: singularType,
+          entityId,
+          operation: options.operation || 'UPSERT',
+          baseRevision: Number(options.baseRevision ?? safeValue.revision ?? 0),
+          base,
+          payload: stripLocal(record),
+          createdAt: pendingCreatedAt || now,
+          seq: pendingSeq ?? nextOplogSeq()
+        })
+      }
+      let pendingCreatedAt = ''
+      let pendingSeq = null
+      const opReq = oStore.get(String(opId))
+      opReq.onsuccess = () => {
+        const pending = opReq.result
+        if (pending) {
+          pendingCreatedAt = pending.createdAt || ''
+          pendingSeq = pending.seq ?? null
+          writeBoth(pending.base ?? null)
+        } else {
+          const prevReq = eStore.get(record.key)
+          prevReq.onsuccess = () => writeBoth(prevReq.result ? stripLocal(prevReq.result) : null)
+        }
+      }
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(tx.error)
+      tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction aborted'))
+    })
     return stripLocal(record)
   }
 
@@ -327,8 +399,8 @@ export class SyncEngine {
     if (!bookId) throw new Error('bookId is required')
     let pushed = 0
     let rebuildAttempts = 0
-    // 本轮真正写入/清理过的实体 key，按 store 归集，供调用方做增量刷新
-    this.touchedKeys = new Map()
+    // 使用局部变量隔离并发 book 同步，避免相互覆盖 touchedKeys
+    const touchedKeys = new Map()
     // 旧版本留下的存量冲突也先试着自动修复，能合的直接放回队列重推
     await this.rebaseStoredConflicts(bookId)
     let pending = await this.pendingOperations(bookId)
@@ -337,105 +409,120 @@ export class SyncEngine {
     while (pending.length && this.transport.push && rebuildAttempts < 3) {
       rebuildAttempts += 1
       let retried = false
-      // 记录本轮发出时的操作快照：若请求飞行期间用户在本地又修改了同一实体（复用了同 opId），
-      // 响应回来时绝不能把本地更新后的 oplog 删掉或用旧服务端实体覆盖最新本地数据。
-      const sentSnapshots = new Map(pending.map(operation => [
-        operation.opId,
-        JSON.stringify({ operation: operation.operation, payload: operation.payload })
-      ]))
-      const response = await this.transport.push(bookId, pending)
-      const byId = new Map(pending.map(operation => [operation.opId, operation]))
-      for (const result of response?.results || []) {
-        const operation = byId.get(result.opId)
-        if (!operation) continue
-        if (result.status === 'APPLIED' || result.status === 'DUPLICATE') {
-          const currentOp = await this.read('oplog', operation.opId)
-          const currentSnap = currentOp
-            ? JSON.stringify({ operation: currentOp.operation, payload: currentOp.payload })
-            : null
-          const mutatedInFlight = Boolean(currentOp && currentSnap !== sentSnapshots.get(operation.opId))
-          if (mutatedInFlight) {
-            // 飞行期间本地有新改动：以新 opId + 服务端最新 revision 重排队列，保留本地最新实体不回弹
-            const nextRevision = Number(result.entity?.revision ?? result.serverRevision ?? (Number(operation.baseRevision || 0) + 1))
-            const nextOpId = randomId()
-            const nextPayload = { ...(currentOp.payload || {}), revision: nextRevision }
+      let fatalPushError = null
+      for (let offset = 0; offset < pending.length; offset += MAX_PUSH_BATCH_SIZE) {
+        const batch = pending.slice(offset, offset + MAX_PUSH_BATCH_SIZE)
+        // 记录本轮发出时的操作快照：若请求飞行期间用户在本地又修改了同一实体（复用了同 opId），
+        // 响应回来时绝不能把本地更新后的 oplog 删掉或用旧服务端实体覆盖最新本地数据。
+        const sentSnapshots = new Map(batch.map(operation => [
+          operation.opId,
+          JSON.stringify({ operation: operation.operation, payload: operation.payload })
+        ]))
+        let response
+        try {
+          response = await this.transport.push(bookId, batch)
+        } catch (error) {
+          const status = error?.response?.status
+          if (status === 400 || status === 422) {
+            fatalPushError = error
+            break
+          }
+          throw error
+        }
+        const byId = new Map(batch.map(operation => [operation.opId, operation]))
+        for (const result of response?.results || []) {
+          const operation = byId.get(result.opId)
+          if (!operation) continue
+          if (result.status === 'APPLIED' || result.status === 'DUPLICATE') {
+            const currentOp = await this.read('oplog', operation.opId)
+            const currentSnap = currentOp
+              ? JSON.stringify({ operation: currentOp.operation, payload: currentOp.payload })
+              : null
+            const mutatedInFlight = Boolean(currentOp && currentSnap !== sentSnapshots.get(operation.opId))
+            if (mutatedInFlight) {
+              // 飞行期间本地有新改动：以新 opId + 服务端最新 revision 重排队列，保留本地最新实体不回弹
+              const nextRevision = Number(result.entity?.revision ?? result.serverRevision ?? (Number(operation.baseRevision || 0) + 1))
+              const nextOpId = randomId()
+              const nextPayload = { ...(currentOp.payload || {}), revision: nextRevision }
+              await this.removeStore('oplog', operation.opId)
+              await this.removeStore('conflicts', operation.opId)
+              await this.write('oplog', {
+                ...currentOp,
+                key: nextOpId,
+                id: nextOpId,
+                opId: nextOpId,
+                baseRevision: nextRevision,
+                base: result.entity ? this.flattenEntity(result.entity) : currentOp.base,
+                payload: nextPayload
+              })
+              const entityStore = this.storeName(currentOp.entityType)
+              const localEntity = await this.read(entityStore, entityKey(bookId, currentOp.entityId))
+              if (localEntity) {
+                await this.write(entityStore, { ...localEntity, revision: nextRevision })
+              }
+              retried = true
+              pushed++
+              continue
+            }
             await this.removeStore('oplog', operation.opId)
             await this.removeStore('conflicts', operation.opId)
-            await this.write('oplog', {
-              ...currentOp,
-              key: nextOpId,
-              id: nextOpId,
-              opId: nextOpId,
-              baseRevision: nextRevision,
-              base: result.entity ? this.flattenEntity(result.entity) : currentOp.base,
-              payload: nextPayload
-            })
-            const entityStore = this.storeName(currentOp.entityType)
-            const localEntity = await this.read(entityStore, entityKey(bookId, currentOp.entityId))
-            if (localEntity) {
-              await this.write(entityStore, { ...localEntity, revision: nextRevision })
+            if (result.entity) {
+              // 服务端结果里若没带 entityType/entityId，用本地操作补齐，避免写错存储
+              await this.mergeBatch([{
+                ...result,
+                entityType: result.entityType || operation.entityType,
+                entityId: result.entityId || operation.entityId,
+                operation: 'UPSERT',
+                payload: result.entity
+              }], bookId, new Map(), touchedKeys)
             }
-            retried = true
             pushed++
-            continue
-          }
-          await this.removeStore('oplog', operation.opId)
-          await this.removeStore('conflicts', operation.opId)
-          if (result.entity) {
-            // 服务端结果里若没带 entityType/entityId，用本地操作补齐，避免写错存储
-            await this.merge({
-              ...result,
-              entityType: result.entityType || operation.entityType,
-              entityId: result.entityId || operation.entityId,
-              operation: 'UPSERT',
-              payload: result.entity
-            }, bookId)
-          }
-          pushed++
-        } else if (result.status === 'CONFLICT') {
-          const rebase = await this.tryRebase(operation, result, bookId)
-          if (rebase === 'retry') {
-            retried = true
-            continue
-          }
-          if (rebase === 'resolved') {
-            pushed++
-            continue
-          }
-          await this.write('conflicts', {
-            key: operation.opId,
-            id: operation.opId,
-            bookId,
-            operation,
-            result,
-            createdAt: new Date().toISOString()
-          })
-        } else if (result.status === 'FORBIDDEN' || result.status === 'REJECTED') {
-          await this.write('rejected', {
-            key: operation.opId,
-            id: operation.opId,
-            bookId,
-            operation,
-            result,
-            createdAt: new Date().toISOString()
-          })
-          await this.removeStore('oplog', operation.opId)
-          // 服务端拒绝或无权限时回滚本地乐观写入，避免 UI 永久残留无法同步的脏数据
-          const entityStore = this.storeName(operation.entityType)
-          const key = entityKey(bookId, operation.entityId)
-          if (operation.base) {
-            await this.write(entityStore, {
-              ...operation.base,
-              key,
-              id: operation.entityId,
-              bookId
+          } else if (result.status === 'CONFLICT') {
+            const rebase = await this.tryRebase(operation, result, bookId)
+            if (rebase === 'retry') {
+              retried = true
+              continue
+            }
+            if (rebase === 'resolved') {
+              pushed++
+              continue
+            }
+            await this.write('conflicts', {
+              key: operation.opId,
+              id: operation.opId,
+              bookId,
+              operation,
+              result,
+              createdAt: new Date().toISOString()
             })
-          } else {
-            await this.removeStore(entityStore, key)
+          } else if (result.status === 'FORBIDDEN' || result.status === 'REJECTED') {
+            await this.write('rejected', {
+              key: operation.opId,
+              id: operation.opId,
+              bookId,
+              operation,
+              result,
+              createdAt: new Date().toISOString()
+            })
+            await this.removeStore('oplog', operation.opId)
+            // 服务端拒绝或无权限时回滚本地乐观写入，避免 UI 永久残留无法同步的脏数据
+            const entityStore = this.storeName(operation.entityType)
+            const key = entityKey(bookId, operation.entityId)
+            if (operation.base) {
+              await this.write(entityStore, {
+                ...operation.base,
+                key,
+                id: operation.entityId,
+                bookId
+              })
+            } else {
+              await this.removeStore(entityStore, key)
+            }
+            this.markTouched(entityStore, key, touchedKeys)
           }
-          this.markTouched(entityStore, key)
         }
       }
+      if (fatalPushError) throw fatalPushError
       if (!retried) break
       pending = await this.pendingOperations(bookId)
     }
@@ -449,7 +536,7 @@ export class SyncEngine {
         while (hasMore) {
           const response = await this.transport.pull(bookId, cursor)
           const operations = response?.operations || []
-          await this.mergeBatch(operations, bookId, mergeCaches)
+          await this.mergeBatch(operations, bookId, mergeCaches, touchedKeys)
           for (const operation of operations) {
             cursor = Math.max(cursor, Number(operation.cursor || 0))
             pulled++
@@ -472,8 +559,7 @@ export class SyncEngine {
       }
     }
     const changed = {}
-    for (const [store, keys] of (this.touchedKeys || new Map()).entries()) changed[store] = [...keys]
-    this.touchedKeys = null
+    for (const [store, keys] of touchedKeys.entries()) changed[store] = [...keys]
     return {
       pushed,
       pulled,
@@ -489,7 +575,7 @@ export class SyncEngine {
     return (await this.mergeBatch([operation], bookId))[0]
   }
 
-  async mergeBatch(operations, bookId, caches = new Map()) {
+  async mergeBatch(operations, bookId, caches = new Map(), touchedKeys = null) {
     const groups = new Map()
     const results = new Array(operations.length)
     operations.forEach((operation, index) => {
@@ -551,14 +637,14 @@ export class SyncEngine {
       }
       await this.writeMany(store, [...writes.values()])
       // 记录本轮真正落库的 key：调用方据此做增量刷新，不必把整库重读重排一遍
-      for (const key of [...writes.keys(), ...purged]) this.markTouched(store, key)
+      for (const key of [...writes.keys(), ...purged]) this.markTouched(store, key, touchedKeys)
     }))
     return results
   }
 
-  markTouched(store, key) {
+  markTouched(store, key, targetMap = null) {
     if (!store || key === undefined || key === null) return
-    const touched = this.touchedKeys || (this.touchedKeys = new Map())
+    const touched = targetMap || this.touchedKeys || (this.touchedKeys = new Map())
     let touchedStore = touched.get(store)
     if (!touchedStore) {
       touchedStore = new Set()
