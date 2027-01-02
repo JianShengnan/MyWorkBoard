@@ -7,6 +7,15 @@
 
 ## 0. 当前实施快照（2026-09-28）
 
+2027-01-02 全量代码审查 C 档前端阶段 6（`F137` `TaskWorkspaceView.vue` 拆分，本地提交 `a963d69`、`298986b`、`274db70`，未推送/部署）：
+- 将 `frontend/src/views/TaskWorkspaceView.vue`（11,470 行）分三批（6A 样式与纯工具 → 6B 四大业务 composable → 6C 详情 composable 与 6 个子组件）拆分为编排视图（3,835 行，缩减 66.6%）：
+  - 独立样式表 `frontend/src/styles/task-workspace.css`（3,048 行）；
+  - 共享上下文 `frontend/src/composables/tasks/taskWorkspaceContext.js`（`TASK_WORKSPACE_KEY`）与纯格式化工具 `taskWorkspaceUtils.js`（357 行）；
+  - 5 个职责型 composable（保留既有 `useTaskDetailCollaboration.js` 200 行）：`useTaskQuickAdd.js`（1,205 行）、`useTaskSidebarOrganization.js`（1,130 行）、`useTaskRowDateEditor.js`（645 行）、`useTaskBatchAndContext.js`（565 行）、`useTaskDetailPane.js`（2,073 行）；
+  - 6 个工作台子组件（`frontend/src/components/tasks/workspace/`）：`TaskWorkspaceSidebar.vue`（204 行）、`TaskWorkspaceBoard.vue`（82 行）、`TaskWorkspaceBatchPane.vue`（190 行，props/emits）、`TaskWorkspaceListActivityPane.vue`（76 行，props/emits）、`TaskWorkspaceDetailPane.vue`（627 行）、`TaskWorkspaceDialogs.vue`（255 行）。
+- 同步新增行为单测 `taskWorkspaceUtils.test.js`、`useTaskWorkspaceComposables.test.js`、`useTaskDetailPane.test.js`（含 `@vue/compiler-sfc` 编译期守卫：断言 7 个 SFC 均 `0` 未绑定 `_ctx.*` 且 `provide/inject` 100% 对齐）；更新 `tasksEnhanced.test.js`、`taskDetailPresentation.test.js`、`taskMobileSecondBatch.test.js` 引用新模块。
+- 验证：前端全量单测 **773/773 通过**、`typecheck` 与 `vite build`（9.43s）通过；浏览器实机验收 `/tasks/today` 桌面端（`1280×800` 浅色/深色）与移动端（`390×844` 深色）全流程通过（0 console error、0 `[app] render error`、0 `[Vue warn]`、0 HTTP >= 400、零横向溢出）。至此 C 档长期架构重构债（阶段 1–6）全部收口归零。
+
 2027-01-02 全量代码审查 C 档前端阶段 5（`F149` `LedgerReportsView.vue` 拆分，本地提交，未推送/部署）：
 - 将 `frontend/src/views/LedgerReportsView.vue`（4,142 行）拆分为瘦编排视图（613 行）、独立样式表 `frontend/src/styles/ledger-reports.css`（1,137 行，全选择器限定 `.ledger-reports`）、纯计算模块 `ledgerReportMetrics.js`（458 行，复用 `ledgerAccounting.js`）、ECharts 配置模块 `ledgerReportCharts.js`（324 行）、导出模块 `ledgerReportExport.js`（139 行）、共享排行组件 `ReportRankings.js`（366 行）、工具栏 `ReportToolbar.vue`（304 行）与 9 个页签子组件（`ReportBasicTab`/`ReportCategoryTab`/`ReportAccountTab`/`ReportAccountDetailTab`/`ReportMerchantTab`/`ReportMonthTab`/`ReportFlowCategoryTab`/`ReportMemberTab`/`ReportProjectTab`，58–151 行），并清理确认死代码（`SummaryCard`/`RankingTable`/`TransactionTable`/`serializeExport`/`loadExportImage` 等）。
 - 同步新增行为单测 `ledgerReportMetrics.test.js`、`ledgerReportCharts.test.js`，并更新 `ledgerSubpagesTactile.test.js` 覆盖拆分后的报表源；同时更新 `tasksEnhanced.test.js` 3 处引用以匹配阶段 4 拆出的 `TaskServiceSupport`/`TaskQueryService`/`TaskBatchAndRecurrenceService`。
@@ -135,7 +144,7 @@
 2. **前端聚合口径仍需继续收敛**：已保存工时使用服务端字段，`utils/calc.js` 保留未保存预览和页面周期聚合；后续跨域报表必须只使用服务端事实。
 3. **local-first 尚未扩展到后续领域**：账本已验证该模型，任务等未来领域仍需复用并重新验证同步契约。
 4. **生产运维需要持续证据**：恢复脚本已通过本地旧 schema 演练，仍需按季度在生产备份副本上执行并保存记录。
-5. **大型文件积累维护成本**：后端 `LedgerBookService`（`F035`）、`TaskService`（`F052`）、`TaskToolsConfiguration`（`F070`）及前端 `LedgerReportsView.vue`（`F149`）已完成拆分，`F094` 边界与 SQL 表归属守护已收口；仅余前端 `TaskWorkspaceView.vue`（`F137`）待在阶段 6 按职责渐进拆分。
+5. **大型文件积累维护成本**：已收口。后端 `LedgerBookService`（`F035`）、`TaskService`（`F052`）、`TaskToolsConfiguration`（`F070`）、模块边界与 SQL 表归属守护（`F094`），以及前端 `LedgerReportsView.vue`（`F149`）与 `TaskWorkspaceView.vue`（`F137`，11,470 → 3,835 行 + 样式/工具/6 composables/6 子组件 + `@vue/compiler-sfc` 守卫单测）均已完成阶段 1–6 拆分与验收。
 
 ---
 
