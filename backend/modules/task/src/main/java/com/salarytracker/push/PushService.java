@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.salarytracker.identity.CurrentUserResolver;
 import com.salarytracker.platform.ConflictException;
 import com.salarytracker.platform.NotFoundException;
-import com.salarytracker.task.TaskSecretCipher;
+import com.salarytracker.platform.SecretCipher;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -45,7 +45,7 @@ public class PushService {
     private final CurrentUserResolver currentUser;
     private final ObjectMapper mapper;
     private final Map<String, PushSender> senders;
-    private final TaskSecretCipher cipher;
+    private final SecretCipher cipher;
     private final ExecutorService executor = new java.util.concurrent.ThreadPoolExecutor(
             2, 2, 60L, java.util.concurrent.TimeUnit.SECONDS,
             new java.util.concurrent.LinkedBlockingQueue<>(256),
@@ -58,7 +58,7 @@ public class PushService {
 
     @Autowired
     public PushService(JdbcTemplate jdbc, CurrentUserResolver currentUser, ObjectMapper mapper,
-                       List<PushSender> senders, TaskSecretCipher cipher) {
+                       List<PushSender> senders, SecretCipher cipher) {
         this.jdbc = jdbc;
         this.currentUser = currentUser;
         this.mapper = mapper;
@@ -67,7 +67,7 @@ public class PushService {
     }
 
     public PushService(JdbcTemplate jdbc, CurrentUserResolver currentUser, ObjectMapper mapper, List<PushSender> senders) {
-        this(jdbc, currentUser, mapper, senders, new TaskSecretCipher("salary-tracker-dev-secret-key-change-me"));
+        this(jdbc, currentUser, mapper, senders, new SecretCipher("salary-tracker-dev-secret-key-change-me"));
     }
 
     @PreDestroy

@@ -45,6 +45,10 @@ class ArchitectureBoundaryTest {
         }
         assertNoJavaSources(BACKEND_ROOT.resolve("app/src/main/java/com/salarytracker/ai"),
                 "app source root must not own ai module sources");
+        assertNoJavaSources(BACKEND_ROOT.resolve("modules/task/src/main/java/com/salarytracker/report"),
+                "report assembly classes must live in app, not modules/task");
+        assertNoJavaSources(BACKEND_ROOT.resolve("modules/ai/src/main/java/com/salarytracker/ai/tool/report"),
+                "report tool configuration must live in app, not modules/ai");
     }
 
     private void assertModuleOwns(String module) {
@@ -110,4 +114,46 @@ class ArchitectureBoundaryTest {
             .that().resideInAnyPackage("com.salarytracker.ai..")
             .should().dependOnClassesThat().resideInAnyPackage(
                     "com.salarytracker.controller..", "com.salarytracker.mapper..");
+
+    @ArchTest
+    static final ArchRule platform_does_not_depend_on_business_modules = noClasses()
+            .that().resideInAnyPackage("com.salarytracker.platform..")
+            .should().dependOnClassesThat().resideInAnyPackage(
+                    "com.salarytracker.identity..", "com.salarytracker.worktime..",
+                    "com.salarytracker.ledger..", "com.salarytracker.task..",
+                    "com.salarytracker.push..", "com.salarytracker.tools..",
+                    "com.salarytracker.ai..", "com.salarytracker.report..",
+                    "com.salarytracker.caldav..", "com.salarytracker.calendar..",
+                    "com.salarytracker.controller..", "com.salarytracker.mapper..",
+                    "com.salarytracker.config..", "com.salarytracker.service..");
+
+    @ArchTest
+    static final ArchRule tools_does_not_depend_on_other_domains = noClasses()
+            .that().resideInAnyPackage("com.salarytracker.tools..")
+            .should().dependOnClassesThat().resideInAnyPackage(
+                    "com.salarytracker.worktime..", "com.salarytracker.ledger..",
+                    "com.salarytracker.task..", "com.salarytracker.push..",
+                    "com.salarytracker.ai..", "com.salarytracker.report..",
+                    "com.salarytracker.caldav..", "com.salarytracker.calendar..",
+                    "com.salarytracker.controller..");
+
+    @ArchTest
+    static final ArchRule push_does_not_depend_on_task_or_other_domains = noClasses()
+            .that().resideInAnyPackage("com.salarytracker.push..")
+            .should().dependOnClassesThat().resideInAnyPackage(
+                    "com.salarytracker.task..", "com.salarytracker.worktime..",
+                    "com.salarytracker.ledger..", "com.salarytracker.tools..",
+                    "com.salarytracker.ai..", "com.salarytracker.report..",
+                    "com.salarytracker.caldav..", "com.salarytracker.calendar..");
+
+    @ArchTest
+    static final ArchRule core_domains_do_not_depend_on_app_assembly = noClasses()
+            .that().resideInAnyPackage("com.salarytracker.identity..", "com.salarytracker.worktime..",
+                    "com.salarytracker.ledger..", "com.salarytracker.task..",
+                    "com.salarytracker.push..", "com.salarytracker.tools..",
+                    "com.salarytracker.ai..")
+            .should().dependOnClassesThat().resideInAnyPackage(
+                    "com.salarytracker.caldav..", "com.salarytracker.calendar..",
+                    "com.salarytracker.report..", "com.salarytracker.controller..",
+                    "com.salarytracker.mapper..", "com.salarytracker.config..");
 }

@@ -1,4 +1,4 @@
-package com.salarytracker.task;
+package com.salarytracker.platform;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -19,7 +19,7 @@ import java.util.Set;
  * 密文统一带 {@code enc:v1:} 前缀；读取历史未加密明文时自动透传以保证平滑升级。
  */
 @Component
-public class TaskSecretCipher {
+public class SecretCipher {
     private static final String PREFIX = "enc:v1:";
     private static final int IV_BYTES = 12;
     private static final int TAG_BITS = 128;
@@ -34,16 +34,16 @@ public class TaskSecretCipher {
     private final SecretKeySpec legacyKeySpec;
     private final SecureRandom random = new SecureRandom();
 
-    public TaskSecretCipher(String secret) {
+    public SecretCipher(String secret) {
         this(secret, "", false);
     }
 
-    public TaskSecretCipher(String secret, boolean strictSecrets) {
+    public SecretCipher(String secret, boolean strictSecrets) {
         this(secret, "", strictSecrets);
     }
 
     @Autowired
-    public TaskSecretCipher(
+    public SecretCipher(
             @Value("${app.security.secret-key:${app.jwt.secret:salary-tracker-dev-secret-key-change-me}}") String secret,
             @Value("${app.jwt.secret:}") String legacyJwtSecret,
             @Value("${app.security.strict-secrets:false}") boolean strictSecrets) {

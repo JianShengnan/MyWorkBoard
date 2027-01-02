@@ -4,6 +4,7 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.salarytracker.identity.CurrentUserResolver;
 import com.salarytracker.platform.NotFoundException;
+import com.salarytracker.platform.SecretCipher;
 import com.salarytracker.platform.TooManyRequestsException;
 import com.salarytracker.task.TaskModels.FeedToken;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -36,7 +37,7 @@ public class TaskFeedService {
     private static final int MAX_REQUESTS_PER_TOKEN_PER_HOUR = 60;
     private final JdbcTemplate jdbc;
     private final CurrentUserResolver currentUser;
-    private final TaskSecretCipher cipher;
+    private final SecretCipher cipher;
     private final List<TaskFeedExtraEventsProvider> extraProviders;
     private final SecureRandom random = new SecureRandom();
     private final Cache<String, java.util.concurrent.atomic.AtomicInteger> ipLimits = Caffeine.newBuilder()
@@ -50,7 +51,7 @@ public class TaskFeedService {
     private final Map<Long, Long> lastAccessTouchMs = new ConcurrentHashMap<>();
 
     @org.springframework.beans.factory.annotation.Autowired
-    public TaskFeedService(JdbcTemplate jdbc, CurrentUserResolver currentUser, TaskSecretCipher cipher,
+    public TaskFeedService(JdbcTemplate jdbc, CurrentUserResolver currentUser, SecretCipher cipher,
                            List<TaskFeedExtraEventsProvider> extraProviders) {
         this.jdbc = jdbc;
         this.currentUser = currentUser;
@@ -59,7 +60,7 @@ public class TaskFeedService {
     }
 
     public TaskFeedService(JdbcTemplate jdbc, CurrentUserResolver currentUser) {
-        this(jdbc, currentUser, new TaskSecretCipher("salary-tracker-dev-secret-key-change-me"), List.of());
+        this(jdbc, currentUser, new SecretCipher("salary-tracker-dev-secret-key-change-me"), List.of());
     }
 
     /**

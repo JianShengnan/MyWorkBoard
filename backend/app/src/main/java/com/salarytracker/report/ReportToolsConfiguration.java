@@ -1,4 +1,4 @@
-package com.salarytracker.ai.tool.report;
+package com.salarytracker.report;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -9,8 +9,6 @@ import com.salarytracker.ai.tool.ToolResult;
 import com.salarytracker.ai.tool.ToolRisk;
 import com.salarytracker.ai.tool.ToolSchemas;
 import com.salarytracker.identity.CurrentUserResolver;
-import com.salarytracker.report.ReportService;
-import com.salarytracker.report.ReportSummaryService;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
