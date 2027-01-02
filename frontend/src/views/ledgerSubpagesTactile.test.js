@@ -8,6 +8,9 @@ const read = rel => readFileSync(resolve(root, rel), 'utf8')
 
 const themeCss = read('styles/theme.css')
 const reportsView = read('views/LedgerReportsView.vue')
+const reportsCss = read('styles/ledger-reports.css')
+const reportsCharts = read('components/ledger/reports/ledgerReportCharts.js')
+const reportsSource = `${reportsView}\n${reportsCss}\n${reportsCharts}`
 const reportChart = read('components/ledger/LedgerReportChart.vue')
 const managementView = read('views/LedgerManagementView.vue')
 const scheduledView = read('views/LedgerScheduledTasksView.vue')
@@ -15,26 +18,26 @@ const conflictsView = read('views/LedgerConflictsView.vue')
 
 test('LedgerReportsView replaces neon/yellow banners with dark 3D anchor surfaces and aligns polarity', () => {
   // No neon orange/blue/olive-yellow hero banners
-  assert.doesNotMatch(reportsView, /#ff832c/)
-  assert.doesNotMatch(reportsView, /#9fb83e/)
-  assert.doesNotMatch(reportsView, /#376ff2/)
-  assert.match(reportsView, /\.flow-summary-banner[\s\S]*var\(--anchor-bg\)/)
-  assert.match(reportsView, /\.account-summary-banner[\s\S]*var\(--anchor-bg\)/)
-  assert.match(reportsView, /\.month-summary-banner[\s\S]*var\(--anchor-bg\)/)
+  assert.doesNotMatch(reportsSource, /#ff832c/)
+  assert.doesNotMatch(reportsSource, /#9fb83e/)
+  assert.doesNotMatch(reportsSource, /#376ff2/)
+  assert.match(reportsCss, /\.flow-summary-banner[\s\S]*var\(--anchor-bg\)/)
+  assert.match(reportsCss, /\.account-summary-banner[\s\S]*var\(--anchor-bg\)/)
+  assert.match(reportsCss, /\.month-summary-banner[\s\S]*var\(--anchor-bg\)/)
   // Red = income (--income), Green = expense (--expense)
-  assert.match(reportsView, /\.income[\s\S]*color:\s*var\(--income/)
-  assert.match(reportsView, /\.expense[\s\S]*color:\s*var\(--expense/)
-  assert.doesNotMatch(reportsView, /\.income\s*\{\s*color:\s*var\(--down\)\s*!important/)
-  assert.doesNotMatch(reportsView, /\.expense\s*\{\s*color:\s*var\(--up\)\s*!important/)
+  assert.match(reportsCss, /\.income[\s\S]*color:\s*var\(--income/)
+  assert.match(reportsCss, /\.expense[\s\S]*color:\s*var\(--expense/)
+  assert.doesNotMatch(reportsCss, /\.income\s*\{\s*color:\s*var\(--down\)\s*!important/)
+  assert.doesNotMatch(reportsCss, /\.expense\s*\{\s*color:\s*var\(--up\)\s*!important/)
   // ECharts uses $tactile-accent instead of inline-yellow-clashing $accent
-  assert.doesNotMatch(reportsView, /'\$accent'/)
-  assert.match(reportsView, /'\$tactile-accent'/)
+  assert.doesNotMatch(reportsCharts, /'\$accent'/)
+  assert.match(reportsCharts, /'\$tactile-accent'/)
   // Recessed controls & accessible focus rings
-  assert.match(reportsView, /\.level-switch[\s\S]*var\(--well-bg\)/)
-  assert.match(reportsView, /\.date-trigger[\s\S]*var\(--well-bg\)/)
-  assert.doesNotMatch(reportsView, /clickable:focus-visible\s*\{\s*background:\s*var\(--accent-soft\);\s*outline:\s*none/)
+  assert.match(reportsCss, /\.level-switch[\s\S]*var\(--well-bg\)/)
+  assert.match(reportsCss, /\.date-trigger[\s\S]*var\(--well-bg\)/)
+  assert.doesNotMatch(reportsCss, /clickable:focus-visible\s*\{\s*background:\s*var\(--accent-soft\);\s*outline:\s*none/)
   // Mobile subtitle hide matches desktop specificity
-  assert.match(reportsView, /@media \(max-width: 420px\)[\s\S]*\.report-content-heading > div:first-child > span \{ display: none; \}/)
+  assert.match(reportsCss, /@media \(max-width: 420px\)[\s\S]*\.report-content-heading > div:first-child > span \{ display: none; \}/)
 })
 
 test('LedgerReportChart observes data-palette changes in addition to class and data-theme', () => {

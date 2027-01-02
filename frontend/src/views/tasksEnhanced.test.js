@@ -56,7 +56,7 @@ test('task board and timeline replace the list inside the persistent task worksp
 
 test('task creation timestamp is backed by TaskItem API data for grouping and sorting', async () => {
   const models = await readFile(new URL('../../../backend/modules/task/src/main/java/com/salarytracker/task/TaskModels.java', import.meta.url), 'utf8')
-  const service = await readFile(new URL('../../../backend/modules/task/src/main/java/com/salarytracker/task/TaskService.java', import.meta.url), 'utf8')
+  const service = await readFile(new URL('../../../backend/modules/task/src/main/java/com/salarytracker/task/TaskServiceSupport.java', import.meta.url), 'utf8')
   const schema = JSON.parse(await readFile(new URL('../../packages/api-client/openapi.json', import.meta.url), 'utf8'))
   assert.match(models, /int focusMinutes, String createdAt, int attachmentCount\)/)
   assert.match(service, /t\.sort_order,t\.focus_minutes,t\.created_at/)
@@ -333,7 +333,7 @@ test('task rows open the persistent detail editor for direct task edits', () => 
 
 test('selected tasks use the third pane or mobile right drawer for supported batch actions', async () => {
   const store = await readFile(new URL('../stores/tasks.js', import.meta.url), 'utf8')
-  const service = await readFile(new URL('../../../backend/modules/task/src/main/java/com/salarytracker/task/TaskService.java', import.meta.url), 'utf8')
+  const service = await readFile(new URL('../../../backend/modules/task/src/main/java/com/salarytracker/task/TaskBatchAndRecurrenceService.java', import.meta.url), 'utf8')
   assert.match(workspaceView, /class="clone-batch-panel"/)
   assert.match(workspaceView, /已选择 <b>\{\{ selectedIds\.size \}\}<\/b> 项/)
   assert.match(workspaceView, /clone-batch-backdrop/)
@@ -428,7 +428,7 @@ test('标签 +N 悬浮展开隐藏标签，行内日期弹层支持时间段与�
 })
 
 test('普通清单视图的更多菜单按路由区分动作并可打开当前清单动态', async () => {
-  const service = await readFile(new URL('../../../backend/modules/task/src/main/java/com/salarytracker/task/TaskService.java', import.meta.url), 'utf8')
+  const service = await readFile(new URL('../../../backend/modules/task/src/main/java/com/salarytracker/task/TaskQueryService.java', import.meta.url), 'utf8')
   assert.match(workspaceView, /v-if="isOrdinaryTaskListView"[\s\S]*添加分组[\s\S]*共享<\/button>\n        <\/template>\n        <button v-if="isOrdinaryTaskListView \|\| route\.name === 'tasks-inbox'"[\s\S]*清单动态/)
   assert.match(workspaceView, /const currentTaskList = computed\(\(\) => route\.name === "tasks-list"/)
   assert.match(workspaceView, /function openListActivity\(\)[\s\S]*route\.name === "tasks-inbox" \? store\.inbox : currentTaskList\.value/)
