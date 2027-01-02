@@ -76,11 +76,11 @@ public class TaskStatsService {
         // 单次条件聚合替代原先 5 次 task 全量/范围扫描（total, completed, todayCompleted, baseCompleted, minCreatedAt）
         Object[] taskAgg = jdbc.queryForObject(
                 "SELECT COUNT(*), " +
-                        "COALESCE(SUM(status='COMPLETED'),0), " +
-                        "COALESCE(SUM(completed_at>=? AND completed_at<?),0), " +
-                        "COALESCE(SUM(status='COMPLETED' AND completed_at<?),0), " +
-                        "MIN(created_at) " +
-                        "FROM task WHERE user_id=? AND deleted=0",
+                        "COALESCE(SUM(t.status='COMPLETED'),0), " +
+                        "COALESCE(SUM(t.completed_at>=? AND t.completed_at<?),0), " +
+                        "COALESCE(SUM(t.status='COMPLETED' AND t.completed_at<?),0), " +
+                        "MIN(t.created_at) " +
+                        "FROM task t JOIN task_list l ON l.id=t.list_id WHERE t.user_id=? AND t.deleted=0 AND l.deleted=0",
                 (rs, rowNum) -> new Object[]{
                         rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4), rs.getTimestamp(5)
                 },
@@ -185,15 +185,15 @@ public class TaskStatsService {
         // 7 条 COUNT(*) 合并为单条条件聚合 SQL，同时限定在 [prevFromAt, toAt) 窗口内扫描
         long[] pageCounts = jdbc.queryForObject(
                 "SELECT " +
-                        "COALESCE(SUM(status='COMPLETED' AND completed_at>=? AND completed_at<?),0), " +
-                        "COALESCE(SUM(status='COMPLETED' AND completed_at>=? AND completed_at<? AND due_at IS NOT NULL AND completed_at>due_at),0), " +
-                        "COALESCE(SUM(status='COMPLETED' AND completed_at>=? AND completed_at<? AND due_at IS NOT NULL AND completed_at<=due_at),0), " +
-                        "COALESCE(SUM(status='COMPLETED' AND completed_at>=? AND completed_at<? AND due_at IS NULL),0), " +
-                        "COALESCE(SUM(status<>'COMPLETED' AND abandoned_at IS NULL AND due_at>=? AND due_at<?),0), " +
-                        "COALESCE(SUM(status='COMPLETED' AND completed_at>=? AND completed_at<?),0), " +
-                        "COALESCE(SUM(status<>'COMPLETED' AND abandoned_at IS NULL AND due_at>=? AND due_at<?),0) " +
-                        "FROM task WHERE user_id=? AND deleted=0 " +
-                        "AND ((completed_at>=? AND completed_at<?) OR (due_at>=? AND due_at<?))",
+                        "COALESCE(SUM(t.status='COMPLETED' AND t.completed_at>=? AND t.completed_at<?),0), " +
+                        "COALESCE(SUM(t.status='COMPLETED' AND t.completed_at>=? AND t.completed_at<? AND t.due_at IS NOT NULL AND t.completed_at>t.due_at),0), " +
+                        "COALESCE(SUM(t.status='COMPLETED' AND t.completed_at>=? AND t.completed_at<? AND t.due_at IS NOT NULL AND t.completed_at<=t.due_at),0), " +
+                        "COALESCE(SUM(t.status='COMPLETED' AND t.completed_at>=? AND t.completed_at<? AND t.due_at IS NULL),0), " +
+                        "COALESCE(SUM(t.status<>'COMPLETED' AND t.abandoned_at IS NULL AND t.due_at>=? AND t.due_at<?),0), " +
+                        "COALESCE(SUM(t.status='COMPLETED' AND t.completed_at>=? AND t.completed_at<?),0), " +
+                        "COALESCE(SUM(t.status<>'COMPLETED' AND t.abandoned_at IS NULL AND t.due_at>=? AND t.due_at<?),0) " +
+                        "FROM task t JOIN task_list l ON l.id=t.list_id WHERE t.user_id=? AND t.deleted=0 AND l.deleted=0 " +
+                        "AND ((t.completed_at>=? AND t.completed_at<?) OR (t.due_at>=? AND t.due_at<?))",
                 (rs, rowNum) -> new long[]{
                         rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4),
                         rs.getLong(5), rs.getLong(6), rs.getLong(7)
@@ -306,15 +306,15 @@ public class TaskStatsService {
                     userId, from, to);
         } else if ("PRIORITY".equals(groupMode)) {
             Map<String, String> labels = Map.of("HIGH", "高优先级", "MEDIUM", "中优先级", "LOW", "低优先级", "NONE", "无优先级");
-            jdbc.query("SELECT priority, COUNT(*) c FROM task WHERE user_id=? AND deleted=0 AND status='COMPLETED' " +
-                            "AND completed_at>=? AND completed_at<? GROUP BY priority ORDER BY c DESC",
+            jdbc.query("SELECT t.priority, COUNT(*) c FROM task t JOIN task_list l ON l.id=t.list_id WHERE t.user_id=? AND t.deleted=0 AND l.deleted=0 AND t.status='COMPLETED' " +
+                            "AND t.completed_at>=? AND t.completed_at<? GROUP BY t.priority ORDER BY c DESC",
                     row -> {
                         String key = row.getString(1) == null ? "NONE" : row.getString(1);
                         slices.add(new Slice(key, labels.getOrDefault(key, key), SLICE_COLORS.get(slices.size() % SLICE_COLORS.size()), row.getLong(2)));
                     }, userId, from, to);
         } else {
             jdbc.query("SELECT l.public_id, l.name, l.color, COUNT(*) c FROM task t " +
-                            "JOIN task_list l ON l.id=t.list_id WHERE t.user_id=? AND t.deleted=0 " +
+                            "JOIN task_list l ON l.id=t.list_id WHERE t.user_id=? AND t.deleted=0 AND l.deleted=0 " +
                             "AND t.status='COMPLETED' AND t.completed_at>=? AND t.completed_at<? " +
                             "GROUP BY l.id, l.public_id, l.name, l.color ORDER BY c DESC",
                     row -> { slices.add(new Slice(row.getString(1), row.getString(2), color(row.getString(3), slices.size()), row.getLong(4))); },

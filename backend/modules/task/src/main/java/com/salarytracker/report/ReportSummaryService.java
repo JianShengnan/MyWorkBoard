@@ -56,20 +56,28 @@ public class ReportSummaryService {
     private String generate(long userId, String periodType, LocalDate start) {
         ReportService.Report report = reports.build(userId, periodType, start);
         String prompt = buildPrompt(report);
-        String content;
+        LlmGateway.ChatResponse response = null;
+        String content = null;
+        boolean usedFallback = false;
         try {
-            LlmGateway.ChatResponse response = llm.chat(prompt);
+            response = llm.chat(prompt);
             content = response == null ? null : response.content();
         } catch (RuntimeException exception) {
             log.warn("周期总结生成失败 user={} type={}：{}", userId, periodType, exception.getMessage());
+            usedFallback = true;
             content = fallback(report);
         }
-        if (content == null || content.isBlank()) content = fallback(report);
+        if (response == null || !response.configured() || content == null || content.isBlank()) {
+            usedFallback = true;
+            content = fallback(report);
+        }
         content = content.trim();
-        jdbc.update("INSERT INTO report_summary(user_id,period_type,period_start,content,model) VALUES(?,?,?,?,?) " +
-                        "ON DUPLICATE KEY UPDATE content=VALUES(content),model=VALUES(model)," +
-                        "generated_at=CURRENT_TIMESTAMP(3)",
-                userId, normalize(periodType), Date.valueOf(start), content, "deepseek");
+        if (response != null && response.configured() && !usedFallback) {
+            jdbc.update("INSERT INTO report_summary(user_id,period_type,period_start,content,model) VALUES(?,?,?,?,?) " +
+                            "ON DUPLICATE KEY UPDATE content=VALUES(content),model=VALUES(model)," +
+                            "generated_at=CURRENT_TIMESTAMP(3)",
+                    userId, normalize(periodType), Date.valueOf(start), content, "deepseek");
+        }
         return content;
     }
 
@@ -108,7 +116,7 @@ public class ReportSummaryService {
 
                 数据：
                 %s
-                """.formatted("月" .equals(report.periodType()) ? "月" : "周", data);
+                """.formatted("MONTH".equalsIgnoreCase(report.periodType()) ? "月" : "周", data);
     }
 
     /** 模型不可用时的兜底：用模板把关键数字讲清楚，至少不会是一片空白。 */

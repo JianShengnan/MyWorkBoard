@@ -116,8 +116,9 @@ public class TaskReminderService {
     public TaskModels.InboxUnread unread() {
         long unread = jdbc.queryForObject("SELECT COUNT(*) FROM task_inbox_message WHERE user_id=? AND read_at IS NULL " +
                 "AND (expires_at IS NULL OR expires_at>CURRENT_TIMESTAMP(3))", Long.class, currentUser.id());
-        long overdue = jdbc.queryForObject("SELECT COUNT(*) FROM task WHERE user_id=? AND deleted=FALSE AND status='OPEN' " +
-                "AND due_at<CURRENT_TIMESTAMP(3)", Long.class, currentUser.id());
+        long overdue = jdbc.queryForObject("SELECT COUNT(*) FROM task t JOIN task_list l ON l.id=t.list_id " +
+                "WHERE t.user_id=? AND t.deleted=FALSE AND l.deleted=FALSE AND t.status='OPEN' " +
+                "AND t.due_at<CURRENT_TIMESTAMP(3)", Long.class, currentUser.id());
         return new TaskModels.InboxUnread(unread, overdue);
     }
 

@@ -5,6 +5,8 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.salarytracker.identity.CurrentUserResolver;
 import com.salarytracker.platform.ConflictException;
+import com.salarytracker.platform.HolidaysRefreshedEvent;
+import org.springframework.context.event.EventListener;
 import com.salarytracker.worktime.WorktimeModels.Basis;
 import com.salarytracker.worktime.WorktimeModels.DeletedResource;
 import com.salarytracker.worktime.WorktimeModels.MonthlySalary;
@@ -57,6 +59,11 @@ public class WorktimeService {
         this.objectMapper = objectMapper;
         this.currentUser = currentUser;
         this.workdayCalendar = new WorkdayCalendar(jdbcTemplate, objectMapper);
+    }
+
+    @EventListener
+    public void onHolidaysRefreshed(HolidaysRefreshedEvent event) {
+        if (event != null) workdayCalendar.evictYear(event.year());
     }
 
     public Settings readSettings() {

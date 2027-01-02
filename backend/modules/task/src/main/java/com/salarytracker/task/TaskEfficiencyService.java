@@ -82,8 +82,13 @@ public class TaskEfficiencyService {
     public FocusSettings focusSettings() {
         long userId = currentUser.id();
         ensureFocusSettings(userId);
-        return jdbc.queryForObject("SELECT focus_minutes,short_break_minutes,long_break_minutes,long_break_interval," +
+        List<FocusSettings> rows = jdbc.query("SELECT focus_minutes,short_break_minutes,long_break_minutes,long_break_interval," +
                         "auto_start_break,auto_start_next,revision FROM focus_setting WHERE user_id=?",
+                (row, index) -> new FocusSettings(row.getInt(1), row.getInt(2), row.getInt(3), row.getInt(4),
+                        row.getBoolean(5), row.getBoolean(6), row.getLong(7)), userId);
+        if (!rows.isEmpty()) return rows.get(0);
+        return jdbc.queryForObject("SELECT focus_minutes,short_break_minutes,long_break_minutes,long_break_interval," +
+                        "auto_start_break,auto_start_next,revision FROM focus_setting WHERE user_id=? FOR SHARE",
                 (row, index) -> new FocusSettings(row.getInt(1), row.getInt(2), row.getInt(3), row.getInt(4),
                         row.getBoolean(5), row.getBoolean(6), row.getLong(7)), userId);
     }
@@ -187,8 +192,19 @@ public class TaskEfficiencyService {
                     Timestamp.from(started), ended == null ? null : Timestamp.from(ended), status,
                     optional(command == null ? null : command.deviceLabel(), 120), note, opKey);
         } catch (DuplicateKeyException exception) {
-            FocusSession running = currentFocus();
-            if (running != null) throw new ConflictException("已有进行中的专注", running.revision());
+            // 优先按幂等键重放（同一请求并发到达），使用当前读避免 REPEATABLE READ 快照遮蔽刚提交的行
+            List<FocusSession> concurrentReplay = jdbc.query("SELECT f.*,t.public_id task_public_id,t.title task_title," +
+                            "h.public_id habit_public_id,h.name habit_title FROM focus_session f " +
+                            "LEFT JOIN task t ON t.id=f.task_id LEFT JOIN habit h ON h.id=f.habit_id " +
+                            "WHERE f.user_id=? AND f.client_op_key=? FOR SHARE",
+                    (row, index) -> focusSession(row), userId, opKey);
+            if (!concurrentReplay.isEmpty()) return concurrentReplay.get(0);
+            List<FocusSession> runningRows = jdbc.query("SELECT f.*,t.public_id task_public_id,t.title task_title," +
+                            "h.public_id habit_public_id,h.name habit_title FROM focus_session f " +
+                            "LEFT JOIN task t ON t.id=f.task_id LEFT JOIN habit h ON h.id=f.habit_id " +
+                            "WHERE f.running_user_id=? FOR SHARE",
+                    (row, index) -> focusSession(row), userId);
+            if (!runningRows.isEmpty()) throw new ConflictException("已有进行中的专注", runningRows.get(0).revision());
             throw exception;
         }
         // 任务累计专注时长要用真实时长，不能跟着 planned 一起被 180 截断
@@ -1249,7 +1265,17 @@ public class TaskEfficiencyService {
     private void ensureFocusSettings(long userId) {
         if (initializedFocusUsers.contains(userId)) return;
         jdbc.update("INSERT IGNORE INTO focus_setting(user_id) VALUES(?)", userId);
-        initializedFocusUsers.add(userId);
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                    new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            initializedFocusUsers.add(userId);
+                        }
+                    });
+        } else {
+            initializedFocusUsers.add(userId);
+        }
     }
 
     private Long taskId(long userId, String publicId) {

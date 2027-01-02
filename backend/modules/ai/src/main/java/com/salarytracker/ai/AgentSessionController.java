@@ -147,10 +147,22 @@ public class AgentSessionController {
     public SseEmitter stream(@PathVariable String sessionId, @RequestBody TurnCommand command) {
         SseEmitter emitter = new SseEmitter(70_000L);
         SseTurnEvents events = new SseTurnEvents(emitter, mapper);
+        java.util.concurrent.atomic.AtomicReference<String> turnIdRef =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        emitter.onCompletion(() -> turns.unsubscribe(turnIdRef.get(), events));
+        emitter.onTimeout(() -> {
+            turns.unsubscribe(turnIdRef.get(), events);
+            events.close();
+        });
+        emitter.onError(ignored -> {
+            turns.unsubscribe(turnIdRef.get(), events);
+            events.close();
+        });
         try {
-            turns.start(sessionId,
+            AgentTurnService.TurnStart started = turns.start(sessionId,
                     command == null ? null : command.clientRequestId(),
                     command == null ? "" : command.message(), command != null && command.deepThinking(), events);
+            if (started != null) turnIdRef.set(started.turnId());
         } catch (Exception exception) {
             events.failed("", exception.getMessage() == null ? "无法创建 turn" : exception.getMessage());
             events.close();

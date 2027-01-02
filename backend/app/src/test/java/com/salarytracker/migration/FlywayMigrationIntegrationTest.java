@@ -34,10 +34,17 @@ class FlywayMigrationIntegrationTest {
         flyway.migrate();
         flyway.validate();
 
-        assertEquals("76", flyway.info().current().getVersion().getVersion());
+        assertEquals("77", flyway.info().current().getVersion().getVersion());
         try (Connection connection = DriverManager.getConnection(
                 MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
              var statement = connection.createStatement()) {
+            assertEquals("utf8mb4_0900_ai_ci", scalarString(statement,
+                    "SELECT TABLE_COLLATION FROM information_schema.tables " +
+                            "WHERE table_schema = DATABASE() AND table_name = 'agent_session'"));
+            assertEquals(0L, scalar(statement,
+                    "SELECT COUNT(*) FROM information_schema.tables " +
+                            "WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE' " +
+                            "AND table_name <> 'flyway_schema_history' AND table_collation = 'utf8mb4_unicode_ci'"));
             assertTrue(tableExists(connection, "work_record"));
             assertEquals(39L, scalar(statement, "SELECT COUNT(*) FROM holiday WHERE year_key=2026"));
             assertTrue(tableExists(connection, "ledger_transaction"));
@@ -130,7 +137,7 @@ class FlywayMigrationIntegrationTest {
         flyway.migrate();
         flyway.validate();
 
-        assertEquals("76", flyway.info().current().getVersion().getVersion());
+        assertEquals("77", flyway.info().current().getVersion().getVersion());
         try (Connection connection = DriverManager.getConnection(
                 MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
              var statement = connection.createStatement()) {
@@ -161,6 +168,13 @@ class FlywayMigrationIntegrationTest {
         try (ResultSet result = statement.executeQuery(sql)) {
             assertTrue(result.next());
             return result.getLong(1);
+        }
+    }
+
+    private String scalarString(java.sql.Statement statement, String sql) throws Exception {
+        try (ResultSet result = statement.executeQuery(sql)) {
+            assertTrue(result.next());
+            return result.getString(1);
         }
     }
 

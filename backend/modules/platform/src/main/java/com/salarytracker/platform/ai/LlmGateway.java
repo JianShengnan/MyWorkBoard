@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.salarytracker.platform.UpstreamException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -25,12 +26,25 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.io.BufferedReader;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @Service
 public class LlmGateway {
+    private static final int MAX_ERROR_BODY_BYTES = 64 * 1024;
+    private static final ScheduledExecutorService STREAM_TIMEOUT_SCHEDULER =
+            Executors.newSingleThreadScheduledExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "llm-stream-timeout");
+                thread.setDaemon(true);
+                return thread;
+            });
     private static final String DSML_MARKER = "<|DSML|";
     private static final Pattern DSML_MARKER_VARIANT = Pattern.compile(
             "\\\\?<\\s*(/?)\\s*(?:\\|+|｜+)\\s*DSML\\s*(?:\\|+|｜+)\\s*",
@@ -166,43 +180,67 @@ public class LlmGateway {
                     .header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
                     .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(payload)));
             if (config.apiKey() != null && !config.apiKey().isBlank()) request.header("Authorization", "Bearer " + config.apiKey());
-            HttpResponse<java.io.InputStream> response = streamingClient.send(request.build(),
+            HttpResponse<InputStream> response = streamingClient.send(request.build(),
                     HttpResponse.BodyHandlers.ofInputStream());
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                String body = new String(response.body().readAllBytes(), StandardCharsets.UTF_8);
-                throw upstreamError(body, response.statusCode());
-            }
-            try (BufferedReader reader = new BufferedReader(new InputStreamReader(response.body(), StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    if (!line.startsWith("data:")) continue;
-                    String data = line.substring(5).trim();
-                    if (data.isEmpty() || "[DONE]".equals(data)) continue;
-                    JsonNode chunk = mapper.readTree(data);
-                    JsonNode usageNode = chunk.path("usage");
-                    if (!usageNode.isMissingNode() && !usageNode.isNull()) usage = tokenUsage(usageNode);
-                    JsonNode delta = chunk.path("choices").path(0).path("delta");
-                    String reasoningPart = delta.path("reasoning_content").asText("");
-                    if (!reasoningPart.isEmpty()) {
-                        if (firstTokenMs == 0) firstTokenMs = elapsedMs(startedAt);
-                        reasoningContent.append(reasoningPart);
-                        reasoningConsumer.accept(reasoningPart);
-                    }
-                    String part = delta.path("content").asText("");
-                    if (!part.isEmpty()) {
-                        if (firstTokenMs == 0) firstTokenMs = elapsedMs(startedAt);
-                        content.append(part);
-                        contentFilter.accept(part);
-                    }
-                    for (JsonNode call : delta.path("tool_calls")) {
-                        int index = call.path("index").asInt(calls.size());
-                        ToolCallBuilder builder = calls.computeIfAbsent(index, ignored -> new ToolCallBuilder());
-                        if (!call.path("id").asText("").isEmpty()) builder.id.append(call.path("id").asText());
-                        JsonNode function = call.path("function");
-                        if (!function.path("name").asText("").isEmpty()) builder.name.append(function.path("name").asText());
-                        if (!function.path("arguments").asText("").isEmpty()) builder.arguments.append(function.path("arguments").asText());
-                    }
+                try (InputStream errorStream = response.body()) {
+                    String body = new String(errorStream.readNBytes(MAX_ERROR_BODY_BYTES), StandardCharsets.UTF_8);
+                    throw new UpstreamException(upstreamErrorMessage(body, response.statusCode()));
                 }
+            }
+            AtomicBoolean timedOut = new AtomicBoolean();
+            try (InputStream stream = response.body();
+                 BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+                ScheduledFuture<?> timeoutTask = STREAM_TIMEOUT_SCHEDULER.schedule(() -> {
+                    timedOut.set(true);
+                    try {
+                        stream.close();
+                    } catch (Exception ignored) {
+                        // Stream may already be closed.
+                    }
+                }, Math.max(1_000L, config.timeoutMs()), TimeUnit.MILLISECONDS);
+                try {
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        if (!line.startsWith("data:")) continue;
+                        String data = line.substring(5).trim();
+                        if (data.isEmpty() || "[DONE]".equals(data)) continue;
+                        JsonNode chunk = mapper.readTree(data);
+                        JsonNode usageNode = chunk.path("usage");
+                        if (!usageNode.isMissingNode() && !usageNode.isNull()) usage = tokenUsage(usageNode);
+                        JsonNode delta = chunk.path("choices").path(0).path("delta");
+                        String reasoningPart = delta.path("reasoning_content").asText("");
+                        if (!reasoningPart.isEmpty()) {
+                            if (firstTokenMs == 0) firstTokenMs = elapsedMs(startedAt);
+                            reasoningContent.append(reasoningPart);
+                            reasoningConsumer.accept(reasoningPart);
+                        }
+                        String part = delta.path("content").asText("");
+                        if (!part.isEmpty()) {
+                            if (firstTokenMs == 0) firstTokenMs = elapsedMs(startedAt);
+                            content.append(part);
+                            contentFilter.accept(part);
+                        }
+                        for (JsonNode call : delta.path("tool_calls")) {
+                            int index = call.path("index").asInt(calls.size());
+                            ToolCallBuilder builder = calls.computeIfAbsent(index, ignored -> new ToolCallBuilder());
+                            if (!call.path("id").asText("").isEmpty()) builder.id.append(call.path("id").asText());
+                            JsonNode function = call.path("function");
+                            if (!function.path("name").asText("").isEmpty()) builder.name.append(function.path("name").asText());
+                            if (!function.path("arguments").asText("").isEmpty()) builder.arguments.append(function.path("arguments").asText());
+                        }
+                    }
+                } finally {
+                    timeoutTask.cancel(false);
+                }
+                if (timedOut.get()) {
+                    throw new UpstreamException("DeepSeek 流式响应超时，请稍后重试");
+                }
+            } catch (Exception exception) {
+                if (timedOut.get()) {
+                    throw new UpstreamException("DeepSeek 流式响应超时，请稍后重试", exception);
+                }
+                throw exception;
             }
             List<AgentToolCall> providerCalls = calls.values().stream().map(ToolCallBuilder::build).toList();
             ParsedContent parsed = parseContent(content.toString(), providerCalls);
@@ -210,10 +248,10 @@ public class LlmGateway {
             return new AgentTurn(parsed.content(), parsed.toolCalls(), config.endpoint(), true, usage,
                     elapsedMs(startedAt), firstTokenMs,
                     reasoningContent.isEmpty() ? null : reasoningContent.toString());
-        } catch (IllegalStateException exception) {
+        } catch (UpstreamException | IllegalStateException exception) {
             throw exception;
         } catch (Exception exception) {
-            throw new IllegalStateException("DeepSeek 流式响应失败，请稍后重试", exception);
+            throw new UpstreamException("DeepSeek 流式响应失败，请稍后重试", exception);
         }
     }
 
@@ -317,6 +355,10 @@ public class LlmGateway {
     }
 
     private IllegalStateException upstreamError(String body, int status) {
+        return new IllegalStateException(upstreamErrorMessage(body, status));
+    }
+
+    private String upstreamErrorMessage(String body, int status) {
         String detail = "";
         try {
             JsonNode root = mapper.readTree(body);
@@ -329,7 +371,7 @@ public class LlmGateway {
                     ? "DeepSeek API 密钥无效或已过期"
                     : "DeepSeek 暂时不可用，请稍后重试";
         }
-        return new IllegalStateException(detail);
+        return detail;
     }
 
     private String execute(ChatCompletionRequest payload) {

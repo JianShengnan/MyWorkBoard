@@ -72,6 +72,12 @@ public class AgentTurnService {
         this.traces = traces;
     }
 
+    public void unsubscribe(String turnId, TurnEvents events) {
+        if (turnId != null && !turnId.isBlank() && events != null) {
+            subscribers.remove(turnId, events);
+        }
+    }
+
     public TurnStart start(String sessionId, String clientRequestId, String message, boolean deepThinking,
                            TurnEvents events) {
         AgentTurnRepository.AgentTurnView turn = enqueue(sessionId, clientRequestId, message, deepThinking, null);

@@ -155,9 +155,10 @@ public class TaskEnhancementService {
         String query = text(raw).trim();
         if (query.isEmpty() || query.length() > 200) throw new IllegalArgumentException("搜索词长度应为 1-200");
         String like = "%" + query.replace("%", "\\%").replace("_", "\\_") + "%";
-        List<String> ids = jdbc.query("SELECT public_id FROM task WHERE user_id=? AND deleted=FALSE " +
-                        "AND (MATCH(title,description) AGAINST (? IN NATURAL LANGUAGE MODE) " +
-                        "OR title LIKE ? OR description LIKE ?) ORDER BY updated_at DESC LIMIT 100",
+        List<String> ids = jdbc.query("SELECT t.public_id FROM task t JOIN task_list l ON l.id=t.list_id " +
+                        "WHERE t.user_id=? AND t.deleted=FALSE AND l.deleted=FALSE " +
+                        "AND (MATCH(t.title,t.description) AGAINST (? IN NATURAL LANGUAGE MODE) " +
+                        "OR t.title LIKE ? OR t.description LIKE ?) ORDER BY t.updated_at DESC LIMIT 100",
                 (r, n) -> r.getString(1), currentUser.id(), query, like, like);
         List<TaskModels.TaskItem> taskRows = tasks.getBatch(ids);
         List<TaskModels.TaskList> lists = tasks.listLists().stream().filter(v -> contains(v.name(), query)).limit(30).toList();
@@ -171,17 +172,17 @@ public class TaskEnhancementService {
         if (end.isBefore(start) || end.isAfter(start.plusYears(1))) throw new IllegalArgumentException("统计范围无效");
         long userId = currentUser.id();
         Object[] bounds = { userId, start, end.plusDays(1) };
-        long created = count("SELECT COUNT(*) FROM task WHERE user_id=? AND deleted=FALSE AND created_at>=? AND created_at<?", bounds);
-        long completed = count("SELECT COUNT(*) FROM task WHERE user_id=? AND deleted=FALSE AND status='COMPLETED' AND completed_at>=? AND completed_at<?", bounds);
-        long overdue = count("SELECT COUNT(*) FROM task WHERE user_id=? AND deleted=FALSE AND status='COMPLETED' AND completed_at>=? AND completed_at<? AND due_at<completed_at", bounds);
-        Double hours = jdbc.queryForObject("SELECT COALESCE(AVG(TIMESTAMPDIFF(SECOND,created_at,completed_at))/3600,0) FROM task WHERE user_id=? AND deleted=FALSE AND status='COMPLETED' AND completed_at>=? AND completed_at<?", Double.class, bounds);
+        long created = count("SELECT COUNT(*) FROM task t JOIN task_list l ON l.id=t.list_id WHERE t.user_id=? AND t.deleted=FALSE AND l.deleted=FALSE AND t.created_at>=? AND t.created_at<?", bounds);
+        long completed = count("SELECT COUNT(*) FROM task t JOIN task_list l ON l.id=t.list_id WHERE t.user_id=? AND t.deleted=FALSE AND l.deleted=FALSE AND t.status='COMPLETED' AND t.completed_at>=? AND t.completed_at<?", bounds);
+        long overdue = count("SELECT COUNT(*) FROM task t JOIN task_list l ON l.id=t.list_id WHERE t.user_id=? AND t.deleted=FALSE AND l.deleted=FALSE AND t.status='COMPLETED' AND t.completed_at>=? AND t.completed_at<? AND t.due_at<t.completed_at", bounds);
+        Double hours = jdbc.queryForObject("SELECT COALESCE(AVG(TIMESTAMPDIFF(SECOND,t.created_at,t.completed_at))/3600,0) FROM task t JOIN task_list l ON l.id=t.list_id WHERE t.user_id=? AND t.deleted=FALSE AND l.deleted=FALSE AND t.status='COMPLETED' AND t.completed_at>=? AND t.completed_at<?", Double.class, bounds);
         Integer focus = jdbc.queryForObject("SELECT COALESCE(SUM(actual_minutes),0) FROM focus_session WHERE user_id=? AND status='COMPLETED' AND started_at>=? AND started_at<?", Integer.class, bounds);
-        long total = created + count("SELECT COUNT(*) FROM task WHERE user_id=? AND created_at<? AND status='OPEN' AND deleted=FALSE", userId, start);
+        long total = created + count("SELECT COUNT(*) FROM task t JOIN task_list l ON l.id=t.list_id WHERE t.user_id=? AND t.created_at<? AND t.status='OPEN' AND t.deleted=FALSE AND l.deleted=FALSE", userId, start);
         return new Stats(start.toString(), end.toString(), created, completed, overdue, total == 0 ? 0 : completed * 100d / total,
                 hours == null ? 0 : hours, focus == null ? 0 : focus,
-                grouped("SELECT priority,COUNT(*) c FROM task WHERE user_id=? AND deleted=FALSE GROUP BY priority", userId),
-                grouped("SELECT l.name,COUNT(*) c FROM task t JOIN task_list l ON l.id=t.list_id WHERE t.user_id=? AND t.deleted=FALSE GROUP BY l.id,l.name", userId),
-                grouped("SELECT g.name,COUNT(*) c FROM task_tag_link x JOIN task_tag g ON g.id=x.tag_id JOIN task t ON t.id=x.task_id WHERE t.user_id=? AND t.deleted=FALSE GROUP BY g.id,g.name", userId));
+                grouped("SELECT t.priority,COUNT(*) c FROM task t JOIN task_list l ON l.id=t.list_id WHERE t.user_id=? AND t.deleted=FALSE AND l.deleted=FALSE GROUP BY t.priority", userId),
+                grouped("SELECT l.name,COUNT(*) c FROM task t JOIN task_list l ON l.id=t.list_id WHERE t.user_id=? AND t.deleted=FALSE AND l.deleted=FALSE GROUP BY l.id,l.name", userId),
+                grouped("SELECT g.name,COUNT(*) c FROM task_tag_link x JOIN task_tag g ON g.id=x.tag_id JOIN task t ON t.id=x.task_id JOIN task_list l ON l.id=t.list_id WHERE t.user_id=? AND t.deleted=FALSE AND l.deleted=FALSE GROUP BY g.id,g.name", userId));
     }
 
     public ParsedDraft parse(ParseCommand command) {
@@ -205,7 +206,9 @@ public class TaskEnhancementService {
     public ImportPreview preview(MultipartFile file) throws Exception {
         if (file == null || file.isEmpty()) throw new IllegalArgumentException("请选择导入文件");
         if (file.getSize() > MAX_BYTES) throw new IllegalArgumentException("导入文件不能超过 10 MB");
-        String name = text(file.getOriginalFilename()); String lower = name.toLowerCase(Locale.ROOT);
+        String name = text(file.getOriginalFilename());
+        if (name.length() > 255) name = name.substring(0, 255);
+        String lower = name.toLowerCase(Locale.ROOT);
         List<TaskImportParser.RawRow> raw = lower.endsWith(".csv") ? TaskImportParser.csv(file.getBytes()) : lower.endsWith(".ics") ? icsRows(file.getBytes())
                 : lower.endsWith(".xlsx") || lower.endsWith(".xls") ? TaskImportParser.excel(file.getBytes())
                 : throwUnsupported();
@@ -234,7 +237,7 @@ public class TaskEnhancementService {
         Map<String,String> tags=new LinkedHashMap<>(); tasks.listTags().forEach(v->tags.put(v.name().toLowerCase(Locale.ROOT),v.publicId()));
         int created=0, skipped=0;
         for(ImportRow row:rows){ if("ERROR".equals(row.state()) || ("DUPLICATE".equals(row.state()) && !Boolean.FALSE.equals(command.skipDuplicates()))){skipped++;continue;}
-            String list=lists.get(row.listName().toLowerCase(Locale.ROOT)); if(list==null){var made=tasks.createList(new TaskModels.TaskListCommand(row.listName(),null,null,null,false),"task-import-list-"+command.previewId()+"-"+row.listName());list=made.publicId();lists.put(row.listName().toLowerCase(Locale.ROOT),list);}
+            String list=lists.get(row.listName().toLowerCase(Locale.ROOT)); if(list==null){var made=tasks.createList(new TaskModels.TaskListCommand(row.listName(),null,null,null,false),"task-import-list-"+command.previewId()+"-"+shortSha256(row.listName()));list=made.publicId();lists.put(row.listName().toLowerCase(Locale.ROOT),list);}
             List<String>tagIds=new ArrayList<>();for(String tagName:row.tags()){String tag=tags.get(tagName.toLowerCase(Locale.ROOT));if(tag==null){var made=tasks.createTag(new TaskModels.TaskTagCommand(null,tagName,null,tags.size()));tag=made.publicId();tags.put(tagName.toLowerCase(Locale.ROOT),tag);}tagIds.add(tag);}
             List<TaskModels.ChecklistCommand>checklist=new ArrayList<>();int position=0;for(var item:row.checklist()==null?List.<TaskEnhancementModels.ChecklistItem>of():row.checklist()){checklist.add(new TaskModels.ChecklistCommand(null,item.title(),item.completed(),position++));}
             var made=tasks.create(new TaskModels.TaskCommand(list,row.title(),row.description(),row.priority(),row.startAt(),row.dueAt(),importAllDay(row.startAt(),row.dueAt()),"Asia/Shanghai",null,null,tagIds,checklist,row.rrule(),row.rrule().isBlank()?null:"DUE_DATE"),"task-import-"+command.previewId()+"-"+row.sheet()+"-"+row.rowNumber());if("COMPLETED".equals(row.status()))tasks.complete(made.publicId(),String.valueOf(made.revision()),importInstant(row.completedAt()));created++; }
@@ -284,15 +287,15 @@ public class TaskEnhancementService {
 
     private List<TaskModels.TaskItem> loadTasks(int limit, String status) {
         if (status == null) {
-            return tasks.getBatch(jdbc.query("SELECT public_id FROM task WHERE user_id=? AND deleted=FALSE ORDER BY updated_at DESC LIMIT ?",
+            return tasks.getBatch(jdbc.query("SELECT t.public_id FROM task t JOIN task_list l ON l.id=t.list_id WHERE t.user_id=? AND t.deleted=FALSE AND l.deleted=FALSE ORDER BY t.updated_at DESC LIMIT ?",
                     (r, n) -> r.getString(1), currentUser.id(), limit));
         }
-        return tasks.getBatch(jdbc.query("SELECT public_id FROM task WHERE user_id=? AND deleted=FALSE AND status=? ORDER BY updated_at DESC LIMIT ?",
+        return tasks.getBatch(jdbc.query("SELECT t.public_id FROM task t JOIN task_list l ON l.id=t.list_id WHERE t.user_id=? AND t.deleted=FALSE AND l.deleted=FALSE AND t.status=? ORDER BY t.updated_at DESC LIMIT ?",
                 (r, n) -> r.getString(1), currentUser.id(), status, limit));
     }
 
     private List<TaskModels.TaskItem> loadTasksExcludingStatus(int limit, String excludedStatus) {
-        return tasks.getBatch(jdbc.query("SELECT public_id FROM task WHERE user_id=? AND deleted=FALSE AND status<>? ORDER BY updated_at DESC LIMIT ?",
+        return tasks.getBatch(jdbc.query("SELECT t.public_id FROM task t JOIN task_list l ON l.id=t.list_id WHERE t.user_id=? AND t.deleted=FALSE AND l.deleted=FALSE AND t.status<>? ORDER BY t.updated_at DESC LIMIT ?",
                 (r, n) -> r.getString(1), currentUser.id(), excludedStatus, limit));
     }
 
@@ -302,7 +305,7 @@ public class TaskEnhancementService {
         args.add(currentUser.id());
         args.addAll(statuses);
         args.add(limit);
-        return tasks.getBatch(jdbc.query("SELECT public_id FROM task WHERE user_id=? AND deleted=FALSE AND status IN (" + placeholders + ") ORDER BY updated_at DESC LIMIT ?",
+        return tasks.getBatch(jdbc.query("SELECT t.public_id FROM task t JOIN task_list l ON l.id=t.list_id WHERE t.user_id=? AND t.deleted=FALSE AND l.deleted=FALSE AND t.status IN (" + placeholders + ") ORDER BY t.updated_at DESC LIMIT ?",
                 (r, n) -> r.getString(1), args.toArray()));
     }
     private SmartFilter filterForUser(String id){List<SmartFilter> rows=jdbc.query("SELECT * FROM task_filter WHERE public_id=? AND user_id=?",(r,n)->filter(r),id,currentUser.id());if(rows.isEmpty())throw new NotFoundException("智能清单不存在");return rows.get(0);}
@@ -442,7 +445,43 @@ public class TaskEnhancementService {
     private void validateFilterReferences(long user,ValidFilter v){for(String id:v.listIds)if(count("SELECT COUNT(*) FROM task_list WHERE user_id=? AND public_id=? AND deleted=FALSE",user,id)==0)throw new IllegalArgumentException("清单不存在");for(String id:v.tagIds)if(count("SELECT COUNT(*) FROM task_tag WHERE user_id=? AND public_id=? AND deleted=FALSE",user,id)==0)throw new IllegalArgumentException("标签不存在");validateRuleReferences(user,v.rules);}
     private void validateRuleReferences(long user,JsonNode node){if(node==null||node.isNull())return;if(node.has("op")){node.path("children").forEach(child->validateRuleReferences(user,child));return;}String field=node.path("field").asText();if(!List.of("listId","tagId").contains(field))return;String table="listId".equals(field)?"task_list":"task_tag";List<String>ids=new ArrayList<>();JsonNode value=node.path("value");if("IN".equalsIgnoreCase(node.path("operator").asText()))value.forEach(item->ids.add(item.asText()));else if(value.isTextual())ids.add(value.asText());for(String id:ids)if(count("SELECT COUNT(*) FROM "+table+" WHERE user_id=? AND public_id=? AND deleted=FALSE",user,id)==0)throw new IllegalArgumentException("筛选规则引用了不存在或不属于当前账号的清单/标签");}
     private Map<String,String> labels(String d){Map<String,String> m=new LinkedHashMap<>();if("LIST".equals(d))tasks.listLists().forEach(v->m.put(v.publicId(),v.name()));else if("TAG".equals(d)){tasks.listTags().forEach(v->m.put(v.publicId(),v.name()));m.put("NONE","无标签");}else{m.put("OPEN","待完成");m.put("COMPLETED","已完成");m.put("HIGH","高");m.put("MEDIUM","中");m.put("LOW","低");m.put("NONE","无优先级");}return m;}
-    private List<TaskImportParser.RawRow> icsRows(byte[] bytes){String content=decode(bytes).replace("\r\n ","");List<TaskImportParser.RawRow>out=new ArrayList<>();int row=0;for(String block:content.split("BEGIN:VEVENT")){if(!block.contains("END:VEVENT"))continue;Map<String,String>v=new LinkedHashMap<>();for(String line:block.split("\\R")){int p=line.indexOf(':');if(p>0)v.put(line.substring(0,p).split(";",2)[0],line.substring(p+1).trim());}v.put("标题",v.getOrDefault("SUMMARY",""));v.put("描述",v.getOrDefault("DESCRIPTION",""));v.put("到期时间",v.getOrDefault("DTEND",v.getOrDefault("DTSTART","")));out.add(new TaskImportParser.RawRow("ICS",++row,v));}return out;}
+    private List<TaskImportParser.RawRow> icsRows(byte[] bytes) {
+        String content = decode(bytes).replace("\r\n ", "");
+        List<TaskImportParser.RawRow> out = new ArrayList<>();
+        int row = 0;
+        int cursor = 0;
+        while (true) {
+            int begin = content.indexOf("BEGIN:VEVENT", cursor);
+            if (begin < 0) break;
+            int end = content.indexOf("END:VEVENT", begin);
+            if (end < 0) break;
+            if (row >= MAX_ROWS) throw new IllegalArgumentException("单次导入最多 " + MAX_ROWS + " 行");
+            String block = content.substring(begin + "BEGIN:VEVENT".length(), end);
+            cursor = end + "END:VEVENT".length();
+            Map<String, String> v = new LinkedHashMap<>();
+            for (String line : block.split("\\R")) {
+                int p = line.indexOf(':');
+                if (p > 0) v.put(line.substring(0, p).split(";", 2)[0], line.substring(p + 1).trim());
+            }
+            v.put("标题", v.getOrDefault("SUMMARY", ""));
+            v.put("描述", v.getOrDefault("DESCRIPTION", ""));
+            v.put("到期时间", v.getOrDefault("DTEND", v.getOrDefault("DTSTART", "")));
+            out.add(new TaskImportParser.RawRow("ICS", ++row, v));
+        }
+        return out;
+    }
+
+    private static String shortSha256(String input) {
+        try {
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(String.valueOf(input).toLowerCase(Locale.ROOT).getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(32);
+            for (int i = 0; i < 16; i++) hex.append(String.format("%02x", digest[i]));
+            return hex.toString();
+        } catch (Exception exception) {
+            throw new IllegalStateException("SHA-256 不可用", exception);
+        }
+    }
     private ImportRow normalize(TaskImportParser.RawRow r){
         String title=value(r.values(),"标题","任务","任务名称","title","SUMMARY"),desc=value(r.values(),"描述","备注","备注内容","description"),list=value(r.values(),"清单","清单名称","列表","项目","list");
         if(list.isBlank())list="收集箱";

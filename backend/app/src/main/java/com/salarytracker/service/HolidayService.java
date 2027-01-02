@@ -10,6 +10,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
+import com.salarytracker.platform.HolidaysRefreshedEvent;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,6 +49,7 @@ public class HolidayService {
     private final ObjectMapper objectMapper;
     private final KvEntryMapper kvEntryMapper;
     private final JdbcTemplate jdbcTemplate;
+    private final ApplicationEventPublisher eventPublisher;
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5))
             .followRedirects(HttpClient.Redirect.NORMAL)
@@ -57,14 +60,20 @@ public class HolidayService {
             .build();
 
     public HolidayService(ObjectMapper objectMapper, KvEntryMapper kvEntryMapper) {
-        this(objectMapper, kvEntryMapper, null);
+        this(objectMapper, kvEntryMapper, null, null);
+    }
+
+    public HolidayService(ObjectMapper objectMapper, KvEntryMapper kvEntryMapper, JdbcTemplate jdbcTemplate) {
+        this(objectMapper, kvEntryMapper, jdbcTemplate, null);
     }
 
     @Autowired
-    public HolidayService(ObjectMapper objectMapper, KvEntryMapper kvEntryMapper, JdbcTemplate jdbcTemplate) {
+    public HolidayService(ObjectMapper objectMapper, KvEntryMapper kvEntryMapper, JdbcTemplate jdbcTemplate,
+                          ApplicationEventPublisher eventPublisher) {
         this.objectMapper = objectMapper;
         this.kvEntryMapper = kvEntryMapper;
         this.jdbcTemplate = jdbcTemplate;
+        this.eventPublisher = eventPublisher;
     }
 
     /**
@@ -120,6 +129,7 @@ public class HolidayService {
         }
         HolidayResponse refreshed = new HolidayResponse(true, year, next, source);
         memoryCache.put(year, refreshed);
+        if (eventPublisher != null) eventPublisher.publishEvent(new HolidaysRefreshedEvent(year));
         return refreshed;
     }
 
@@ -257,6 +267,7 @@ public class HolidayService {
             try { jdbcTemplate.update("DELETE FROM holiday WHERE year_key = ?", year); }
             catch (Exception e) { log.debug("清除节假日表失败 year={}: {}", year, e.getMessage()); }
         }
+        if (eventPublisher != null) eventPublisher.publishEvent(new HolidaysRefreshedEvent(year));
     }
 
     private void upsertKv(String cacheKey, String compact) {

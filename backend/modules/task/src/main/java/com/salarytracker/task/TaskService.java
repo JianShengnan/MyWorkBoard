@@ -479,12 +479,12 @@ public class TaskService {
     public List<CalendarItem> calendarItems(Instant from, Instant to) {
         if (from == null || to == null || !to.isAfter(from)) throw new IllegalArgumentException("日历时间范围无效");
         if (to.isAfter(from.plusSeconds(370L * 24 * 60 * 60))) throw new IllegalArgumentException("日历查询范围不能超过 370 天");
-        return jdbcTemplate.query("SELECT public_id,title,status,priority,start_at,due_at,all_day,timezone,duration_minutes,revision " +
-                        "FROM task WHERE user_id=? AND deleted=FALSE AND COALESCE(item_kind,'TASK')<>'NOTE' AND status IN ('OPEN','COMPLETED') AND (" +
-                        "(status='OPEN' AND ((start_at IS NOT NULL AND start_at<? AND COALESCE(due_at,DATE_ADD(start_at,INTERVAL COALESCE(duration_minutes,0) MINUTE))>=?) " +
-                        "OR (start_at IS NULL AND due_at>=? AND due_at<?))) " +
-                        "OR (status='COMPLETED' AND COALESCE(completed_at,due_at,start_at)>=? AND COALESCE(completed_at,due_at,start_at)<?)" +
-                        ") ORDER BY COALESCE(start_at,due_at),id",
+        return jdbcTemplate.query("SELECT t.public_id,t.title,t.status,t.priority,t.start_at,t.due_at,t.all_day,t.timezone,t.duration_minutes,t.revision " +
+                        "FROM task t JOIN task_list l ON l.id=t.list_id WHERE t.user_id=? AND t.deleted=FALSE AND l.deleted=FALSE AND COALESCE(t.item_kind,'TASK')<>'NOTE' AND t.status IN ('OPEN','COMPLETED') AND (" +
+                        "(t.status='OPEN' AND ((t.start_at IS NOT NULL AND t.start_at<? AND COALESCE(t.due_at,DATE_ADD(t.start_at,INTERVAL COALESCE(t.duration_minutes,0) MINUTE))>=?) " +
+                        "OR (t.start_at IS NULL AND t.due_at>=? AND t.due_at<?))) " +
+                        "OR (t.status='COMPLETED' AND COALESCE(t.completed_at,t.due_at,t.start_at)>=? AND COALESCE(t.completed_at,t.due_at,t.start_at)<?)" +
+                        ") ORDER BY COALESCE(t.start_at,t.due_at),t.id",
                 (result, rowNum) -> new CalendarItem(result.getString("public_id"), result.getString("title"),
                         result.getString("status"), result.getString("priority"), instant(result.getTimestamp("start_at")),
                         instant(result.getTimestamp("due_at")), result.getBoolean("all_day"), result.getString("timezone"),
@@ -1731,21 +1731,43 @@ public class TaskService {
      * 多实例或重启后各进程各跑一次，INSERT IGNORE 本身幂等。
      */
     private void ensureDefaults(long userId) {
-        if (initializedUsers.contains(userId)) return;
+        if (initializedUsers.contains(userId)) {
+            List<Long> existing = jdbcTemplate.query(
+                    "SELECT id FROM task_list WHERE user_id = ? AND system_key = 'INBOX'",
+                    (rs, rowNum) -> rs.getLong(1), userId);
+            if (!existing.isEmpty()) return;
+            initializedUsers.remove(userId);
+        }
         jdbcTemplate.update("INSERT IGNORE INTO task_list (public_id, user_id, name, system_key, sort_order) " +
                 "VALUES (?, ?, '收集箱', 'INBOX', 0)", UUID.randomUUID().toString(), userId);
         Long inboxId = jdbcTemplate.queryForObject(
-                "SELECT id FROM task_list WHERE user_id = ? AND system_key = 'INBOX'", Long.class, userId);
+                "SELECT id FROM task_list WHERE user_id = ? AND system_key = 'INBOX' FOR SHARE", Long.class, userId);
         String timezone = jdbcTemplate.queryForObject("SELECT timezone FROM app_user WHERE id = ?", String.class, userId);
         jdbcTemplate.update("INSERT IGNORE INTO task_setting (user_id, default_list_id, default_view, week_start, timezone) " +
                 "VALUES (?, ?, 'INBOX', 1, ?)", userId, inboxId, timezone == null ? "Asia/Shanghai" : timezone);
-        initializedUsers.add(userId);
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                    new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            initializedUsers.add(userId);
+                        }
+                    });
+        } else {
+            initializedUsers.add(userId);
+        }
     }
 
     private long resolveListId(long userId, String publicId) {
         String requested = publicId;
         if (requested == null || requested.isBlank()) {
-            return jdbcTemplate.queryForObject("SELECT default_list_id FROM task_setting WHERE user_id = ?", Long.class, userId);
+            List<Long> rows = jdbcTemplate.query(
+                    "SELECT default_list_id FROM task_setting WHERE user_id = ?",
+                    (result, rowNum) -> result.getLong(1), userId);
+            if (!rows.isEmpty()) return rows.get(0);
+            return jdbcTemplate.queryForObject(
+                    "SELECT default_list_id FROM task_setting WHERE user_id = ? FOR SHARE",
+                    Long.class, userId);
         }
         List<Long> rows = jdbcTemplate.query("SELECT id FROM task_list WHERE public_id = ? AND user_id = ? AND deleted = FALSE",
                 (result, rowNum) -> result.getLong(1), validUuid(requested, "listId"), userId);
@@ -1831,9 +1853,13 @@ public class TaskService {
     }
 
     private TaskItem taskForUser(long userId, String publicId, boolean deleted) {
-        List<TaskItem> rows = jdbcTemplate.query("SELECT " + TASK_COLUMNS + TASK_FROM +
-                        "WHERE t.public_id = ? AND t.user_id = ? AND t.deleted = ? AND l.deleted = FALSE",
-                (result, rowNum) -> task(result), validUuid(publicId, "publicId"), userId, deleted);
+        String id = validUuid(publicId, "publicId");
+        String sql = "SELECT " + TASK_COLUMNS + TASK_FROM +
+                "WHERE t.public_id = ? AND t.user_id = ? AND t.deleted = ? AND l.deleted = FALSE";
+        List<TaskItem> rows = jdbcTemplate.query(sql, (result, rowNum) -> task(result), id, userId, deleted);
+        if (rows.isEmpty()) {
+            rows = jdbcTemplate.query(sql + " FOR SHARE", (result, rowNum) -> task(result), id, userId, deleted);
+        }
         if (rows.isEmpty()) throw new NotFoundException("任务不存在");
         return rows.get(0);
     }

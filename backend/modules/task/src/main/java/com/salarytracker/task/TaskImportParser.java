@@ -219,6 +219,9 @@ final class TaskImportParser {
             } else if (c == '\n') {
                 cells.add(cell.toString().trim());
                 cell.setLength(0);
+                if (out.size() >= MAX_ROWS + 1) {
+                    throw new IllegalArgumentException("单次导入最多 " + MAX_ROWS + " 行");
+                }
                 out.add(new CsvRecord(rowStart, List.copyOf(cells)));
                 cells.clear();
                 line++;
@@ -229,6 +232,9 @@ final class TaskImportParser {
         }
         if (cell.length() > 0 || !cells.isEmpty()) {
             cells.add(cell.toString().trim());
+            if (out.size() >= MAX_ROWS + 1) {
+                throw new IllegalArgumentException("单次导入最多 " + MAX_ROWS + " 行");
+            }
             out.add(new CsvRecord(rowStart, List.copyOf(cells)));
         }
         return out;

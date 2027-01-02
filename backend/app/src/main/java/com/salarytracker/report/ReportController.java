@@ -65,6 +65,9 @@ public class ReportController {
             @RequestParam(defaultValue = "false") boolean refresh) {
         LocalDate day = date == null ? LocalDate.now() : date;
         String normalized = type == null ? "WEEK" : type.trim().toUpperCase();
+        if (!"WEEK".equals(normalized) && !"MONTH".equals(normalized)) {
+            throw new IllegalArgumentException("type 仅支持 WEEK 或 MONTH");
+        }
         LocalDate start = start(normalized, day);
         return ApiResponse.ok(summaries.get(currentUser.id(), normalized, start, refresh));
     }
