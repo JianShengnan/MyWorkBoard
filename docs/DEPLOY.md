@@ -1,5 +1,27 @@
 # 部署说明
 
+## 2027-01-02 C 档长期架构重构（阶段 1–6：`F094`/`F070`/`F035`/`F052`/`F149`/`F137`）生产发布（805306f）
+
+- 对应提交：`cf24126`、`b534a23`、`449a1ce`、`2f51849`、`a1f0467`、`02b6347`、`264d877`、`a963d69`、`298986b`、`274db70`、`805306f`（已推送至 `origin/main`）。本轮为纯代码架构重构前后端联合发布：**无数据库 schema / Flyway 变更**（保持 `v79`），**无 Nginx / Compose 环境变量变更**。
+  - **后端阶段 1–4（`cf24126`..`2f51849`）**：`F094` 下沉 `SecretCipher`、收口 `report` 包至 `app`、扩充 `ArchitectureBoundaryTest` 与新增 `SqlTableOwnershipTest`；`F070` 拆分 `TaskToolsConfiguration` 为 5 类；`F035` 拆分 `LedgerBookService` 为门面 + 5 个包私有协作类；`F052` 拆分 `TaskService` 为门面 + 6 个包私有协作类。
+  - **前端阶段 5–6（`02b6347`..`274db70`）**：`F149` 拆分 `LedgerReportsView.vue`（4,142 → 613 行）为独立样式、指标/图表/导出模块与 9 个页签子组件；`F137` 拆分 `TaskWorkspaceView.vue`（11,470 → 3,835 行）为独立样式、纯工具、5 个新 composable、6 个工作台子组件及 `@vue/compiler-sfc` 编译期守卫单测。
+- **发布前备份与回滚物资**：
+  - 数据库逻辑备份：`/home/ubuntu/salary-tracker/backups/salary-before-805306f-20270102-221318.sql.gz`（18 MB，`gzip -t` 校验通过）；
+  - 配置备份：`docker-compose.prod.yml.bak.805306f`（diff 仅变更两个镜像标签）；
+  - 回滚镜像：`salary-backend:pre-805306f`（原 `24f3a9f`）、`salary-frontend:pre-805306f`（原 `24f3a9f`）；
+  - `DEPLOYED_RELEASE` 已更新为 `805306f`。
+- **生产镜像（`linux/amd64`，于 `/home/ubuntu/salary-tracker/releases/805306f` 构建）**：
+  - `salary-backend:805306f`：`sha256:c4af8deb5175f4e738b6da243b9a700c567e2710ecb1914ce9beadfc1cfce788`（174,276,779 字节，JAR SHA-256 `349bc7b331a9212cdf514bddfb0b0b5769c0c97a535bf1104c37a4cde86a8a80`）；
+  - `salary-frontend:805306f`：`sha256:1fb0ca823605ad4d46931877780f2712edd95cc85c5a56741a16e279ea3189a6`（32,088,508 字节，`index.html` SHA-256 `d7c9f4c7a06fc8a2ca5336b008497e3c0da9584409ea3bfaa11041a4f159005b`，入口 `/assets/index-C-nQS-vF.js`）。
+- **滚动与隔离确认**：仅执行 `up -d --no-deps backend frontend`；`salary-mysql`（`2026-11-13T06:28:55.002107284Z`）、`salary-radicale`、`salary-ntfy`、`docker-web-1`、`docker-server-1` 的 `StartedAt` 全程未变。后端 **10.433s** 启动，Flyway 确认 schema `79` 无需迁移，`nginx -t` 通过，日志零报错与零警告。
+- **公网验收（`https://jsn1024.cn` 与 `https://ntfy.jsn1024.cn`）**：
+  - `/api/health`：`200`（`{"ok":true}`）；
+  - `/`：`200`，已加载 `/assets/index-C-nQS-vF.js`，安全头（`Strict-Transport-Security`、`nosniff`、`SAMEORIGIN`、`strict-origin-when-cross-origin`、`no-cache, must-revalidate`）齐全；
+  - `/assets/index-C-nQS-vF.js`：`200`（`gzip`、`immutable`、安全头齐全）；
+  - `/api/v1/holidays?year=2026`：`ETag: W/"03d8eb7d46539f34181db0e872f6f6e51"` 复请求命中 **`304 Not Modified`**；
+  - `/ledger/reports`、`/tasks/today`、`/manifest.webmanifest`、`/sw.js`、`/exam/`：**`200`**；`/swagger-ui.html`、`/v3/api-docs`：**`404`**；`/dav/`：**`302`**；`https://ntfy.jsn1024.cn/`：**`200`**；
+  - 宿主机资源：内存 `1.3Gi / 1.9Gi`（可用 **`572Mi`**，Swap `1.2Gi / 3.9Gi`），根分区 `30G / 50G`（64%，可用 `18G`）。
+
 ## 2027-01-02 全量代码审查 A/B 档清理与 V78/V79 生产发布（24f3a9f）
 
 - 对应提交：`31d6a7d`、`db61ce3`、`b9b85f0`、`b377329`、`6861405`、`7e25c8c`、`24f3a9f`（已推送至 `origin/main`），本轮为前后端 + 数据库（Flyway `V78`、`V79`）+ 后端 `JAVA_OPTS` 联合发布：
