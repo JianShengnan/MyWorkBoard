@@ -7,6 +7,8 @@ import com.salarytracker.platform.ForbiddenException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Duration;
 import java.util.LinkedHashSet;
@@ -99,11 +101,37 @@ public class LedgerBookAccess {
     }
 
     public void invalidateBook(long bookId) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    evictBookNow(bookId);
+                }
+            });
+            return;
+        }
+        evictBookNow(bookId);
+    }
+
+    private void evictBookNow(long bookId) {
         contextCache.asMap().entrySet().removeIf(entry -> entry.getValue().bookId() == bookId);
         defaultBookCache.invalidateAll();
     }
 
     public void invalidateUser(long userId) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    evictUserNow(userId);
+                }
+            });
+            return;
+        }
+        evictUserNow(userId);
+    }
+
+    private void evictUserNow(long userId) {
         String prefix = userId + ":";
         contextCache.asMap().keySet().removeIf(key -> key.startsWith(prefix));
         defaultBookCache.invalidate(userId);
@@ -185,7 +213,7 @@ public class LedgerBookAccess {
                           String roleCode,
                           Set<String> permissions) {
         public boolean isOwner() {
-            return userId == ownerUserId || "OWNER".equals(roleCode);
+            return userId == ownerUserId;
         }
 
         public boolean isAdmin() {

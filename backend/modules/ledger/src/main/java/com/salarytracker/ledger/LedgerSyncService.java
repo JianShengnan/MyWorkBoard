@@ -60,9 +60,22 @@ public class LedgerSyncService {
         LedgerBookAccess.Context context = access.resolve(bookPublicId);
         List<SyncOperationResult> results = new ArrayList<>();
         for (SyncOperationRequest operation : operations == null ? List.<SyncOperationRequest>of() : operations) {
-            SyncOperationResult item = txTemplate != null
-                    ? txTemplate.execute(status -> apply(context, operation))
-                    : apply(context, operation);
+            SyncOperationResult item;
+            if (txTemplate != null) {
+                ConflictException[] conflictHolder = new ConflictException[1];
+                item = txTemplate.execute(status -> apply(context, operation, status, conflictHolder));
+                if (conflictHolder[0] != null && item != null) {
+                    // 在已回滚的事务之外重新读取服务端最新版本，避免 UnexpectedRollbackException
+                    SyncEntity server = current(context, item.entityType(), item.entityId());
+                    SyncPayload payload = operation == null || operation.payload() == null ? emptyPayload() : operation.payload();
+                    item = result(item.opId(), item.entityType(), item.entityId(), SyncStatus.CONFLICT, null,
+                            conflictHolder[0].getServerRevision(), toEntity(server),
+                            conflictFields(payload, server, item.entityType()),
+                            conflictHolder[0].getMessage(), null);
+                }
+            } else {
+                item = apply(context, operation, null, new ConflictException[1]);
+            }
             results.add(item);
         }
         long applied = results.stream().filter(result -> result.status() == SyncStatus.APPLIED).count();
@@ -101,6 +114,12 @@ public class LedgerSyncService {
     }
 
     protected SyncOperationResult apply(LedgerBookAccess.Context context, SyncOperationRequest operation) {
+        return apply(context, operation, null, new ConflictException[1]);
+    }
+
+    private SyncOperationResult apply(LedgerBookAccess.Context context, SyncOperationRequest operation,
+                                      org.springframework.transaction.TransactionStatus txStatus,
+                                      ConflictException[] conflictHolder) {
         String opId = operation == null || text(operation.opId()).isBlank()
                 ? UUID.randomUUID().toString() : operation.opId();
         ResourceType type = operation == null || operation.entityType() == null
@@ -121,14 +140,22 @@ public class LedgerSyncService {
             return result(opId, type, entityId, SyncStatus.APPLIED, toEntity(server), null,
                     null, List.of(), null, null);
         } catch (ConflictException exception) {
+            if (txStatus != null) {
+                txStatus.setRollbackOnly();
+                conflictHolder[0] = exception;
+                return result(opId, type, entityId, SyncStatus.CONFLICT, null,
+                        exception.getServerRevision(), null, List.of(), exception.getMessage(), null);
+            }
             SyncEntity server = current(context, type, entityId);
             return result(opId, type, entityId, SyncStatus.CONFLICT, null,
                     exception.getServerRevision(), toEntity(server), conflictFields(payload, server, type),
                     exception.getMessage(), null);
         } catch (ForbiddenException exception) {
+            if (txStatus != null) txStatus.setRollbackOnly();
             return result(opId, type, entityId, SyncStatus.FORBIDDEN, null, null,
                     null, List.of(), exception.getMessage(), true);
         } catch (IllegalArgumentException exception) {
+            if (txStatus != null) txStatus.setRollbackOnly();
             return result(opId, type, entityId, SyncStatus.REJECTED, null, null,
                     null, List.of(), exception.getMessage(), null);
         }
@@ -171,7 +198,7 @@ public class LedgerSyncService {
                     namedCommand(id, payload), revision, opId);
             case member -> books.updateMember(context.bookPublicId(), id, memberCommand(id, payload), revision, opId);
             case role -> books.updateRole(context.bookPublicId(), id, roleCommand(id, payload), revision, opId);
-            case budget -> books.upsertBudget(context.bookPublicId(), budgetCommand(id, payload), opId);
+            case budget -> books.upsertBudget(context.bookPublicId(), budgetCommand(id, payload), revision, opId);
             case transaction -> transactions.update(context.bookPublicId(), id, transactionCommand(id, payload), revision, opId);
         };
     }

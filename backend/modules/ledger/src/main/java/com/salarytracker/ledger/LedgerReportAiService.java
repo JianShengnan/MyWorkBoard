@@ -24,12 +24,22 @@ public class LedgerReportAiService {
     }
 
     public MonthlyAnalysis analyzeMonth(String bookPublicId, MonthlyAnalysisCommand input) {
-        access.resolve(bookPublicId);
+        LedgerBookAccess.Context context = access.resolve(bookPublicId);
+        if (!context.isOwner() && !context.permissions().contains("IMPORT_EXPORT")
+                && !context.permissions().contains("RESOURCE_MANAGE")
+                && !context.permissions().contains("TRANSACTION_ANY_WRITE")
+                && !context.permissions().contains("TRANSACTION_OWN_WRITE")) {
+            access.require(context, "RESOURCE_MANAGE");
+        }
         if (!gateway.configured()) {
             throw new IllegalArgumentException("DeepSeek API 尚未配置，请在后端设置 DEEPSEEK_API_KEY");
         }
         if (input == null || input.period() == null || !MONTH.matcher(input.period()).matches()) {
             throw new IllegalArgumentException("period 必须为 yyyy-MM");
+        }
+        String payload = json(input);
+        if (payload.length() > 65_536) {
+            throw new IllegalArgumentException("月报分析数据过大，请缩小周期或明细范围");
         }
         String response = gateway.structured(
                 """
@@ -39,7 +49,7 @@ public class LedgerReportAiService {
                 不得编造未提供的收入、支出、预算或账户信息；不得提供投资收益承诺。
                 headline 不超过 30 个汉字，summary 不超过 240 个汉字，suggestions 和 risks 各最多 4 条。
                 """,
-                json(input), null, null);
+                payload, null, null);
         return parseAnalysis(response);
     }
 

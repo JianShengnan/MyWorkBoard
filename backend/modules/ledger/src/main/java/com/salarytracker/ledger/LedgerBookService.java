@@ -532,6 +532,7 @@ public class LedgerBookService {
         Long roleId = rolePublicId.isBlank()
                 ? jdbc.queryForObject("SELECT id FROM ledger_role WHERE book_id=? AND code='MEMBER'", Long.class, context.bookId())
                 : internalId(context, "ledger_role", rolePublicId, true);
+        enforceRoleAssignmentAllowed(context, roleId, null);
         String memberPublicId = requestedPublicId(input == null ? null : input.id());
         try {
             jdbc.update(
@@ -569,6 +570,15 @@ public class LedgerBookService {
                 String.class, roleId, context.bookId());
         if ("OWNER".equals(roleCode) && !"OWNER".equals(before.roleCode())) {
             throw new IllegalArgumentException("不能通过成员编辑转移账本所有权");
+        }
+        if (!rolePublicId.equals(before.roleId())) {
+            if (!context.isOwner() && before.userId() == context.userId()) {
+                throw new com.salarytracker.platform.ForbiddenException("不能修改自己的角色");
+            }
+            if (!context.isOwner() && "ADMIN".equals(before.roleCode())) {
+                throw new com.salarytracker.platform.ForbiddenException("非账本主人不能修改管理员角色");
+            }
+            enforceRoleAssignmentAllowed(context, roleId, before.roleCode());
         }
         jdbc.update(
                 "UPDATE ledger_book_member SET role_id=?,icon=?,revision=revision+1 WHERE public_id=? AND book_id=? AND deleted=FALSE",
@@ -621,6 +631,7 @@ public class LedgerBookService {
                 "INSERT INTO ledger_role(public_id,book_id,code,name,system_role,created_by) VALUES(?,?,?,?,FALSE,?)",
                 publicId, context.bookId(), code, required(input == null ? null : input.name(), "name"), context.userId());
         long roleId = jdbc.queryForObject("SELECT id FROM ledger_role WHERE public_id=?", Long.class, publicId);
+        enforcePermissionSubsetForCaller(context, input == null ? null : input.permissions());
         replacePermissions(roleId, input == null ? null : input.permissions());
         Role result = role(context, publicId, true);
         changed(context, opId, "role.create", "role", publicId, "UPSERT", null, result);
@@ -638,13 +649,19 @@ public class LedgerBookService {
         Role before = role(context, rolePublicId, true);
         checkRevision(ifMatch, before.revision());
         if (before.systemRole()) throw new IllegalArgumentException("系统角色不可编辑");
+        long editingRoleId = internalId(context, "ledger_role", rolePublicId, true);
+        if (!context.isOwner() && editingRoleId == context.roleId()) {
+            throw new com.salarytracker.platform.ForbiddenException("非账本主人不能修改自身当前角色");
+        }
+        if (!context.isOwner() && input != null && input.permissions() != null) {
+            enforcePermissionSubsetForCaller(context, input.permissions());
+        }
         jdbc.update(
                 "UPDATE ledger_role SET name=?,revision=revision+1 WHERE public_id=? AND book_id=? AND deleted=FALSE",
                 optionalText(input == null ? null : input.name(), "name", before.name()),
                 rolePublicId, context.bookId());
         if (input != null && input.permissions() != null) {
-            long roleId = internalId(context, "ledger_role", rolePublicId, true);
-            replacePermissions(roleId, input.permissions());
+            replacePermissions(editingRoleId, input.permissions());
         }
         Role result = role(context, rolePublicId, true);
         access.invalidateBook(context.bookId());
@@ -764,7 +781,7 @@ public class LedgerBookService {
         BigDecimal budgetAmount = positiveBudgetAmount(input == null ? null : input.budget());
         String publicId = requestedPublicId(input == null ? null : input.id());
         List<DbRow> existing = DbRow.query(jdbc,
-                "SELECT public_id FROM ledger_budget WHERE book_id=? AND month_key=? " +
+                "SELECT public_id,deleted FROM ledger_budget WHERE book_id=? AND month_key=? " +
                         "AND ((category_id IS NULL AND ? IS NULL) OR category_id=?)",
                 context.bookId(), month, categoryId, categoryId);
         Budget before = null;
@@ -779,8 +796,11 @@ public class LedgerBookService {
                     budgetAmount, context.userId());
         } else {
             publicId = String.valueOf(existing.get(0).get("public_id"));
-            before = budget(context, publicId, true);
-            checkRevision(ifMatch, before.revision());
+            boolean wasDeleted = bool(existing.get(0).get("deleted"));
+            if (!wasDeleted) {
+                before = budget(context, publicId, true);
+                checkRevision(ifMatch, before.revision());
+            }
             jdbc.update(
                     "UPDATE ledger_budget SET amount=?,deleted=FALSE,deleted_at=NULL,revision=revision+1 " +
                             "WHERE public_id=? AND book_id=?",
@@ -847,6 +867,12 @@ public class LedgerBookService {
                                         String ifMatch, String opId) {
         LedgerBookAccess.Context context = access.resolve(bookPublicId);
         if (!context.isAdmin()) access.require(context, "RECYCLE_SELF");
+        switch (type) {
+            case "member" -> access.require(context, "MEMBER_MANAGE");
+            case "role" -> access.require(context, "ROLE_MANAGE");
+            case "account", "category", "merchant", "project", "budget" -> access.require(context, "RESOURCE_MANAGE");
+            default -> { }
+        }
         ResourceTable table = resourceTable(type);
         DeletedResource before = deletedResource(context, table, resourceId);
         checkRevision(ifMatch, before.revision());
@@ -1364,6 +1390,33 @@ public class LedgerBookService {
         return holder.getKey().longValue();
     }
 
+    private void enforceRoleAssignmentAllowed(LedgerBookAccess.Context context, long targetRoleId, String previousRoleCode) {
+        String targetCode = jdbc.queryForObject(
+                "SELECT code FROM ledger_role WHERE id=? AND book_id=? AND deleted=FALSE",
+                String.class, targetRoleId, context.bookId());
+        if ("OWNER".equals(targetCode)) {
+            throw new com.salarytracker.platform.ForbiddenException("不能直接授予账本主人角色");
+        }
+        if (context.isOwner()) return;
+        if ("ADMIN".equals(targetCode) && !"ADMIN".equals(previousRoleCode)) {
+            throw new com.salarytracker.platform.ForbiddenException("只有账本主人可以授予管理员角色");
+        }
+        List<String> targetPerms = DbRow.query(jdbc,
+                "SELECT permission_code FROM ledger_role_permission WHERE role_id=?", String.class, targetRoleId);
+        if (!context.permissions().containsAll(targetPerms)) {
+            throw new com.salarytracker.platform.ForbiddenException("不能授予超出自身权限范围的角色");
+        }
+    }
+
+    private void enforcePermissionSubsetForCaller(LedgerBookAccess.Context context, Object rawPermissions) {
+        if (context.isOwner()) return;
+        Collection<?> values = rawPermissions instanceof Collection<?> collection ? collection : List.of();
+        List<String> requested = validateCustomRolePermissions(values);
+        if (!context.permissions().containsAll(requested)) {
+            throw new com.salarytracker.platform.ForbiddenException("自定义角色权限不能超出自身当前权限");
+        }
+    }
+
     private void replacePermissions(long roleId, Object raw) {
         Collection<?> values = raw instanceof Collection<?> collection ? collection : List.of();
         List<String> requested = validateCustomRolePermissions(values);
@@ -1416,9 +1469,18 @@ public class LedgerBookService {
         return switch (table.type()) {
             case "account" -> jdbc.queryForObject(
                     "SELECT COUNT(*) FROM ledger_transaction WHERE book_id=? AND (account_id=? OR counterparty_account_id=?)",
-                    Long.class, bookId, internalId, internalId) > 0;
+                    Long.class, bookId, internalId, internalId) > 0
+                    || jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM ledger_balance_snapshot WHERE account_id=?",
+                    Long.class, internalId) > 0;
             case "category" -> jdbc.queryForObject(
                     "SELECT COUNT(*) FROM ledger_transaction WHERE book_id=? AND category_id=?",
+                    Long.class, bookId, internalId) > 0
+                    || jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM ledger_budget WHERE book_id=? AND category_id=?",
+                    Long.class, bookId, internalId) > 0
+                    || jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM ledger_category WHERE book_id=? AND parent_id=?",
                     Long.class, bookId, internalId) > 0;
             case "merchant" -> jdbc.queryForObject(
                     "SELECT COUNT(*) FROM ledger_transaction WHERE book_id=? AND merchant_id=?",

@@ -1,10 +1,13 @@
 package com.salarytracker.ledger;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import com.salarytracker.platform.ConflictException;
 
 import java.time.LocalDate;
@@ -23,13 +26,22 @@ public class LedgerScheduledTaskService {
     private final ObjectMapper mapper;
     private final LedgerBookAccess access;
     private final LedgerTransactionService transactions;
+    private final TransactionTemplate txTemplate;
 
     public LedgerScheduledTaskService(JdbcTemplate jdbc, ObjectMapper mapper,
                                       LedgerBookAccess access, LedgerTransactionService transactions) {
+        this(jdbc, mapper, access, transactions, null);
+    }
+
+    @Autowired
+    public LedgerScheduledTaskService(JdbcTemplate jdbc, ObjectMapper mapper,
+                                      LedgerBookAccess access, LedgerTransactionService transactions,
+                                      PlatformTransactionManager transactionManager) {
         this.jdbc = jdbc;
         this.mapper = mapper;
         this.access = access;
         this.transactions = transactions;
+        this.txTemplate = transactionManager == null ? null : new TransactionTemplate(transactionManager);
     }
 
     public List<ScheduledTask> list(String bookPublicId, boolean includeDeleted) {
@@ -110,13 +122,15 @@ public class LedgerScheduledTaskService {
     @Transactional
     public ScheduledTaskRun run(String bookPublicId, String publicId, String ifMatch) {
         LedgerBookAccess.Context context = access.resolve(bookPublicId);
-        access.require(context, "TRANSACTION_OWN_WRITE");
+        access.require(context, "RESOURCE_MANAGE");
         ScheduledTask task = byPublicId(context, publicId);
+        if (!task.enabled()) {
+            throw new IllegalArgumentException("定时任务已停用，请先启用后再执行");
+        }
         if (ifMatch != null) requireRevision(ifMatch, task.revision());
         return execute(context, task, task.nextRunOn(), true);
     }
 
-    @Transactional
     public int runDueTasks() {
         LocalDate today = LocalDate.now();
         int count = 0;
@@ -124,12 +138,23 @@ public class LedgerScheduledTaskService {
                 "SELECT public_id,book_id FROM ledger_scheduled_task WHERE enabled=TRUE AND deleted=FALSE " +
                         "AND next_run_on<=? ORDER BY next_run_on,id", today)) {
             try {
-                LedgerBookAccess.Context context = access.resolveForSystem(number(row.get("book_id")));
-                ScheduledTask task = byPublicId(context, text(row.get("public_id"), ""));
-                execute(context, task, task.nextRunOn(), false);
+                String taskPublicId = text(row.get("public_id"), "");
+                long bookId = number(row.get("book_id"));
+                if (txTemplate != null) {
+                    txTemplate.execute(status -> {
+                        LedgerBookAccess.Context context = access.resolveForSystem(bookId);
+                        ScheduledTask task = byPublicId(context, taskPublicId);
+                        if (task.enabled()) execute(context, task, task.nextRunOn(), false);
+                        return null;
+                    });
+                } else {
+                    LedgerBookAccess.Context context = access.resolveForSystem(bookId);
+                    ScheduledTask task = byPublicId(context, taskPublicId);
+                    if (task.enabled()) execute(context, task, task.nextRunOn(), false);
+                }
                 count++;
             } catch (Exception ignored) {
-                // A failed task records its own failure and must not stop the scheduler batch.
+                // 单任务失败独立回滚并记录错误，绝不拖累整批定时任务。
             }
         }
         return count;
@@ -142,7 +167,13 @@ public class LedgerScheduledTaskService {
             jdbc.update("INSERT INTO ledger_scheduled_task_run(task_id,due_on,status) VALUES(?,?,?)",
                     taskId, due, "RUNNING");
         } catch (DuplicateKeyException exception) {
-            return new ScheduledTaskRun("DUPLICATE", task.id(), null, due, null);
+            int retried = jdbc.update(
+                    "UPDATE ledger_scheduled_task_run SET status='RUNNING',error_message=NULL " +
+                            "WHERE task_id=? AND due_on=? AND status='FAILED'",
+                    taskId, due);
+            if (retried == 0) {
+                return new ScheduledTaskRun("DUPLICATE", task.id(), null, due, null);
+            }
         }
         try {
             if (!"RECURRING_TRANSACTION".equals(task.taskType())) {
@@ -222,7 +253,7 @@ public class LedgerScheduledTaskService {
                 "SELECT id,public_id,task_type,name,enabled,schedule_mode,frequency,interval_value," +
                         "calendar_rule_json,start_on,next_run_on,end_on,max_runs,run_count,payload_json," +
                         "last_run_at,last_run_status,last_error,revision,deleted FROM ledger_scheduled_task " +
-                        "WHERE public_id=? AND book_id=?", id, context.bookId());
+                        "WHERE public_id=? AND book_id=? AND deleted=FALSE", id, context.bookId());
         if (rows.isEmpty()) throw new IllegalArgumentException("定时任务不存在");
         return view(rows.get(0));
     }

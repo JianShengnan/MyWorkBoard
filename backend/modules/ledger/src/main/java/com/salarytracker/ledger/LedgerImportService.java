@@ -215,20 +215,37 @@ public class LedgerImportService {
         try (ExcelReader reader = EasyExcel.read(new ByteArrayInputStream(bytes)).build()) {
             List<ReadSheet> sheets = reader.excelExecutor().sheetList();
             for (ReadSheet sheet : sheets) {
-                List<Map<Integer, String>> data = EasyExcel.read(new ByteArrayInputStream(bytes))
-                        .sheet(sheet.getSheetNo()).headRowNumber(0).doReadSync();
-                if (data.isEmpty()) continue;
-                Map<Integer, String> header = data.get(0);
-                for (int rowIndex = 1; rowIndex < data.size(); rowIndex++) {
-                    Map<String, String> values = new LinkedHashMap<>();
-                    for (Map.Entry<Integer, String> cell : data.get(rowIndex).entrySet()) {
-                        String name = clean(header.get(cell.getKey()));
-                        if (!name.isBlank()) values.put(name, clean(cell.getValue()));
-                    }
-                    if (values.values().stream().anyMatch(value -> !value.isBlank())) {
-                        result.add(new RawRow(sheet.getSheetName(), rowIndex + 1, values));
-                    }
-                }
+                Map<Integer, String>[] headerHolder = new Map[1];
+                int[] rowCounter = new int[1];
+                ReadSheet readSheet = EasyExcel.readSheet(sheet.getSheetNo()).headRowNumber(0)
+                        .registerReadListener(new com.alibaba.excel.read.listener.ReadListener<Map<Integer, String>>() {
+                            @Override
+                            public void invoke(Map<Integer, String> rowData, com.alibaba.excel.context.AnalysisContext context) {
+                                int currentIndex = rowCounter[0]++;
+                                if (currentIndex == 0) {
+                                    headerHolder[0] = rowData;
+                                    return;
+                                }
+                                Map<Integer, String> header = headerHolder[0];
+                                if (header == null) return;
+                                Map<String, String> values = new LinkedHashMap<>();
+                                for (Map.Entry<Integer, String> cell : rowData.entrySet()) {
+                                    String name = clean(header.get(cell.getKey()));
+                                    if (!name.isBlank()) values.put(name, clean(cell.getValue()));
+                                }
+                                if (values.values().stream().anyMatch(value -> !value.isBlank())) {
+                                    if (result.size() >= MAX_IMPORT_ROWS) {
+                                        throw new IllegalArgumentException("单次导入最多解析 10000 行");
+                                    }
+                                    result.add(new RawRow(sheet.getSheetName(), currentIndex + 1, values));
+                                }
+                            }
+
+                            @Override
+                            public void doAfterAllAnalysed(com.alibaba.excel.context.AnalysisContext context) {
+                            }
+                        }).build();
+                reader.read(readSheet);
             }
         }
         return result;
@@ -633,6 +650,7 @@ public class LedgerImportService {
 
     private String safeSpreadsheetCell(String value) {
         String trimmed = value.stripLeading();
+        if (!value.isEmpty() && "\t\r".indexOf(value.charAt(0)) >= 0) return "'" + value;
         if (!trimmed.isEmpty() && "=+-@".indexOf(trimmed.charAt(0)) >= 0) return "'" + value;
         return value;
     }

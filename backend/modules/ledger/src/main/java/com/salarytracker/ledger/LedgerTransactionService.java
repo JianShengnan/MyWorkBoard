@@ -164,7 +164,9 @@ public class LedgerTransactionService {
                         "FROM ledger_transaction t JOIN ledger_category c ON c.id=t.category_id " +
                         "LEFT JOIN ledger_category parent ON parent.id=c.parent_id " +
                         "WHERE t.book_id=? AND t.deleted=FALSE AND t.kind IN ('EXPENSE','LEND_OUT','REPAY_DEBT') " +
-                        "AND t.occurred_on BETWEEN ? AND ? GROUP BY parent.id,c.id ORDER BY amount DESC",
+                        "AND t.occurred_on BETWEEN ? AND ? " +
+                        "GROUP BY COALESCE(parent.id,c.id),COALESCE(parent.public_id,c.public_id)," +
+                        "COALESCE(parent.name,c.name),COALESCE(parent.color,c.color) ORDER BY amount DESC",
                 context.bookId(), start, end).stream().map(row -> new CategoryTotal(text(row.get("id")),
                         text(row.get("name")), text(row.get("color")), decimal(row.get("amount")),
                         number(row.get("count")))).toList();
@@ -248,14 +250,17 @@ public class LedgerTransactionService {
         if (existingTransfer) {
             updateTransfer(context, internalId, before, draft);
         } else {
-            jdbc.update(
+            int updated = jdbc.update(
                     "UPDATE ledger_transaction SET account_id=?,counterparty_account_id=NULL,category_id=?,merchant_id=?," +
                             "member_id=?,project_id=?,kind=?,amount=?,currency=?,occurred_on=?,payee=?,member_name=?," +
-                            "project_name=?,note=?,revision=revision+1 WHERE id=? AND book_id=? AND deleted=FALSE",
+                            "project_name=?,note=?,revision=revision+1 WHERE id=? AND book_id=? AND deleted=FALSE AND revision=?",
                     draft.accountId(), draft.categoryId(), nullable(draft.merchantId()), nullable(draft.memberId()),
                     nullable(draft.projectId()), draft.kind(), draft.amount(), draft.currency(), draft.occurredOn(),
                     draft.merchantName(), draft.memberName(), draft.projectName(), draft.note(),
-                    internalId, context.bookId());
+                    internalId, context.bookId(), revision);
+            if (updated != 1) {
+                throw new ConflictException("流水已被其他人修改，请刷新后重试", currentRevision(context, transactionPublicId));
+            }
         }
         Transaction result = get(context, transactionPublicId, true);
         appendVersion(context, internalId, result.revision(), "UPDATE", result);
@@ -276,13 +281,18 @@ public class LedgerTransactionService {
         long revision = before.revision();
         requireRevision(ifMatch, revision);
         List<Long> ids = transactionGroupIds(context, before);
-        jdbc.update(
+        int updated = before.kind() == TransactionKind.TRANSFER
+                ? jdbc.update(
                 "UPDATE ledger_transaction SET deleted=TRUE,deleted_at=CURRENT_TIMESTAMP,revision=revision+1 " +
-                        (before.kind() == TransactionKind.TRANSFER
-                                ? "WHERE transfer_group_id=? AND book_id=? AND deleted=FALSE"
-                                : "WHERE public_id=? AND book_id=? AND deleted=FALSE"),
-                before.kind() == TransactionKind.TRANSFER ? before.transferGroupId() : transactionPublicId,
-                context.bookId());
+                        "WHERE transfer_group_id=? AND book_id=? AND deleted=FALSE",
+                before.transferGroupId(), context.bookId())
+                : jdbc.update(
+                "UPDATE ledger_transaction SET deleted=TRUE,deleted_at=CURRENT_TIMESTAMP,revision=revision+1 " +
+                        "WHERE public_id=? AND book_id=? AND deleted=FALSE AND revision=?",
+                transactionPublicId, context.bookId(), revision);
+        if (updated == 0) {
+            throw new ConflictException("流水已被其他人修改或删除，请刷新后重试", currentRevision(context, transactionPublicId));
+        }
         for (long id : ids) {
             Transaction deleted = getByInternalId(context, id, false);
             appendVersion(context, id, deleted.revision(), "DELETE", deleted);
@@ -403,7 +413,10 @@ public class LedgerTransactionService {
         String accountId = matchAccount(target, transaction.accountName());
         String targetAccountId = transaction.kind() == TransactionKind.TRANSFER
                 ? matchAccount(target, transaction.targetAccountName()) : null;
-        String categoryId = matchCategory(target, transaction.parentCategoryName(), transaction.categoryName(), transaction.kind().name());
+        String categoryId = transaction.kind() == TransactionKind.TRANSFER
+                || transaction.categoryName() == null || transaction.categoryName().isBlank()
+                ? null
+                : matchCategory(target, text(transaction.parentCategoryName()), transaction.categoryName(), transaction.kind().name());
         String merchantId = transaction.merchantName() == null ? null : matchNamed(target, "merchant", transaction.merchantName());
         String projectId = transaction.projectName() == null ? null : matchNamed(target, "project", transaction.projectName());
         String memberId = null;
@@ -492,18 +505,20 @@ public class LedgerTransactionService {
                         "WHERE p.deleted=TRUE AND p.deleted_at<CURRENT_TIMESTAMP-INTERVAL 90 DAY AND t.id IS NULL");
         removed += jdbc.update(
                 "DELETE c FROM ledger_category c LEFT JOIN ledger_transaction t ON t.category_id=c.id " +
+                        "LEFT JOIN ledger_budget b ON b.category_id=c.id " +
                         "LEFT JOIN ledger_category child ON child.parent_id=c.id " +
                         "WHERE c.deleted=TRUE AND c.deleted_at<CURRENT_TIMESTAMP-INTERVAL 90 DAY " +
-                        "AND t.id IS NULL AND child.id IS NULL");
+                        "AND t.id IS NULL AND b.id IS NULL AND child.id IS NULL");
         removed += jdbc.update(
                 "DELETE a FROM ledger_account a LEFT JOIN ledger_transaction t " +
                         "ON t.account_id=a.id OR t.counterparty_account_id=a.id " +
-                        "WHERE a.deleted=TRUE AND a.deleted_at<CURRENT_TIMESTAMP-INTERVAL 90 DAY AND t.id IS NULL");
+                        "LEFT JOIN ledger_balance_snapshot bs ON bs.account_id=a.id " +
+                        "WHERE a.deleted=TRUE AND a.deleted_at<CURRENT_TIMESTAMP-INTERVAL 90 DAY AND t.id IS NULL AND bs.id IS NULL");
         removed += jdbc.update(
                 "DELETE m FROM ledger_book_member m LEFT JOIN ledger_transaction t ON t.member_id=m.id " +
                         "WHERE m.deleted=TRUE AND m.deleted_at<CURRENT_TIMESTAMP-INTERVAL 90 DAY AND t.id IS NULL");
         List<Long> expiredRoles = DbRow.query(jdbc,
-                "SELECT r.id FROM ledger_role r LEFT JOIN ledger_book_member m ON m.role_id=r.id AND m.deleted=FALSE " +
+                "SELECT r.id FROM ledger_role r LEFT JOIN ledger_book_member m ON m.role_id=r.id " +
                         "WHERE r.deleted=TRUE AND r.deleted_at<CURRENT_TIMESTAMP-INTERVAL 90 DAY AND m.id IS NULL",
                 Long.class);
         if (!expiredRoles.isEmpty()) {
@@ -749,24 +764,37 @@ public class LedgerTransactionService {
                 Long.class, groupId, sourceId, context.bookId());
         if (targetIds.isEmpty()) throw new IllegalStateException("转账对端流水缺失");
         long targetId = targetIds.get(0);
-        jdbc.update(
+        boolean editingInboundLeg = "TRANSFER_IN".equals(before.storedKind());
+        long sourceLegAccount = editingInboundLeg ? draft.targetAccountId() : draft.accountId();
+        long sourceLegCounterparty = editingInboundLeg ? draft.accountId() : draft.targetAccountId();
+        int updatedSource = jdbc.update(
                 "UPDATE ledger_transaction SET account_id=?,counterparty_account_id=?,category_id=?,merchant_id=?," +
                         "member_id=?,project_id=?,amount=?,currency=?,occurred_on=?,payee=?,member_name=?," +
-                        "project_name=?,note=?,revision=revision+1 WHERE id=? AND book_id=? AND deleted=FALSE",
-                draft.accountId(), draft.targetAccountId(), draft.categoryId(), nullable(draft.merchantId()),
+                        "project_name=?,note=?,revision=revision+1 WHERE id=? AND book_id=? AND deleted=FALSE AND revision=?",
+                sourceLegAccount, sourceLegCounterparty, draft.categoryId(), nullable(draft.merchantId()),
                 nullable(draft.memberId()), nullable(draft.projectId()), draft.amount(), draft.currency(),
                 draft.occurredOn(), draft.merchantName(), draft.memberName(), draft.projectName(), draft.note(),
-                sourceId, context.bookId());
+                sourceId, context.bookId(), before.revision());
+        if (updatedSource != 1) {
+            throw new ConflictException("转账流水已被修改，请刷新后重试", currentRevision(context, before.id()));
+        }
         jdbc.update(
                 "UPDATE ledger_transaction SET account_id=?,counterparty_account_id=?,category_id=?,merchant_id=?," +
                         "member_id=?,project_id=?,amount=?,currency=?,occurred_on=?,payee=?,member_name=?," +
                         "project_name=?,note=?,revision=revision+1 WHERE id=? AND book_id=? AND deleted=FALSE",
-                draft.targetAccountId(), draft.accountId(), draft.categoryId(), nullable(draft.merchantId()),
+                sourceLegCounterparty, sourceLegAccount, draft.categoryId(), nullable(draft.merchantId()),
                 nullable(draft.memberId()), nullable(draft.projectId()), draft.amount(), draft.currency(),
                 draft.occurredOn(), draft.merchantName(), draft.memberName(), draft.projectName(), draft.note(),
                 targetId, context.bookId());
         Transaction target = getByInternalId(context, targetId, true);
         appendVersion(context, targetId, target.revision(), "UPDATE", target);
+    }
+
+    private long currentRevision(LedgerBookAccess.Context context, String publicId) {
+        List<Long> revs = DbRow.query(jdbc,
+                "SELECT revision FROM ledger_transaction WHERE public_id=? AND book_id=?",
+                Long.class, publicId, context.bookId());
+        return revs.isEmpty() ? 0L : revs.get(0);
     }
 
     private void appendVersion(LedgerBookAccess.Context context,
