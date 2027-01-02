@@ -23,11 +23,14 @@ export function toDate(value) {
 export const monthKeyOf = date => dateKeyOf(toDate(date)).slice(0, 7)
 export const yearKeyOf = date => dateKeyOf(toDate(date)).slice(0, 4)
 
+const INCOME_CASHFLOW_KINDS = new Set(['INCOME', 'BORROW_IN', 'COLLECT_DEBT'])
+const EXPENSE_CASHFLOW_KINDS = new Set(['EXPENSE', 'LEND_OUT', 'REPAY_DEBT'])
+
 function liveTransactions(transactions = []) {
   return transactions.filter(item => item && !item.deleted)
 }
 
-/** 期间收支合计；只认 INCOME / EXPENSE，转账不算收也不算支 */
+/** 期间收支现金流合计：含借贷现金流（BORROW_IN/COLLECT_DEBT 计入流入，LEND_OUT/REPAY_DEBT 计入流出），转账不计入 */
 export function periodSummary(transactions = [], fromKey = '', toKey = '') {
   let income = 0, expense = 0, incomeCount = 0, expenseCount = 0
   for (const row of liveTransactions(transactions)) {
@@ -35,14 +38,14 @@ export function periodSummary(transactions = [], fromKey = '', toKey = '') {
     if (fromKey && occurredOn < fromKey) continue
     if (toKey && occurredOn > toKey) continue
     const amount = Number(row.amount) || 0
-    if (row.kind === 'INCOME') { income += amount; incomeCount += 1 }
-    else if (row.kind === 'EXPENSE') { expense += amount; expenseCount += 1 }
+    if (INCOME_CASHFLOW_KINDS.has(row.kind)) { income += amount; incomeCount += 1 }
+    else if (EXPENSE_CASHFLOW_KINDS.has(row.kind)) { expense += amount; expenseCount += 1 }
   }
   return { income, expense, net: income - expense, incomeCount, expenseCount }
 }
 
 /**
- * 收支趋势：
+ * 收支趋势（含借贷现金流，排除转账）：
  * - mode='day'：当月每天（整月铺满，未来日期留 0，曲线不会缩在一角）
  * - mode='month'：当年 12 个月
  */
@@ -67,8 +70,8 @@ export function cashflowSeries(transactions = [], { mode = 'day', today = new Da
       if (idx < 0 || idx >= 12) continue
       const amount = Number(row.amount) || 0
       const slot = buckets[idx]
-      if (row.kind === 'INCOME') { slot.income += amount; slot.incomeCount += 1; slot.net += amount }
-      else if (row.kind === 'EXPENSE') { slot.expense += amount; slot.expenseCount += 1; slot.net -= amount }
+      if (INCOME_CASHFLOW_KINDS.has(row.kind)) { slot.income += amount; slot.incomeCount += 1; slot.net += amount }
+      else if (EXPENSE_CASHFLOW_KINDS.has(row.kind)) { slot.expense += amount; slot.expenseCount += 1; slot.net -= amount }
     }
     return buckets
   }
@@ -91,8 +94,8 @@ export function cashflowSeries(transactions = [], { mode = 'day', today = new Da
     if (idx < 0 || idx >= days) continue
     const amount = Number(row.amount) || 0
     const slot = buckets[idx]
-    if (row.kind === 'INCOME') { slot.income += amount; slot.incomeCount += 1; slot.net += amount }
-    else if (row.kind === 'EXPENSE') { slot.expense += amount; slot.expenseCount += 1; slot.net -= amount }
+    if (INCOME_CASHFLOW_KINDS.has(row.kind)) { slot.income += amount; slot.incomeCount += 1; slot.net += amount }
+    else if (EXPENSE_CASHFLOW_KINDS.has(row.kind)) { slot.expense += amount; slot.expenseCount += 1; slot.net -= amount }
   }
   return buckets
 }

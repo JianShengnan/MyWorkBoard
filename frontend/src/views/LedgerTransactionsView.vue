@@ -297,10 +297,14 @@ const transactionGroups = computed(() => {
 })
 const localSummary = computed(() => filteredTransactions.value.reduce((result, item) => {
   const amount = Number(item.amount) || 0
-  if (item.kind === 'INCOME') result.income += amount
-  if (item.kind === 'EXPENSE') result.expense += amount
-  if (['INCOME', 'BORROW_IN', 'COLLECT_DEBT'].includes(item.kind)) result.net += amount
-  if (['EXPENSE', 'LEND_OUT', 'REPAY_DEBT'].includes(item.kind)) result.net -= amount
+  if (['INCOME', 'BORROW_IN', 'COLLECT_DEBT'].includes(item.kind)) {
+    result.income += amount
+    result.net += amount
+  }
+  if (['EXPENSE', 'LEND_OUT', 'REPAY_DEBT'].includes(item.kind)) {
+    result.expense += amount
+    result.net -= amount
+  }
   return result
 }, { income: 0, expense: 0, net: 0 }))
 const summary = computed(() => serverMode.value && serverSummary.value

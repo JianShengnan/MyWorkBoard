@@ -29,12 +29,26 @@ test('ignores hidden and deleted accounts', () => {
   assert.deepEqual(overview.rows.map(row => row.id), ['bank'])
 })
 
-test('a negative savings balance is not counted as an asset nor as debt', () => {
+test('a negative savings balance is counted as a liability matching ledgerAccounting', () => {
   const accounts = [{ id: 'od', name: '透支卡', accountType: 'bank', balance: -80 }]
   const overview = assetOverview(accounts, [], { today: TODAY })
   assert.equal(overview.assets, 0)
-  assert.equal(overview.liabilities, 0)
-  assert.equal(overview.net, 0)
+  assert.equal(overview.liabilities, 80)
+  assert.equal(overview.net, -80)
+})
+
+test('includes lent receivables in assets and unpaid borrowed principal in liabilities', () => {
+  const accounts = [{ id: 'bank', name: '招商银行', accountType: 'bank', balance: 1000 }]
+  const transactions = [
+    { kind: 'LEND_OUT', accountId: 'bank', amount: 300, occurredOn: '2026-11-10' },
+    { kind: 'COLLECT_DEBT', accountId: 'bank', amount: 100, occurredOn: '2026-11-15' },
+    { kind: 'BORROW_IN', accountId: 'bank', amount: 500, occurredOn: '2026-11-18' },
+    { kind: 'REPAY_DEBT', accountId: 'bank', amount: 200, occurredOn: '2026-11-20' }
+  ]
+  const overview = assetOverview(accounts, transactions, { today: TODAY })
+  assert.equal(overview.assets, 1200)
+  assert.equal(overview.liabilities, 300)
+  assert.equal(overview.net, 900)
 })
 
 test('rows are ranked by absolute balance and capped by limit', () => {

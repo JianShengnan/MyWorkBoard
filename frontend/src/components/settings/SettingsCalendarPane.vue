@@ -20,6 +20,17 @@
 
     <div class="row">
       <div class="lbl">
+        包含账本流水
+        <small>把近 90 天收支与借贷流水写进订阅日历；默认关闭，避免金额明细暴露给第三方日历</small>
+      </div>
+      <div class="ctl">
+        <SettingSwitch :model-value="includeLedger" label="包含账本流水" :disabled="savingLedger"
+          @update:model-value="toggleLedger" />
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="lbl">
         订阅地址
         <small v-if="feed.active">已生成 {{ feed.hint }}<template v-if="lastAccessed"> · 最近拉取 {{ lastAccessed }}</template></small>
         <small v-else>还没有生成，生成后才能添加订阅</small>
@@ -129,6 +140,8 @@ const codeRef = ref(null)
 const busy = ref(false)
 const includeDescription = ref(false)
 const savingDescription = ref(false)
+const includeLedger = ref(false)
+const savingLedger = ref(false)
 let settingsRevision = null
 
 function formatTime(value) {
@@ -160,9 +173,28 @@ async function loadSettings() {
   try {
     const data = await apiGetTaskSettings()
     includeDescription.value = Boolean(data?.feedIncludeDescription)
+    includeLedger.value = Boolean(data?.feedIncludeLedger)
     settingsRevision = data?.revision ?? null
   } catch {
     // 设置接口不可用时开关保持关闭，不影响订阅地址本身
+  }
+}
+
+async function toggleLedger(next) {
+  if (savingLedger.value) return
+  const previous = includeLedger.value
+  includeLedger.value = next
+  savingLedger.value = true
+  try {
+    const saved = await apiUpdateTaskSettings({ feedIncludeLedger: next }, settingsRevision)
+    includeLedger.value = Boolean(saved?.feedIncludeLedger)
+    settingsRevision = saved?.revision ?? settingsRevision
+    message.success(next ? '订阅会包含近 90 天账本流水' : '订阅不再包含账本流水')
+  } catch (error) {
+    includeLedger.value = previous
+    message.error(error?.response?.data?.detail || '保存失败，请稍后重试')
+  } finally {
+    savingLedger.value = false
   }
 }
 

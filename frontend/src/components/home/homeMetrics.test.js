@@ -67,25 +67,32 @@ test('layout survives a broken storage payload and is scoped per account', () =>
   assert.equal(widgetSpan('unknown'), 4)
 })
 
-test('cashflow series sums only income and expense and ignores transfers', () => {
+test('cashflow series includes debt cashflows and ignores transfers', () => {
   const transactions = [
     { kind: 'EXPENSE', amount: 30, occurredOn: '2026-11-01' },
     { kind: 'INCOME', amount: 100, occurredOn: '2026-11-01' },
+    { kind: 'BORROW_IN', amount: 200, occurredOn: '2026-11-02' },
+    { kind: 'COLLECT_DEBT', amount: 50, occurredOn: '2026-11-02' },
+    { kind: 'LEND_OUT', amount: 80, occurredOn: '2026-11-03' },
+    { kind: 'REPAY_DEBT', amount: 20, occurredOn: '2026-11-03' },
     { kind: 'TRANSFER', amount: 500, occurredOn: '2026-11-02' },
     { kind: 'EXPENSE', amount: 20, occurredOn: '2026-10-31', deleted: true },
     { kind: 'EXPENSE', amount: 45, occurredOn: '2026-03-08' }
   ]
   assert.deepEqual(periodSummary(transactions, '2026-11-01', '2026-11-30'), {
-    income: 100, expense: 30, net: 70, incomeCount: 1, expenseCount: 1
+    income: 350, expense: 130, net: 220, incomeCount: 3, expenseCount: 3
   })
   const days = cashflowSeries(transactions, { mode: 'day', today: '2026-11-10' })
   assert.equal(days.length, 30)
   assert.equal(days[0].expense, 30)
   assert.equal(days[0].income, 100)
+  assert.equal(days[1].income, 250)
   assert.equal(days[1].expense, 0)
+  assert.equal(days[2].expense, 100)
   const months = cashflowSeries(transactions, { mode: 'month', today: '2026-11-10' })
   assert.equal(months.length, 12)
-  assert.equal(months[10].expense, 30)
+  assert.equal(months[10].income, 350)
+  assert.equal(months[10].expense, 130)
   assert.equal(months[2].expense, 45)
 })
 

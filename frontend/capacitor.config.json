@@ -6,8 +6,7 @@
     "url": "https://jsn1024.cn",
     "androidScheme": "https",
     "allowNavigation": [
-      "jsn1024.cn",
-      "*.jsn1024.cn"
+      "jsn1024.cn"
     ]
   },
   "android": {

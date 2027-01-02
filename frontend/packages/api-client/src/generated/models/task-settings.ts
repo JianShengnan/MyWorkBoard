@@ -30,6 +30,7 @@ export interface TaskSettings {
     'quietStart'?: string;
     'quietEnd'?: string;
     'feedIncludeDescription'?: boolean;
+    'feedIncludeLedger'?: boolean;
     'timezone'?: string;
     'revision'?: number;
     'defaultDueDate'?: TaskSettingsDefaultDueDateEnum;
