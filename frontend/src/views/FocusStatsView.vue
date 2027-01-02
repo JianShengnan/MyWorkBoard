@@ -214,9 +214,9 @@ const ratePieOption = computed(() => {
       center: ['50%', '44%'],
       label: { show: false },
       data: [
-        { name: '已完成', value: done, itemStyle: { color: '#4d78db' } },
-        { name: '今日逾期未完成', value: overdue, itemStyle: { color: '#e34d59' } },
-        { name: '未完成', value: rest, itemStyle: { color: '#c7ccd6' } }
+        { name: '已完成', value: done, itemStyle: { color: '$accent' } },
+        { name: '今日逾期未完成', value: overdue, itemStyle: { color: '$down' } },
+        { name: '未完成', value: rest, itemStyle: { color: '$muted' } }
       ]
     }]
   }
@@ -271,9 +271,9 @@ function lineOption(labels, values, name) {
       smooth: true,
       symbolSize: 5,
       data: values,
-      itemStyle: { color: '#4d78db' },
-      lineStyle: { width: 2, color: '#4d78db' },
-      areaStyle: { color: 'rgba(77,120,219,.16)' }
+      itemStyle: { color: '$accent' },
+      lineStyle: { width: 2, color: '$accent' },
+      areaStyle: { color: '$accent-soft' }
     }]
   }
 }
@@ -289,7 +289,7 @@ function barOption(labels, values, name) {
       type: 'bar',
       data: values,
       barMaxWidth: 18,
-      itemStyle: { color: '#4d78db', borderRadius: [4, 4, 0, 0] }
+      itemStyle: { color: '$accent', borderRadius: [4, 4, 0, 0] }
     }]
   }
 }
