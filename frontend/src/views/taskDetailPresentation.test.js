@@ -4,7 +4,10 @@ import { readFile } from "node:fs/promises";
 import { TASK_DETAIL_HISTORY_MARK, taskDetailHistoryAction, taskDetailPresentation } from "./taskDetailPresentation.js";
 
 const base = { mobile: true, workspaceView: "LIST", hasTask: false, editorOpen: false, batchCount: 0, listActivityOpen: false, hasHabit: false };
-const view = await readFile(new URL("./TaskWorkspaceView.vue", import.meta.url), "utf8");
+const viewRaw = await readFile(new URL("./TaskWorkspaceView.vue", import.meta.url), "utf8");
+const detailComposable = await readFile(new URL("../composables/tasks/useTaskDetailPane.js", import.meta.url), "utf8");
+const detailCmp = await readFile(new URL("../components/tasks/workspace/TaskWorkspaceDetailPane.vue", import.meta.url), "utf8");
+const view = `${viewRaw}\n${detailComposable}\n${detailCmp}`;
 const viewCss = await readFile(new URL("../styles/task-workspace.css", import.meta.url), "utf8");
 
 test("手机列表选中任务和新建表单都显示完整详情且可被辅助技术访问", () => {
@@ -31,7 +34,7 @@ test("桌面列表仍使用常驻详情，看板和时间线保留原浮层语�
 });
 
 test("手机查看在行内编辑和focus之前返回，桌面仍保留原有编辑行为", () => {
-  const openRow = view.match(/function openTaskRow\(task, event\) \{[\s\S]*?\n\}/)?.[0];
+  const openRow = view.match(/function openTaskRow\(task, event\) \{[\s\S]*?\n  \}/)?.[0];
   assert.match(openRow, /openDetail\(task\);\s+if \(isMobileSidebar\.value\) \{\s+inlineRowTitleTaskId\.value = "";\s+return;\s+\}\s+inlineRowTitleTaskId\.value = task\.publicId/);
   assert.match(openRow, /document\.querySelector\("\.clone-task-content input"\)\?\.focus\(\)/);
 });
@@ -58,7 +61,7 @@ test("手机详情与批量模式互斥且关闭后回到隐藏状态", () => {
 });
 
 test("手机关闭清理详情菜单，缓存工作区切路由清理批量与习惯残留", () => {
-  const closeDetail = view.match(/function closeDetail\(\) \{[\s\S]*?\n\}/)?.[0];
+  const closeDetail = view.match(/function closeDetail\(\) \{[\s\S]*?\n  \}/)?.[0];
   assert.match(closeDetail, /if \(isMobileSidebar\.value\) \{[\s\S]*inlineRowTitleTaskId\.value = "";[\s\S]*detailListPickerOpen\.value = false;[\s\S]*detailTagPickerOpen\.value = false;[\s\S]*detailBlockMenuOpen\.value = false;[\s\S]*detailLinkPickerOpen\.value = false;[\s\S]*closeDetailMore\(\)/);
   assert.match(view, /\(\) => route\.fullPath,[\s\S]*closeDetail\(\);\s+if \(isMobileSidebar\.value\) \{\s+clearBatchSelection\(\);\s+closeHabitPane\(\);/);
 });
@@ -107,6 +110,6 @@ test("详情工作区把手机返回接到历史条目上，关闭与卸载都�
   assert.match(view, /if \(action\.closeDetail\) closeDetail\(\)/);
   assert.match(view, /watch\(\s*\(\) => detailPresentation\.value\.mobileTaskDetail,\s*\(open\) => \{\s*if \(open\) armDetailHistory\(\);\s*else releaseDetailHistory\(\);/);
   // 主动关闭/删任务等所有出口都经过 closeDetail，再由 detailPresentation 的 watch 统一出栈
-  assert.match(view, /function closeDetail\(\) \{[\s\S]*?\n\}/);
+  assert.match(view, /function closeDetail\(\) \{[\s\S]*?\n  \}/);
   assert.match(view, /detailHistoryArmed = false;\s+detailHistoryReleasing = false;\s+detailHistoryReopen = false;/);
 });

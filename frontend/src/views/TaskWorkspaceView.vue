@@ -17,136 +17,7 @@
     <button v-if="listActivityOpen && isMobileSidebar" class="clone-activity-backdrop" type="button" aria-label="关闭清单动态" @click="closeListActivity"></button>
     <!-- 窄屏详情变成浮层抽屉：点抽屉外的区域直接收起，不用找关闭按钮 -->
     <button v-if="detailPaneFloating" class="clone-detail-backdrop" type="button" aria-label="关闭任务详情" @click="closeDetail()"></button>
-    <aside class="clone-task-sidebar" :class="{ 'is-editing': sidebarEditing }" aria-label="任务导航" @click="handleSidebarClick" @dragover.capture="handleOrganizationDragOver" @drop.capture.prevent.stop="handleSidebarDrop" @dragend.capture="endOrganizationDrag">
-      <div class="clone-sidebar-scroll">
-      <div class="clone-sidebar-head">
-        <strong>任务</strong
-        ><button type="button" :aria-label="sidebarHidden ? '展开任务侧栏' : '折叠任务侧栏'" :title="sidebarHidden ? '展开任务侧栏' : '折叠任务侧栏'" @click="toggleSidebar">
-          <PanelLeft v-if="sidebarHidden" :size="17" /><PanelLeftClose v-else :size="17" />
-        </button>
-      </div>
-      <section class="clone-sidebar-block clone-sidebar-system" aria-label="系统集合">
-        <nav class="clone-primary-nav">
-        <div v-for="item in pinnedPrimaryViews" :key="`pinned-${item.key}`" class="clone-sidebar-object-row" @contextmenu.prevent="openOrganizationMenu('system', item, $event)">
-          <RouterLink :to="item.to" class="clone-nav-item" :class="{ active: isActive(item.to) }"><component :is="item.icon" :size="16" /><span>{{ item.label }}</span><small>{{ itemCount(item.key) }}</small></RouterLink>
-          <button class="clone-item-menu-trigger" type="button" :aria-label="`${item.label}的更多操作`" @click.stop="openOrganizationMenu('system', item, $event)"><Ellipsis :size="14" /></button>
-        </div>
-        <div v-for="item in pinnedBottomViews" :key="`pinned-${item.key}`" class="clone-sidebar-object-row" @contextmenu.prevent="openOrganizationMenu('system', item, $event)"><RouterLink :to="item.to" class="clone-nav-item" :class="{ active: isActive(item.to) }"><component :is="item.icon" :size="15" /><span>{{ item.label }}</span><small>{{ itemCount(item.key) }}</small></RouterLink><button class="clone-item-menu-trigger" type="button" :aria-label="`${item.label}的更多操作`" @click.stop="openOrganizationMenu('system', item, $event)"><Ellipsis :size="14" /></button></div>
-        <div v-for="item in visiblePrimaryViews" :key="item.key" class="clone-sidebar-object-row" @contextmenu.prevent="openOrganizationMenu('system', item, $event)">
-        <RouterLink
-          :to="item.to"
-          class="clone-nav-item"
-          :class="{ active: isActive(item.to) }"
-          ><component :is="item.icon" :size="16" /><span>{{ item.label }}</span
-          ><small>{{ itemCount(item.key) }}</small></RouterLink><button class="clone-item-menu-trigger" type="button" :aria-label="`${item.label}的更多操作`" @click.stop="openOrganizationMenu('system', item, $event)"><Ellipsis :size="14" /></button></div
-        >
-        </nav>
-      </section>
-      <div class="clone-sidebar-mobile-actions" aria-label="侧栏操作">
-        <button type="button" @click="createList()"><Plus :size="15" />新建清单</button>
-        <button type="button" :aria-pressed="sidebarEditing" @click="sidebarEditing = !sidebarEditing"><Pencil :size="14" />{{ sidebarEditing ? '完成' : '编辑' }}</button>
-      </div>
-      <div class="clone-sidebar-block clone-sidebar-organization" aria-label="清单、筛选器和标签">
-      <section class="clone-sidebar-section">
-        <header @click="toggleSection('lists')"><button type="button" :aria-expanded="sections.lists"><ChevronDown :size="14" class="clone-section-chevron" :class="{ rotated: !sections.lists }" />清单</button><div class="clone-sidebar-heading-actions"><button class="sidebar-create" type="button" aria-label="新建清单" title="新建清单" @click.stop="createList()"><Plus :size="14" /></button></div></header>
-        <div class="clone-collapse-panel" :class="{ 'is-collapsed': !sections.lists }" :aria-hidden="!sections.lists"><div class="clone-sidebar-items clone-collapse-inner" :inert="!sections.lists" @dragover.prevent="handleListRootDragOver" @drop.prevent="dropOrganizationRoot('list')">
-        <section v-if="pinnedListGroups.length" class="clone-pinned-zone" aria-label="置顶分组"><div class="clone-pinned-title">置顶分组</div><section v-for="group in pinnedListGroups" :key="`pinned-group-${group.publicId}`" class="clone-list-group clone-sortable-group" :class="{ 'drag-over': organizationDropTarget === `group:${group.publicId}`, 'sorting-dragging': organizationDrag?.kind === 'group' && organizationDrag.item.publicId === group.publicId }" @dragover.prevent="handleGroupDragOver(group, $event)" @drop.prevent.stop="dropGroup(group)"><header class="clone-list-group-heading" draggable="true" @dragstart="startOrganizationDrag('group', group, $event)"><RouterLink class="clone-group-navigation" :class="{ active: route.name === 'tasks-group' && route.params.publicId === group.publicId }" :to="`/tasks/group/${group.publicId}`"><span class="clone-group-toggle" role="button" tabindex="0" :aria-label="`${groupCollapsed[group.publicId] ? '展开' : '折叠'}${group.name}`" @click.prevent.stop="toggleListGroupCollapsed(group)" @keydown.enter.prevent.stop="toggleListGroupCollapsed(group)" @keydown.space.prevent.stop="toggleListGroupCollapsed(group)"><ChevronDown :size="13" :class="{ rotated: groupCollapsed[group.publicId] }" /></span><TaskOrganizationIcon v-if="group.icon" class="clone-list-group-icon" :value="group.icon" /><Folder v-else class="clone-list-group-icon" :size="15" /><span>{{ group.name }}</span><small>{{ groupOpenCount(group.publicId) }}</small></RouterLink><button class="clone-group-menu" type="button" :aria-label="`${group.name}的更多操作`" @click.stop="openOrganizationMenu('group', group, $event)"><Ellipsis :size="14" /></button></header><div class="clone-collapse-panel" :class="{ 'is-collapsed': groupCollapsed[group.publicId] }" :aria-hidden="Boolean(groupCollapsed[group.publicId])"><div class="clone-group-lists clone-collapse-inner" :inert="Boolean(groupCollapsed[group.publicId])"><template v-for="list in listsInGroup(group.publicId)" :key="list.publicId"><div v-if="list.dropPlaceholder" class="clone-nav-item clone-drag-placeholder" aria-hidden="true"><ListTodo :size="15" /><span>{{ list.name }}</span></div><RouterLink v-else :to="`/tasks/list/${list.publicId}`" class="clone-nav-item clone-sortable-item" :class="{ active: route.params.publicId === list.publicId, 'drag-over': organizationDropTarget === list.publicId, 'sorting-dragging': organizationDrag?.kind === 'list' && organizationDrag.item.publicId === list.publicId }" draggable="true" @dragstart="startOrganizationDrag('list', list, $event)" @dragover.prevent="handleListDragOver(list, $event)" @dragleave="handleListDragLeave(list)" @drop.prevent.stop="dropListOnList(list)" @contextmenu.prevent="openOrganizationMenu('list', list, $event)"><ListTodo :size="15" /><span>{{ list.name }}</span><small>{{ listOpenCount(list.publicId) }}</small><button class="clone-item-menu-trigger" type="button" :aria-label="`${list.name}的更多操作`" @click.prevent.stop="openOrganizationMenu('list', list, $event)"><Ellipsis :size="14" /></button></RouterLink></template></div></div></section></section>
-        <section v-if="pinnedLists.length" class="clone-pinned-zone" aria-label="置顶清单"><div class="clone-pinned-title">置顶</div><RouterLink v-for="list in pinnedLists" :key="`pinned-${list.publicId}`" :to="`/tasks/list/${list.publicId}`" class="clone-nav-item clone-sortable-item" :class="{ active: route.params.publicId === list.publicId, 'drag-over': organizationDropTarget === list.publicId, 'sorting-dragging': organizationDrag?.kind === 'list' && organizationDrag.item.publicId === list.publicId }" draggable="true" @dragstart="startOrganizationDrag('list', list, $event)" @dragover.prevent="handleListDragOver(list, $event)" @dragleave="handleListDragLeave(list)" @drop.prevent.stop="dropListOnList(list)" @contextmenu.prevent="openOrganizationMenu('list', list, $event)"><TaskOrganizationIcon v-if="list.icon" class="clone-object-icon" :value="list.icon" /><ListTodo v-else :size="15" /><span>{{ list.name }}</span><i class="clone-list-color-dot" :style="{ backgroundColor: list.color || 'transparent' }" aria-hidden="true"></i><small>{{ listOpenCount(list.publicId) }}</small><button class="clone-item-menu-trigger" type="button" :aria-label="`${list.name}的更多操作`" @click.prevent.stop="openOrganizationMenu('list', list, $event)"><Ellipsis :size="14" /></button></RouterLink></section>
-        <TransitionGroup name="clone-sort" tag="div" class="clone-sort-stack">
-        <section v-for="group in visibleListGroups" :key="group.publicId" class="clone-list-group clone-sortable-group" :class="{ 'drag-over': organizationDropTarget === `group:${group.publicId}`, 'sorting-dragging': organizationDrag?.kind === 'group' && organizationDrag.item.publicId === group.publicId }" @dragover.prevent="handleGroupDragOver(group, $event)" @drop.prevent.stop="dropGroup(group)" @contextmenu.prevent="openOrganizationMenu('group', group, $event)">
-          <header class="clone-list-group-heading" draggable="true" @dragstart="startOrganizationDrag('group', group, $event)"><RouterLink class="clone-group-navigation" :class="{ active: route.name === 'tasks-group' && route.params.publicId === group.publicId }" :to="`/tasks/group/${group.publicId}`"><span class="clone-group-toggle" role="button" tabindex="0" :aria-label="`${groupCollapsed[group.publicId] ? '展开' : '折叠'}${group.name}`" @click.prevent.stop="toggleListGroupCollapsed(group)" @keydown.enter.prevent.stop="toggleListGroupCollapsed(group)" @keydown.space.prevent.stop="toggleListGroupCollapsed(group)"><ChevronDown :size="13" :class="{ rotated: groupCollapsed[group.publicId] }" /></span><TaskOrganizationIcon v-if="group.icon" class="clone-list-group-icon" :value="group.icon" /><Folder v-else class="clone-list-group-icon" :size="15" /><span>{{ group.name }}</span><small>{{ groupOpenCount(group.publicId) }}</small></RouterLink><button class="clone-group-menu" type="button" :aria-label="`${group.name}的更多操作`" @click.stop="openOrganizationMenu('group', group, $event)"><Ellipsis :size="14" /></button></header>
-          <div class="clone-collapse-panel" :class="{ 'is-collapsed': groupCollapsed[group.publicId] }" :aria-hidden="Boolean(groupCollapsed[group.publicId])"><TransitionGroup name="clone-sort" tag="div" class="clone-group-lists clone-collapse-inner" :inert="Boolean(groupCollapsed[group.publicId])"><template v-for="list in listsInGroup(group.publicId)" :key="list.publicId"><div v-if="list.dropPlaceholder" class="clone-nav-item clone-drag-placeholder" aria-hidden="true"><ListTodo :size="15" /><span>{{ list.name }}</span></div><RouterLink v-else :to="list.systemKey === 'INBOX' ? '/tasks/inbox' : `/tasks/list/${list.publicId}`" class="clone-nav-item clone-sortable-item" :class="{ active: route.params.publicId === list.publicId, 'drag-over': organizationDropTarget === list.publicId || organizationDropTarget === `new-group:${list.publicId}`, 'sorting-dragging': organizationDrag?.kind === 'list' && organizationDrag.item.publicId === list.publicId }" :draggable="list.systemKey !== 'INBOX'" @dragstart="startOrganizationDrag('list', list, $event)" @dragover.prevent="handleListDragOver(list, $event)" @dragleave="handleListDragLeave(list)" @drop.prevent.stop="dropListOnList(list)" @contextmenu.prevent="openOrganizationMenu('list', list, $event)"><TaskOrganizationIcon v-if="list.icon" class="clone-object-icon" :value="list.icon" /><ListTodo v-else :size="15" /><span>{{ list.name }}</span><i class="clone-list-color-dot" :style="{ backgroundColor: list.color || 'transparent' }" aria-hidden="true"></i><small>{{ listOpenCount(list.publicId) }}</small><button class="clone-item-menu-trigger" type="button" :aria-label="`${list.name}的更多操作`" @click.prevent.stop="openOrganizationMenu('list', list, $event)"><Ellipsis :size="14" /></button></RouterLink></template></TransitionGroup></div>
-        </section>
-        </TransitionGroup>
-        <TransitionGroup name="clone-sort" tag="div" class="clone-sort-stack">
-        <template v-for="list in ungroupedLists" :key="list.publicId">
-        <div v-if="list.dropPlaceholder" class="clone-nav-item clone-drag-placeholder" aria-hidden="true"><ListTodo :size="15" /><span>{{ list.name }}</span></div>
-        <RouterLink
-          v-else
-          :to="
-            list.systemKey === 'INBOX'
-              ? '/tasks/inbox'
-              : `/tasks/list/${list.publicId}`
-          "
-          class="clone-nav-item clone-sortable-item"
-          :class="{ active: route.params.publicId === list.publicId, 'drag-over': organizationDropTarget === list.publicId || organizationDropTarget === `new-group:${list.publicId}`, 'sorting-dragging': organizationDrag?.kind === 'list' && organizationDrag.item.publicId === list.publicId }"
-          :draggable="list.systemKey !== 'INBOX'"
-          @dragstart="startOrganizationDrag('list', list, $event)"
-          @dragover.prevent="handleListDragOver(list, $event)"
-          @dragleave="handleListDragLeave(list)"
-          @drop.prevent.stop="dropListOnList(list)"
-          @contextmenu.prevent="openOrganizationMenu('list', list, $event)"
-          ><TaskOrganizationIcon v-if="list.icon" class="clone-object-icon" :value="list.icon" /><ListTodo v-else :size="15" /><span>{{ list.name }}</span><i class="clone-list-color-dot" :style="{ backgroundColor: list.color || 'transparent' }" aria-hidden="true"></i><small>{{ listOpenCount(list.publicId) }}</small><button class="clone-item-menu-trigger" type="button" :aria-label="`${list.name}的更多操作`" @click.prevent.stop="openOrganizationMenu('list', list, $event)"><Ellipsis :size="14" /></button></RouterLink>
-        </template>
-        </TransitionGroup>
-        <div v-if="!isHiddenObject('system', archivedView) && !isPinnedObject('system', archivedView)" class="clone-sidebar-object-row" @contextmenu.prevent="openOrganizationMenu('system', archivedView, $event)"><RouterLink to="/tasks/shortcut/archived" class="clone-nav-item" :class="{ active: route.params.shortcut === 'archived' }"><Archive :size="15" /><span>归档</span><small>{{ archivedTaskCount }}</small></RouterLink><button class="clone-item-menu-trigger" type="button" aria-label="归档的更多操作" @click.stop="openOrganizationMenu('system', archivedView, $event)"><Ellipsis :size="14" /></button></div>
-        <span v-if="!activeLists.length && !archivedLists.length" class="clone-empty-item">暂无清单</span>
-        </div></div>
-      </section>
-      <section class="clone-sidebar-section">
-        <header @click="toggleSection('filters')"><button type="button" :aria-expanded="sections.filters"><ChevronDown :size="14" class="clone-section-chevron" :class="{ rotated: !sections.filters }" />筛选器</button><div class="clone-sidebar-heading-actions"><button class="sidebar-create" type="button" aria-label="新建筛选器" title="新建筛选器" @click.stop="createFilter"><Plus :size="14" /></button><button class="sidebar-create" type="button" aria-label="筛选器显示选项" title="筛选器显示选项" :aria-expanded="sectionDisplayMenu === 'filters'" @click.stop="toggleSectionDisplayMenu('filters')"><Ellipsis :size="14" /></button><div v-if="sectionDisplayMenu === 'filters'" class="clone-section-display-menu" role="menu" aria-label="筛选器显示选项" @pointerdown.stop @click.stop><button v-for="option in sectionDisplayOptions('filters')" :key="option.value" type="button" role="menuitemradio" :aria-checked="sectionDisplayModes.filters === option.value" @click.stop="setSectionDisplayMode('filters', option.value)">{{ option.label }}<Check v-if="sectionDisplayModes.filters === option.value" :size="14" /></button></div></div></header>
-        <div class="clone-collapse-panel" :class="{ 'is-collapsed': !sections.filters || !isSectionDisplayed('filters') }" :aria-hidden="!sections.filters || !isSectionDisplayed('filters')"><div class="clone-sidebar-items clone-collapse-inner" :inert="!sections.filters || !isSectionDisplayed('filters')">
-        <section v-if="pinnedFilters.length" class="clone-pinned-zone" aria-label="置顶筛选器"><div class="clone-pinned-title">置顶</div><RouterLink v-for="filter in pinnedFilters" :key="`pinned-${filter.publicId}`" :to="`/tasks/filter/${filter.publicId}`" class="clone-nav-item clone-sortable-item" :class="{ 'drag-over': organizationDropTarget === filter.publicId, 'sorting-dragging': organizationDrag?.kind === 'filter' && organizationDrag.item.publicId === filter.publicId }" draggable="true" @dragstart="startOrganizationDrag('filter', filter)" @dragover.prevent="organizationDropTarget = filter.publicId" @drop.prevent.stop="dropOrganization('filter', filter)" @contextmenu.prevent="openOrganizationMenu('filter', filter, $event)"><TaskOrganizationIcon v-if="filter.icon" class="clone-object-icon" :value="filter.icon" /><SlidersHorizontal v-else :size="15" /><span>{{ filter.name }}</span><button class="clone-item-menu-trigger" type="button" :aria-label="`${filter.name}的更多操作`" @click.prevent.stop="openOrganizationMenu('filter', filter, $event)"><Ellipsis :size="14" /></button></RouterLink></section>
-        <TransitionGroup name="clone-sort" tag="div" class="clone-sort-stack">
-        <RouterLink
-          v-for="filter in visibleFilters"
-          :key="filter.publicId"
-          :to="`/tasks/filter/${filter.publicId}`"
-          class="clone-nav-item clone-sortable-item"
-          :class="{ 'drag-over': organizationDropTarget === filter.publicId, 'sorting-dragging': organizationDrag?.kind === 'filter' && organizationDrag.item.publicId === filter.publicId }"
-          draggable="true"
-          @dragstart="startOrganizationDrag('filter', filter)"
-          @dragover.prevent="organizationDropTarget = filter.publicId"
-          @drop.prevent.stop="dropOrganization('filter', filter)"
-          @contextmenu.prevent="openOrganizationMenu('filter', filter, $event)"
-          ><TaskOrganizationIcon v-if="filter.icon" class="clone-object-icon" :value="filter.icon" /><SlidersHorizontal v-else :size="15" /><span>{{
-            filter.name
-          }}</span><button class="clone-item-menu-trigger" type="button" :aria-label="`${filter.name}的更多操作`" @click.prevent.stop="openOrganizationMenu('filter', filter, $event)"><Ellipsis :size="14" /></button></RouterLink
-        >
-        </TransitionGroup>
-        </div></div>
-      </section>
-      <section class="clone-sidebar-section">
-        <header @click="toggleSection('tags')"><button type="button" :aria-expanded="sections.tags"><ChevronDown :size="14" class="clone-section-chevron" :class="{ rotated: !sections.tags }" />标签</button><div class="clone-sidebar-heading-actions"><button class="sidebar-create" type="button" aria-label="标签显示选项" title="标签显示选项" :aria-expanded="sectionDisplayMenu === 'tags'" @click.stop="toggleSectionDisplayMenu('tags')"><Ellipsis :size="14" /></button><button class="sidebar-create" type="button" aria-label="新建标签" title="新建标签" @click.stop="createTag"><Plus :size="14" /></button><div v-if="sectionDisplayMenu === 'tags'" class="clone-section-display-menu" role="menu" aria-label="标签显示选项" @pointerdown.stop @click.stop><button v-for="option in sectionDisplayOptions('tags')" :key="option.value" type="button" role="menuitemradio" :aria-checked="sectionDisplayModes.tags === option.value" @click.stop="setSectionDisplayMode('tags', option.value)">{{ option.label }}<Check v-if="sectionDisplayModes.tags === option.value" :size="14" /></button></div></div></header>
-        <div class="clone-collapse-panel" :class="{ 'is-collapsed': !sections.tags || !isSectionDisplayed('tags') }" :aria-hidden="!sections.tags || !isSectionDisplayed('tags')"><div class="clone-sidebar-items clone-collapse-inner" :inert="!sections.tags || !isSectionDisplayed('tags')">
-        <section v-if="pinnedTags.length" class="clone-pinned-zone" aria-label="置顶标签"><div class="clone-pinned-title">置顶</div><RouterLink v-for="tag in pinnedTags" :key="`pinned-${tag.publicId}`" :to="`/tasks/tag/${tag.publicId}`" class="clone-nav-item clone-sortable-item" :class="{ 'drag-over': organizationDropTarget === tag.publicId || organizationDropTarget === `tag-merge:${tag.publicId}`, 'sorting-dragging': organizationDrag?.kind === 'tag' && organizationDrag.item.publicId === tag.publicId }" draggable="true" @dragstart="startOrganizationDrag('tag', tag, $event)" @dragover.prevent="handleOrganizationDragOver($event)" @drop.prevent.stop="dropOrganization('tag', tag)" @contextmenu.prevent="openOrganizationMenu('tag', tag, $event)"><TaskOrganizationIcon v-if="tag.icon" class="clone-object-icon" :value="tag.icon" /><Tag v-else :size="15" /><span>{{ tag.name }}</span><i class="clone-tag-color-dot" :style="{ backgroundColor: tag.color || 'transparent' }" aria-hidden="true"></i><small>{{ tagOpenCount(tag.publicId) }}</small><button class="clone-item-menu-trigger" type="button" :aria-label="`${tag.name}的更多操作`" @click.prevent.stop="openOrganizationMenu('tag', tag, $event)"><Ellipsis :size="14" /></button></RouterLink></section>
-        <TransitionGroup name="clone-sort" tag="div" class="clone-sort-stack">
-        <div v-for="tag in rootTags" :key="tag.publicId" class="clone-tag-group">
-          <RouterLink :to="`/tasks/tag/${tag.publicId}`" class="clone-nav-item clone-sortable-item" :class="{ 'drag-over': organizationDropTarget === tag.publicId || organizationDropTarget === `tag-merge:${tag.publicId}`, 'sorting-dragging': organizationDrag?.kind === 'tag' && organizationDrag.item.publicId === tag.publicId }" draggable="true" @dragstart="startOrganizationDrag('tag', tag, $event)" @dragover.prevent="handleOrganizationDragOver($event)" @drop.prevent.stop="dropOrganization('tag', tag)" @contextmenu.prevent="openOrganizationMenu('tag', tag, $event)"><TaskOrganizationIcon v-if="tag.icon" class="clone-object-icon" :value="tag.icon" /><Tag v-else :size="15" /><span>{{ tag.name }}</span><i class="clone-tag-color-dot" :style="{ backgroundColor: tag.color || 'transparent' }" aria-hidden="true"></i><small>{{ tagOpenCount(tag.publicId) }}</small><button class="clone-item-menu-trigger" type="button" :aria-label="`${tag.name}的更多操作`" @click.prevent.stop="openOrganizationMenu('tag', tag, $event)"><Ellipsis :size="14" /></button></RouterLink>
-          <TransitionGroup name="clone-sort" tag="div" class="clone-sort-stack"><RouterLink v-for="child in childTags.filter(item => item.parentId === tag.publicId)" :key="child.publicId" :to="`/tasks/tag/${child.publicId}`" class="clone-nav-item clone-child-tag clone-sortable-item" :class="{ 'drag-over': organizationDropTarget === child.publicId || organizationDropTarget === `tag-merge:${child.publicId}`, 'sorting-dragging': organizationDrag?.kind === 'tag' && organizationDrag.item.publicId === child.publicId }" draggable="true" @dragstart="startOrganizationDrag('tag', child, $event)" @dragover.prevent="handleOrganizationDragOver($event)" @drop.prevent.stop="dropOrganization('tag', child)" @contextmenu.prevent="openOrganizationMenu('tag', child, $event)"><TaskOrganizationIcon v-if="child.icon" class="clone-object-icon" :value="child.icon" /><Tag v-else :size="14" /><span>{{ child.name }}</span><i class="clone-tag-color-dot" :style="{ backgroundColor: child.color || 'transparent' }" aria-hidden="true"></i><small>{{ tagOpenCount(child.publicId) }}</small><button class="clone-item-menu-trigger" type="button" :aria-label="`${child.name}的更多操作`" @click.prevent.stop="openOrganizationMenu('tag', child, $event)"><Ellipsis :size="14" /></button></RouterLink></TransitionGroup>
-        </div>
-        </TransitionGroup>
-        <span v-if="!store.tags.length" class="clone-empty-item">暂无标签</span>
-        </div></div>
-      </section>
-      </div>
-      <section class="clone-sidebar-block clone-sidebar-status" aria-label="任务状态集合">
-        <div class="clone-sidebar-block-title">任务状态</div>
-        <div v-if="!isHiddenObject('system', completedView) && !isPinnedObject('system', completedView)" class="clone-sidebar-object-row" @contextmenu.prevent="openOrganizationMenu('system', completedView, $event)"><RouterLink to="/tasks/completed" class="clone-nav-item" :class="{ active: isActive('/tasks/completed') }"><CheckCircle2 :size="15" /><span>已完成</span><small>{{ completedTaskCount }}</small></RouterLink><button class="clone-item-menu-trigger" type="button" aria-label="已完成的更多操作" @click.stop="openOrganizationMenu('system', completedView, $event)"><Ellipsis :size="14" /></button></div>
-        <div v-if="!isHiddenObject('system', abandonedView) && !isPinnedObject('system', abandonedView)" class="clone-sidebar-object-row" @contextmenu.prevent="openOrganizationMenu('system', abandonedView, $event)"><RouterLink to="/tasks/abandoned" class="clone-nav-item" :class="{ active: route.name === 'tasks-abandoned' }"><X :size="15" /><span>已放弃</span><small>{{ abandonedTaskCount }}</small></RouterLink><button class="clone-item-menu-trigger" type="button" aria-label="已放弃的更多操作" @click.stop="openOrganizationMenu('system', abandonedView, $event)"><Ellipsis :size="14" /></button></div>
-        <div v-if="!isHiddenObject('system', trashView) && !isPinnedObject('system', trashView)" class="clone-sidebar-object-row" @contextmenu.prevent="openOrganizationMenu('system', trashView, $event)"><RouterLink to="/tasks/trash" class="clone-nav-item" :class="{ active: isActive('/tasks/trash') }"><Trash2 :size="15" /><span>垃圾桶</span><small>{{ trashedTaskCount }}</small></RouterLink><button class="clone-item-menu-trigger" type="button" aria-label="垃圾桶的更多操作" @click.stop="openOrganizationMenu('system', trashView, $event)"><Ellipsis :size="14" /></button></div>
-      </section>
-      </div>
-      <section class="clone-sidebar-block clone-mini-calendar" :class="{ 'is-expanded': miniCalendarExpanded }" aria-label="迷你日历">
-        <button type="button" class="clone-mini-calendar-toggle" :aria-label="miniCalendarExpanded ? '收起月历' : '展开月历'" :aria-expanded="miniCalendarExpanded" :title="miniCalendarExpanded ? '收起月历' : '展开月历'" @click="miniCalendarExpanded = !miniCalendarExpanded"><ChevronDown :size="14" /></button>
-        <header v-if="miniCalendarExpanded" class="clone-mini-calendar-head">
-          <strong>{{ miniMonthLabel }}</strong>
-          <div>
-            <button type="button" aria-label="上个月" title="上个月" @click="moveMiniMonth(-1)"><ChevronLeft :size="15" /></button>
-            <button type="button" aria-label="今天" title="回到今天" @click="goMiniCalendarToday"><Circle :size="13" /></button>
-            <button type="button" aria-label="下个月" title="下个月" @click="moveMiniMonth(1)"><ChevronRight :size="15" /></button>
-          </div>
-        </header>
-        <div class="clone-mini-calendar-grid" :class="{ expanded: miniCalendarExpanded }">
-          <span v-for="label in weekDayLabels" :key="`weekday-${label}`">{{ label }}</span>
-          <RouterLink v-for="cell in visibleMiniCalendarDays" :key="cell.key" :to="{ path: '/tasks/today', query: { date: cell.key } }" :class="{ 'other-month': cell.otherMonth, today: cell.today, selected: cell.selected, 'has-task': cell.hasTask, 'holiday-off': cell.holiday?.off, 'holiday-work': cell.holiday && !cell.holiday.off }" :aria-label="miniCalendarAriaLabel(cell)">
-            <em v-if="miniCalendarExpanded && cell.holiday" :title="cell.holiday.name">{{ cell.holiday.off ? '休' : '班' }}</em><span>{{ cell.date.getDate() }}</span><small>{{ cell.lunar }}</small><i v-if="cell.hasTask" aria-hidden="true"></i>
-          </RouterLink>
-        </div>
-        <p v-if="miniCalendarError" class="clone-mini-calendar-error" role="status">{{ miniCalendarError }}</p>
-      </section>
-      <button v-if="!isMobileSidebar && !sidebarHidden" class="clone-sidebar-resize" type="button" role="separator" aria-label="调整任务侧栏宽度" aria-orientation="vertical" :aria-valuemin="184" :aria-valuemax="420" :aria-valuenow="sidebarWidth" @pointerdown="startSidebarResize" @keydown="resizeSidebarByKey"></button>
-    </aside>
+    <TaskWorkspaceSidebar />
 
     <button
       v-if="!isSummary && activeWorkspaceView !== 'LIST' && (selectedTask || editorOpen)"
@@ -564,46 +435,7 @@
         </div>
       </div>
       <div v-if="activeWorkspaceView === 'LIST' && !isSearchRoute" class="clone-list-toolbar"><span>{{ selectedIds.size ? `已选 ${selectedIds.size} ${itemUnit}` : `${visibleTasks.length} ${itemUnit}${itemNoun}` }}</span></div>
-      <div v-if="activeWorkspaceView === 'KANBAN'" class="clone-inline-board" aria-label="任务看板">
-        <section v-for="group in groups" :key="group.key" class="clone-inline-board-column">
-          <header class="clone-inline-board-column-head"><div><strong>{{ group.label }}</strong><small>{{ group.tasks.length }}</small></div><button type="button" :aria-label="`在${group.label}添加任务`" :title="`在${group.label}添加任务`" @click="openBoardQuickAdd(group)"><Plus :size="17" /></button></header>
-          <form v-if="boardQuickAddOpen && boardQuickAddGroup?.key === group.key" class="clone-board-quick-inline" @submit.prevent="saveBoardQuickAdd" @keydown.esc.stop.prevent="closeBoardQuickAdd">
-            <div class="clone-board-quick-entry" :class="{ 'has-error': boardQuickAddError }">
-              <input ref="boardQuickAddInput" v-model.trim="boardQuickAddTitle" autofocus maxlength="500" placeholder="准备做什么？" aria-label="看板任务标题" />
-              <div class="clone-board-quick-actions">
-                <button type="button" class="clone-board-quick-action clone-board-quick-date-action" :class="{ active: quickEntry.dateSelected && Boolean(quickEntry.dueAt) }" aria-label="设置日期" title="设置日期" :aria-expanded="quickAction === 'date'" @click="toggleQuickAction('date', $event.currentTarget)"><CalendarDays :size="16" /></button>
-                <button type="button" class="clone-board-quick-action clone-board-quick-priority-action" :class="{ active: quickEntry.priority !== 'NONE' }" :data-priority="quickEntry.priority" aria-label="设置优先级" title="设置优先级" :aria-expanded="quickAction === 'priority'" @click="toggleQuickAction('priority', $event.currentTarget)"><Flag :size="16" /></button>
-                <button type="button" class="clone-board-quick-action clone-board-quick-list-action" :class="{ active: quickEntry.listSelected && Boolean(quickEntry.listId) }" aria-label="选择清单" title="选择清单" :aria-expanded="quickAction === 'list'" @click="toggleQuickAction('list', $event.currentTarget)"><TaskOrganizationIcon v-if="quickSelectedList?.icon" :value="quickSelectedList.icon" :size="16" /><ListTodo v-else :size="16" /></button>
-                <button type="button" class="clone-board-quick-icon-action" aria-label="更多任务属性" title="更多任务属性" :aria-expanded="quickAction === 'more' || quickAction === 'tags'" @click="toggleQuickAction('more', $event.currentTarget)"><Ellipsis :size="16" /></button>
-                <button type="submit" class="clone-board-quick-submit" aria-label="添加任务" title="添加任务" :disabled="!boardQuickAddTitle || boardQuickAddSaving"><ArrowRight :size="18" /></button>
-              </div>
-              <input ref="boardQuickAttachmentInput" class="clone-quick-file-input" type="file" multiple aria-label="选择看板新增附件" @change="selectBoardQuickAttachments" />
-              <div v-if="boardQuickAddAttachments.length" class="clone-board-quick-attachments" aria-label="已选择看板附件"><span v-for="item in boardQuickAddAttachments" :key="item.id"><Paperclip :size="12" /><span>{{ item.name }}</span><button type="button" :aria-label="`移除附件 ${item.name}`" @click="boardQuickAddAttachments = boardQuickAddAttachments.filter(value => value.id !== item.id)"><X :size="12" /></button></span></div>
-              <p v-if="boardQuickAddError" class="clone-board-quick-error" role="alert">{{ boardQuickAddError }}</p>
-            </div>
-          </form>
-          <article v-for="task in group.tasks" :key="task.publicId" class="clone-inline-board-card" :class="{ selected: selectedTask?.publicId === task.publicId, checked: task.status === 'COMPLETED', 'is-note': isNoteTask(task) }" :data-priority="task.priority" tabindex="0" @click="openTaskRow(task, $event)" @keydown.enter.prevent="openTaskRow(task, $event)">
-            <div class="clone-inline-board-card-title">
-              <button v-if="!isNoteTask(task)" type="button" class="clone-inline-board-check" :class="{ completed: task.status === 'COMPLETED' }" :aria-label="`${task.status === 'COMPLETED' ? '重新打开' : '完成'}${task.title}`" @click.stop="toggleComplete(task)"><Check v-if="task.status === 'COMPLETED'" :size="12" /></button>
-              <FileText v-else class="clone-inline-board-note-icon" :size="15" aria-hidden="true" />
-              <strong>{{ task.title }}</strong>
-            </div>
-            <div v-if="showTags && task.tagIds?.length" class="clone-inline-board-tags" :aria-label="taskTagSummary(task)">
-              <span v-for="tagId in visibleTaskTagIds(task)" :key="tagId" class="clone-inline-board-tag" :style="taskTagStyle(tagId)">{{ tagName(tagId) }}</span>
-              <span v-if="task.tagIds.length > visibleTaskTagIds(task).length" class="clone-inline-board-tag-more" tabindex="0" :aria-label="taskTagSummary(task)" @mouseenter="showTagFlyout(task, $event)" @mouseleave="hideTagFlyoutSoon" @focus="showTagFlyout(task, $event)" @blur="hideTagFlyoutSoon">+{{ task.tagIds.length - visibleTaskTagIds(task).length }}</span>
-            </div>
-            <div class="clone-inline-board-meta">
-              <button v-if="task.dueAt" type="button" class="clone-inline-board-date" :class="{ overdue: isTaskOverdue(task), today: isTaskDueToday(task) }" data-row-date-trigger @click.stop="openRowDateEditor(task, $event.currentTarget)"><CalendarClock :size="13" />{{ taskDateLabel(task) }}</button>
-              <span v-if="task.rrule" class="clone-inline-board-indicator" :title="recurrenceLabel(task.rrule)"><Repeat2 :size="13" /></span>
-              <span v-if="task.checklist?.length" class="clone-inline-board-indicator clone-inline-board-checklist" :title="`检查项 ${task.checklist.filter(item => item.completed).length}/${task.checklist.length}`"><span class="clone-inline-board-checklist-ring" :style="{ '--check-progress': `${task.checklist.filter(item => item.completed).length / task.checklist.length * 100}%` }"></span>{{ task.checklist.filter(item => item.completed).length }}/{{ task.checklist.length }}</span>
-              <span v-if="task.description" class="clone-inline-board-indicator" title="有详细内容"><FileText :size="13" /></span>
-              <span v-if="task.attachmentCount || task.attachments?.length" class="clone-inline-board-indicator" :title="`附件 ${task.attachmentCount || task.attachments.length} 个`"><Paperclip :size="13" />{{ task.attachmentCount || task.attachments.length }}</span>
-              <span v-if="showListLink" class="clone-inline-board-list" @click.stop="navigateToTaskList(task)"><span class="clone-inline-board-list-dot" :style="{ backgroundColor: taskListColor(task) }"></span>{{ listName(task.listId) }}</span>
-            </div>
-          </article>
-          <p v-if="!group.tasks.length" class="clone-inline-board-empty">无任务</p>
-        </section>
-      </div>
+      <TaskWorkspaceBoard v-if="activeWorkspaceView === 'KANBAN'" />
       <TasksTimelineView v-else-if="activeWorkspaceView === 'TIMELINE'" embedded :tasks="visibleTasks" @select-task="openTaskRow" />
       <template v-else>
       <section v-if="todayCountdowns.length" class="clone-efficiency-group clone-countdown-group">
@@ -784,700 +616,49 @@
       :aria-hidden="detailPresentation.hidden ? 'true' : undefined"
     >
       <HabitDetailPane v-if="habitPaneHabit" :habit="habitPaneHabit" @close="closeHabitPane" @removed="closeHabitPane" />
-      <section v-else-if="selectedIds.size" class="clone-batch-panel" aria-label="批量操作面板">
-        <header class="clone-batch-panel-head">
-          <div><strong>已选择 <b>{{ selectedIds.size }}</b> 项</strong></div>
-          <button type="button" class="clone-batch-cancel" @click="clearBatchSelection">取消</button>
-        </header>
-        <div class="clone-batch-fields">
-          <label class="clone-batch-field"><CalendarClock :size="17" /><input v-model="batchDueAt" type="datetime-local" aria-label="批量设置日期" @input="batchDueClear = false" /><button v-if="batchDueAt" type="button" aria-label="选择清除日期" title="选择清除日期" @click="batchDueAt = ''; batchDueClear = true"><X :size="14" /></button><button type="button" class="clone-batch-apply" :disabled="!batchDueAt && !batchDueClear" @click="applyBatch('RESCHEDULE', { dueAt: batchDueClear ? '' : new Date(batchDueAt).toISOString() })">{{ batchDueClear ? '清除' : '应用' }}</button></label>
-          <label class="clone-batch-field"><Flag :size="17" /><select v-model="batchPriority" aria-label="批量设置优先级"><option v-for="option in priorityOptions" :key="option.value" :value="option.value">{{ option.label }}</option></select><button type="button" class="clone-batch-apply" @click="applyBatch('PRIORITY', { priority: batchPriority })">应用</button></label>
-          <label class="clone-batch-field"><ListTodo :size="17" /><select v-model="batchListId" aria-label="批量移动到清单"><option value="">选择清单</option><option v-for="list in activeLists" :key="list.publicId" :value="list.publicId">{{ list.name }}</option></select><button type="button" class="clone-batch-apply" :disabled="!batchListId" @click="applyBatch('MOVE', { listId: batchListId })">应用</button></label>
-          <details class="clone-batch-tags"><summary><Tag :size="17" /><span>选择标签</span><small>{{ batchTagIds.length || '' }}</small></summary><div><label v-for="tag in sortedTags" :key="tag.publicId"><input v-model="batchTagIds" type="checkbox" :value="tag.publicId" />{{ tag.name }}</label><button type="button" class="clone-batch-apply" :disabled="!batchTagIds.length" @click="applyBatch('TAGS', { tagIds: batchTagIds })">应用标签</button></div></details>
-        </div>
-        <div class="clone-batch-actions">
-          <button type="button" class="batch-action-complete" @click="applyBatch('COMPLETE')"><CheckSquare :size="22" /><span>完成</span></button>
-          <button type="button" class="batch-action-pin" @click="batchPin"><Pin :size="22" /><span>置顶</span></button>
-          <button type="button" class="batch-action-parent" :disabled="!batchParentCandidates.length" @click="openBatchParentPicker"><ListTree :size="22" /><span>关联主任务</span></button>
-          <button type="button" class="batch-action-merge" disabled title="当前任务 API 没有安全合并任务的契约"><Merge :size="22" /><span>合并</span></button>
-          <button type="button" class="batch-action-duplicate" @click="batchDuplicate"><CopyPlus :size="22" /><span>创建副本</span></button>
-          <button type="button" class="batch-action-note" disabled title="不能在多选模式下转换为笔记"><StickyNote :size="22" /><span>转换为笔记</span></button>
-          <button type="button" class="batch-action-sticky" @click="openBatchStickyNote"><StickyNote :size="22" /><span>打开便签</span></button>
-          <button type="button" class="batch-action-copy" @click="copyBatchTaskText"><Copy :size="22" /><span>复制文本</span></button>
-          <button type="button" class="batch-action-delete danger" @click="batchDelete"><Trash2 :size="22" /><span>删除</span></button>
-        </div>
-      </section>
-      <section v-else-if="listActivityOpen" class="clone-list-activity-pane" aria-label="清单动态时间线">
-        <header class="clone-list-activity-header"><strong>{{ listActivityTitle }}动态</strong><button type="button" aria-label="关闭清单动态" @click="closeListActivity"><X :size="17" /></button></header>
-        <div class="clone-list-activity-scroll" aria-live="polite">
-          <p v-if="listActivityLoading && !listActivityItems.length" class="clone-muted">正在加载清单动态…</p>
-          <p v-else-if="listActivityError" class="clone-error" role="alert">{{ listActivityError }} <button type="button" @click="loadListActivityPage(true)">重试</button></p>
-          <p v-else-if="!listActivityItems.length" class="clone-muted">暂无清单动态</p>
-          <section v-for="group in listActivityGroups" :key="group.key" class="clone-list-activity-group">
-            <h3>{{ group.label }}</h3>
-            <ol>
-              <li v-for="item in group.items" :key="item.publicId">
-                <span class="clone-list-activity-icon" :class="activityTone(item)"><component :is="activityIcon(item)" :size="16" /></span>
-                <div class="clone-list-activity-copy"><p><strong>{{ item.actorName || '当前用户' }}</strong> {{ item.summary }} <button type="button" class="clone-list-activity-task" @click="openActivityTask(item)">{{ item.taskTitle || '未知任务' }}</button><RouterLink v-for="tag in activityTags(item)" :key="tag.publicId" :to="`/tasks/tag/${tag.publicId}`" class="clone-list-activity-tag" :style="{ '--activity-tag-color': tag.color || 'var(--accent)' }">{{ tag.name }}</RouterLink></p><time>{{ formatListActivityTime(item.createdAt) }}</time></div>
-              </li>
-            </ol>
-          </section>
-          <button v-if="listActivityItems.length < listActivityTotal" type="button" class="clone-list-activity-more" :disabled="listActivityLoading" @click="loadListActivityPage(false)">{{ listActivityLoading ? '加载中…' : '加载更多' }}</button>
-        </div>
-      </section>
+      <TaskWorkspaceBatchPane
+        v-else-if="selectedIds.size"
+        :selected-count="selectedIds.size"
+        v-model:due-at="batchDueAt"
+        v-model:due-clear="batchDueClear"
+        v-model:priority="batchPriority"
+        v-model:list-id="batchListId"
+        v-model:tag-ids="batchTagIds"
+        :priority-options="priorityOptions"
+        :active-lists="activeLists"
+        :sorted-tags="sortedTags"
+        :can-set-parent="Boolean(batchParentCandidates.length)"
+        @clear="clearBatchSelection"
+        @apply="applyBatch"
+        @pin="batchPin"
+        @open-parent-picker="openBatchParentPicker"
+        @duplicate="batchDuplicate"
+        @open-sticky-note="openBatchStickyNote"
+        @copy-text="copyBatchTaskText"
+        @delete="batchDelete"
+      />
+      <TaskWorkspaceListActivityPane
+        v-else-if="listActivityOpen"
+        :title="listActivityTitle"
+        :loading="listActivityLoading"
+        :error="listActivityError"
+        :items="listActivityItems"
+        :total="listActivityTotal"
+        :groups="listActivityGroups"
+        :activity-tone="activityTone"
+        :activity-icon="activityIcon"
+        :activity-tags="activityTags"
+        :format-list-activity-time="formatListActivityTime"
+        @close="closeListActivity"
+        @load-more="loadListActivityPage"
+        @open-task="openActivityTask"
+      />
       <template v-else>
-      <header v-if="selectedTask || editorOpen" class="clone-detail-toolbar" @click.stop>
-        <button v-if="isMobileSidebar" type="button" class="clone-detail-back" aria-label="关闭任务详情，返回列表" @click="closeDetail"><ArrowLeft :size="19" /></button>
-        <div class="clone-detail-toolbar-main">
-          <button v-if="!editorOpen && !isNoteSelected" type="button" class="clone-detail-status-tool" :class="{ completed: selectedTask?.status === 'COMPLETED', abandoned: selectedTask?.status === 'ABANDONED' }" :aria-label="selectedTask?.status === 'COMPLETED' ? '重新打开任务' : '标记任务完成'" @click="toggleComplete(selectedTask)"><Check v-if="selectedTask?.status === 'COMPLETED'" :size="14" /></button>
-          <button v-else-if="editorOpen && !isNoteSelected" type="button" class="clone-detail-status-tool" :class="{ completed: draft.status === 'COMPLETED', abandoned: draft.status === 'ABANDONED' }" aria-label="任务完成状态" @click="draft.status = draft.status === 'COMPLETED' ? 'OPEN' : 'COMPLETED'"><Check v-if="draft.status === 'COMPLETED'" :size="14" /></button>
-          <button ref="datePopoverAnchor" type="button" class="clone-detail-tool" :class="{ overdue: detailDateOverdue }" aria-label="设置日期" :aria-expanded="datePopoverOpen" @click.stop="toggleDatePopover">
-            <CalendarClock :size="15" /><span>{{ dateToolbarLabel }}</span>
-          </button>
-          <span v-if="editorOpen ? (draft.rrule === 'CUSTOM' ? draft.customRrule : draft.rrule) : selectedTask?.rrule" class="clone-detail-repeat-indicator" role="img" aria-label="重复任务" title="重复任务">
-            <Repeat2 :size="15" />
-          </span>
-          <Teleport to="body"><div v-if="datePopoverOpen" class="clone-date-popover-shell" :style="detailDatePopoverStyle" @click.stop>
-            <TaskDatePanel
-              :due-at="detailPanelDueAt"
-              :start-at="detailPanelStartAt"
-              :all-day="detailPanelAllDay"
-              :rrule="detailPanelRrule"
-              :recurrence-anchor="detailPanelAnchor"
-              :reminder="detailPanelReminder"
-              :initial-menu="detailDateMenu"
-              @apply="applyDetailDatePanel"
-              @clear="clearDetailDatePanel"
-            />
-          </div></Teleport>
-        </div>
-        <div v-if="!isNoteSelected" class="clone-detail-toolbar-actions">
-          <button ref="priorityPopoverAnchor" type="button" class="clone-detail-priority-tool" :data-priority="editorOpen ? draft.priority : selectedTask?.priority" aria-label="设置优先级" :aria-expanded="priorityPopoverOpen" @click.stop="togglePriorityPopover"><Flag :size="17" /></button>
-          <Teleport to="body"><div v-if="priorityPopoverOpen" class="clone-toolbar-popover clone-priority-toolbar-popover" :style="attributePopoverStyle('priority')" @click.stop>
-            <strong>优先级</strong>
-            <button v-for="option in priorityOptions" :key="option.value" type="button" class="clone-priority-option" :class="[`priority-${option.value.toLowerCase()}`, { active: (editorOpen ? draft.priority : selectedTask?.priority) === option.value }]" @click="editorOpen ? (draft.priority = option.value) : setTaskPriority(option.value); priorityPopoverOpen = false"><i aria-hidden="true"></i><span>{{ option.label }}</span></button>
-          </div></Teleport>
-        </div>
-        <div v-if="selectedTask?.checklist?.length" class="clone-detail-header-progress" aria-hidden="true"><span :style="{ transform: `scaleX(${selectedTask.checklist.filter((item) => item.completed).length / selectedTask.checklist.length})` }"></span></div>
-      </header>
-      <div v-if="!selectedTask && !editorOpen" class="clone-detail-empty">
-        <span class="clone-detail-empty-icon">✦</span>
-        <strong>{{ isNoteListView ? '选择一篇笔记' : '选择一个任务' }}</strong>
-        <p>{{ isNoteListView ? '笔记内容、标签和活动记录会显示在这里' : '任务详情、检查项和活动记录会显示在这里' }}</p>
-      </div>
-      <form
-        v-else-if="editorOpen"
-        class="clone-detail-form"
-        @submit.prevent="saveDetail"
-      >
-        <label>标题<input v-model="draft.title" required autofocus /></label
-        ><label
-          >描述<TaskMilkdownEditor
-            v-model="draft.description"
-            label="任务描述"
-            placeholder="补充任务描述"
-            :toolbar-visible="true"
-        /></label>
-          <div class="clone-form-grid clone-detail-section">
-          <label
-            >清单<select v-model="draft.listId">
-              <option
-                v-for="list in store.lists.filter((item) => !item.archived)"
-                :key="list.publicId"
-                :value="list.publicId"
-              >
-                {{ list.name }}
-              </option>
-            </select></label
-          ><label
-            >父任务<select v-model="draft.parentId" aria-label="父任务">
-              <option value="">无</option>
-              <option
-                v-for="task in parentOptions"
-                :key="task.publicId"
-                :value="task.publicId"
-              >
-                {{ task.title }}
-              </option>
-            </select></label
-          >
-        </div>
-          <div class="clone-form-grid clone-detail-section">
-          <label
-            >优先级<select v-model="draft.priority">
-              <option value="NONE">无优先级</option>
-              <option value="LOW">低</option>
-              <option value="MEDIUM">中</option>
-              <option value="HIGH">高</option>
-            </select></label
-          ><label
-            >持续分钟数<input
-              v-model.number="draft.durationMinutes"
-              type="number"
-              min="0"
-              step="5"
-          /></label>
-        </div>
-        <div class="clone-form-grid">
-          <label class="clone-popover-field"
-            >开始时间<input
-              v-model="draft.startAt"
-              type="datetime-local" /></label
-          ><label class="clone-popover-field"
-            >截止时间
-            <button type="button" class="clone-field-trigger" @click.stop="datePopoverOpen = !datePopoverOpen">
-              <CalendarClock :size="15" /><span>{{ draft.dueAt ? formatDate(draft.dueAt) : '设置日期和时间' }}</span>
-            </button>
-            <div v-if="datePopoverOpen" class="clone-field-popover" @click.stop>
-              <strong>日期和时间</strong>
-              <input v-model="draft.dueAt" type="datetime-local" aria-label="截止日期时间" />
-              <div class="clone-popover-actions">
-                <button type="button" @click="draft.dueAt = toLocal(new Date()); datePopoverOpen = false">今天</button>
-                <button type="button" @click="draft.dueAt = toLocal(addDays(new Date(), 1)); datePopoverOpen = false">明天</button>
-                <button type="button" @click="draft.dueAt = ''; datePopoverOpen = false">清除</button>
-              </div>
-            </div>
-          </label>
-        </div>
-        <label class="clone-inline-check"
-          ><input v-model="draft.allDay" type="checkbox" />全天任务</label
-        >
-        <div class="clone-form-grid">
-          <label class="clone-popover-field"
-            >重复
-            <button type="button" class="clone-field-trigger" @click.stop="repeatPopoverOpen = !repeatPopoverOpen">
-              <span>{{ recurrenceLabel(draft.rrule) }}</span><ChevronDown :size="14" />
-            </button>
-            <div v-if="repeatPopoverOpen" class="clone-field-popover clone-repeat-popover" @click.stop>
-              <strong>重复</strong>
-              <button v-for="option in recurrenceOptions" :key="option.value" type="button" :class="{ active: draft.rrule === option.value }" @click="draft.rrule = option.value; repeatPopoverOpen = false">{{ option.label }}</button>
-            </div>
-          </label><label v-if="draft.rrule"
-            >循环基准<select v-model="draft.recurrenceAnchor">
-              <option value="DUE_DATE">按到期日期</option>
-              <option value="COMPLETION_DATE">按完成日期</option>
-            </select></label
-          >
-        </div>
-        <label v-if="draft.rrule === 'CUSTOM'" class="clone-detail-section"
-          >RRULE<input
-            v-model="draft.customRrule"
-            placeholder="FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,FR"
-        /></label>
-        <fieldset class="clone-reminder-editor clone-detail-section">
-          <legend>提醒</legend>
-          <label class="clone-inline-check"
-            ><input
-              v-model="draft.reminderEnabled"
-              type="checkbox"
-            />启用站内提醒</label
-          >
-          <div v-if="draft.reminderEnabled" class="clone-form-grid">
-            <label
-              >方式<select v-model="draft.reminderKind">
-                <option value="RELATIVE">相对截止时间</option>
-                <option value="ABSOLUTE">指定时间</option>
-              </select></label
-            ><label v-if="draft.reminderKind === 'RELATIVE'"
-              >提前<select v-model.number="draft.reminderOffset">
-                <option :value="0">准时</option>
-                <option :value="5">5 分钟</option>
-                <option :value="15">15 分钟</option>
-                <option :value="30">30 分钟</option>
-                <option :value="60">1 小时</option>
-                <option :value="1440">1 天</option>
-              </select></label
-            ><label v-else
-              >提醒时间<input v-model="draft.remindLocal" type="datetime-local"
-            /></label>
-          </div>
-        </fieldset>
-        <fieldset v-if="store.tags.length" class="clone-tags">
-          <legend>标签</legend>
-          <label v-for="tag in store.tags" :key="tag.publicId"
-            ><input
-              v-model="draft.tagIds"
-              type="checkbox"
-              :value="tag.publicId"
-            />{{ tag.name }}</label
-          >
-        </fieldset>
-        <section class="clone-checklist-editor" aria-label="检查项">
-          <header><strong>检查项</strong><button type="button" aria-label="添加检查项" @click="addChecklistItem"><Plus :size="15" /></button></header>
-          <div v-for="(item, index) in draft.checklistItems" :key="item.id || index" class="clone-checklist-row" :class="{ 'drop-target': checklistDropTarget === index }" @dragover.prevent="checklistDropTarget = index" @dragleave="leaveEditChecklistRow" @drop.prevent="dropChecklistItem(index)">
-            <button type="button" class="clone-checklist-grip" draggable="true" :aria-label="`拖动检查项 ${index + 1}`" @dragstart="dragChecklistItem(index, $event)" @dragend="checklistDropTarget = null"><GripVertical :size="14" /></button>
-            <input v-model="item.completed" type="checkbox" :aria-label="`完成检查项 ${index + 1}`" />
-            <input v-model="item.title" :class="{ completed: item.completed }" :aria-label="`检查项 ${index + 1}`" placeholder="添加检查项" />
-            <button type="button" :aria-label="`上移检查项 ${index + 1}`" :disabled="index === 0" @click="moveChecklistItem(index, -1)">↑</button>
-            <button type="button" :aria-label="`下移检查项 ${index + 1}`" :disabled="index === draft.checklistItems.length - 1" @click="moveChecklistItem(index, 1)">↓</button>
-            <button type="button" aria-label="删除检查项" @click="removeChecklistItem(index)"><Trash2 :size="14" /></button>
-          </div>
-          <button v-if="!draft.checklistItems.length" type="button" class="clone-checklist-add" @click="addChecklistItem"><Plus :size="14" />添加检查项</button>
-        </section>
-        <section v-if="editing" class="clone-collaboration-section">
-          <header class="clone-section-heading">
-            <h3>评论 <span>{{ comments.length }}</span></h3>
-          </header>
-          <p v-if="commentError" class="clone-error" role="alert">{{ commentError }}</p>
-          <p v-if="!store.online && !commentError" class="clone-muted">离线时无法加载评论，联网后可发表评论</p>
-          <article v-for="comment in comments" :key="comment.publicId" class="clone-comment">
-            <header>
-              <strong>{{ comment.authorName || '当前用户' }}</strong>
-              <time>{{ formatDate(comment.createdAt) }}</time>
-            </header>
-            <TaskMarkdownPreview
-              v-if="editingCommentId !== comment.publicId"
-              :value="comment.bodyMarkdown || ''"
-            />
-            <textarea v-else v-model="commentEditDraft" aria-label="编辑评论" placeholder="编辑评论内容" />
-            <div class="clone-comment-actions">
-              <button v-if="editingCommentId !== comment.publicId" type="button" @click="startCommentEdit(comment)">编辑</button>
-              <button v-if="editingCommentId !== comment.publicId" type="button" @click="removeComment(comment)">删除</button>
-              <button v-if="editingCommentId === comment.publicId" type="button" @click="saveComment(comment)">保存</button>
-              <button v-if="editingCommentId === comment.publicId" type="button" @click="cancelCommentEdit">取消</button>
-            </div>
-          </article>
-          <div class="clone-comment-compose">
-            <TaskMilkdownEditor v-model="commentDraft" label="添加评论" placeholder="写下评论，支持 Markdown" />
-            <button type="button" class="clone-primary-button" :disabled="!commentDraft.trim() || !store.online" @click="addComment">发表评论</button>
-          </div>
-        </section>
-        <section v-if="editing" class="clone-collaboration-section">
-          <header class="clone-section-heading">
-            <h3>附件 <span>{{ attachments.length }}</span></h3>
-            <label class="clone-attachment-upload">
-              <Paperclip :size="14" />上传附件
-              <input type="file" hidden @change="uploadAttachment" />
-            </label>
-          </header>
-          <progress v-if="attachmentProgress" max="100" :value="attachmentProgress" />
-          <p v-if="attachmentError" class="clone-error" role="alert">{{ attachmentError }}</p>
-          <p v-if="!store.online && !attachmentError" class="clone-muted">离线时无法加载附件，联网后可上传或下载</p>
-          <button v-if="pendingAttachment && !store.online" type="button" class="clone-retry" @click="retryAttachment">联网后重试：{{ pendingAttachment.name }}</button>
-          <p v-if="!attachments.length" class="clone-muted">暂无附件</p>
-          <ul v-else class="clone-attachment-list">
-            <li v-for="file in attachments" :key="file.publicId">
-              <Paperclip :size="14" />
-              <span>{{ file.fileName }} <small>{{ formatBytes(file.sizeBytes) }}</small></span>
-              <button type="button" :aria-label="`下载附件${file.fileName}`" @click="downloadAttachment(file)"><Download :size="14" /></button>
-              <button type="button" :aria-label="`删除附件${file.fileName}`" @click="removeAttachment(file)"><Trash2 :size="14" /></button>
-            </li>
-          </ul>
-        </section>
-        <section v-if="editing" class="clone-activity-section">
-          <h3>活动记录</h3>
-          <p v-if="activityLoading" class="clone-muted">加载中…</p>
-          <p v-else-if="!activities.length" class="clone-muted">{{ store.online ? "暂无活动记录" : "离线时无法加载活动记录" }}</p>
-          <ol v-else>
-            <li v-for="item in activities" :key="item.publicId">
-              <strong>{{ item.summary }}</strong><time>{{ formatDate(item.createdAt) }}</time>
-            </li>
-          </ol>
-        </section>
-        <div class="clone-detail-actions">
-          <button
-            type="button"
-            class="danger"
-            @click="deleteTask(editing || selectedTask)"
-          >
-            <Trash2 :size="15" />删除</button
-          ><button type="submit" class="clone-primary-button">保存</button>
-        </div>
-      </form>
-      <div v-else class="clone-detail-read">
-        <div class="clone-detail-title">
-          <h2 v-if="!inlineTitleEditing"><button type="button" aria-label="编辑任务标题" @click="beginInlineTitleEdit">{{ selectedTask.title }}</button></h2>
-          <input v-else v-model="inlineTitleDraft" class="clone-inline-title-input" aria-label="任务标题" maxlength="500" autofocus @keydown.enter.prevent="$event.target.blur()" @keydown.esc.prevent="cancelInlineTitleEdit" @blur="saveInlineTitle" />
-          <button v-if="!isNoteSelected" type="button" class="clone-detail-content-toggle" aria-label="在描述和检查事项之间转换" :title="selectedTask.checklist?.length ? '转换为描述' : '转换为检查事项'" @click="toggleDescriptionChecklist(selectedTask)"><ListTodo v-if="selectedTask.checklist?.length" :size="16" /><AlignLeft v-else :size="16" /></button>
-        </div>
-        <div class="clone-detail-description-block" :class="{ 'toolbar-open': detailRichToolbarOpen }">
-          <div class="clone-detail-block-add">
-            <button type="button" class="clone-detail-block-add-trigger" aria-label="插入内容" :aria-expanded="detailBlockMenuOpen" @click.stop="toggleDetailBlockMenu"><Plus :size="16" /></button>
-            <div v-if="detailBlockMenuOpen" class="clone-detail-block-menu" role="menu" aria-label="插入内容" @click.stop>
-              <button role="menuitem" type="button" @click="insertDetailBlock('heading1')"><Heading1 :size="16" />一级标题</button>
-              <button role="menuitem" type="button" @click="insertDetailBlock('heading2')"><Heading2 :size="16" />二级标题</button>
-              <button role="menuitem" type="button" @click="insertDetailBlock('heading3')"><Heading3 :size="16" />三级标题</button>
-              <button role="menuitem" type="button" @click="insertDetailBlock('list')"><List :size="16" />无序列表</button>
-              <button role="menuitem" type="button" @click="insertDetailBlock('ordered')"><ListOrdered :size="16" />有序列表</button>
-              <button role="menuitem" type="button" @click="insertDetailBlock('check')"><CheckSquare :size="16" />检查项</button>
-              <button role="menuitem" type="button" @click="insertDetailBlock('quote')"><Quote :size="16" />引用</button>
-              <button role="menuitem" type="button" @click="insertDetailBlock('divider')"><Minus :size="16" />水平分割线</button>
-              <div class="clone-detail-more-separator" aria-hidden="true"></div>
-              <button role="menuitem" type="button" @click="insertDetailBlock('attachment')"><Paperclip :size="16" />附件</button>
-              <button role="menuitem" type="button" @click="insertDetailBlock('subtask')"><ListPlus :size="16" />子任务</button>
-              <button role="menuitem" type="button" @click="insertDetailBlock('tag')"><Tag :size="16" />标签</button>
-              <button role="menuitem" type="button" @click="insertDetailBlock('linkTask')"><Link :size="16" />关联任务/笔记</button>
-            </div>
-            <div v-if="detailLinkPickerOpen" class="clone-detail-link-picker" role="dialog" aria-label="关联任务或笔记" @click.stop>
-              <input v-model="detailLinkQuery" type="text" aria-label="搜索任务或笔记" placeholder="搜索" />
-              <div class="clone-detail-link-options">
-                <button v-for="task in detailLinkOptions" :key="task.publicId" type="button" @click="chooseDetailLinkTask(task)"><span>{{ task.title }}</span><small>{{ listName(task.listId) }}</small></button>
-                <span v-if="!detailLinkOptions.length">没有匹配的任务</span>
-              </div>
-              <div class="clone-popover-actions"><button type="button" @click="detailLinkPickerOpen = false">取消</button></div>
-            </div>
-          </div>
-          <TaskMilkdownEditor ref="detailDescriptionEditor" v-model="inlineDescriptionDraft" :toolbar-visible="detailRichToolbarOpen" label="任务描述" placeholder="输入内容…" @update:model-value="scheduleInlineDescriptionSave" @focus="holdInlineDescriptionSync" @blur="releaseInlineDescriptionSync" />
-          <small v-if="inlineDescriptionError" class="clone-inline-save-status error" role="alert">{{ inlineDescriptionError }}</small>
-        </div>
-        <section v-if="selectedTask.focusMinutes" class="clone-detail-focus-summary" aria-label="专注记录">
-          <Timer :size="14" /><span>累计专注</span><strong>{{ selectedTask.focusMinutes }} 分钟</strong>
-        </section>
-        <section v-if="!isNoteSelected" class="clone-checklist-read" :class="{ 'is-empty': !selectedTask.checklist?.length }" aria-label="检查项">
-          <div v-if="selectedTask.checklist?.length" class="clone-detail-checklist-progress" role="progressbar" :aria-valuenow="selectedTask.checklist.filter((item) => item.completed).length" :aria-valuemin="0" :aria-valuemax="selectedTask.checklist.length"><span :style="{ width: `${selectedTask.checklist.filter((item) => item.completed).length / selectedTask.checklist.length * 100}%` }"></span></div>
-          <div
-            v-for="(item, index) in selectedTask.checklist"
-            :key="item.publicId || `${index}:${item.title}`"
-            class="clone-checklist-row"
-            :class="{ completed: item.completed, 'drop-target': detailChecklistDropTarget === index }"
-            :data-checklist-index="index"
-            @dragover.prevent="detailChecklistDropTarget = index"
-            @dragleave="leaveDetailChecklistRow($event, index)"
-            @drop.prevent="dropDetailChecklist(index)"
-            @dragend="detailChecklistDragIndex = null; detailChecklistDropTarget = null"
-          >
-            <button type="button" class="clone-checklist-grip" draggable="true" :aria-label="`拖动排序检查项 ${index + 1}，可用上下方向键移动`" tabindex="0" @dragstart="startDetailChecklistDrag(index, $event)" @keydown.up.prevent="moveDetailChecklistItem(index, -1)" @keydown.down.prevent="moveDetailChecklistItem(index, 1)"><GripVertical :size="14" /></button>
-            <label class="clone-checklist-hit"><input type="checkbox" :checked="item.completed" :aria-label="`完成检查项${item.title || index + 1}`" @change="toggleChecklistItem(selectedTask, item)" /></label>
-            <input v-if="detailChecklistEditingIndex === index" v-model="detailChecklistDraft" type="text" class="clone-detail-checklist-title-input" :aria-label="`编辑检查项 ${index + 1}`" @keydown.enter.prevent="saveDetailChecklistTitleAndNext(selectedTask, index)" @keydown.esc.prevent="cancelDetailChecklistEdit(item)" @blur="saveDetailChecklistTitle(selectedTask, index)" />
-            <span v-else :class="{ completed: item.completed }" @click.stop.prevent="beginDetailChecklistEdit(item, index)">{{ item.title || '无标题' }}</span>
-            <button type="button" class="clone-checklist-move" :aria-label="`上移检查项${item.title || index + 1}`" :disabled="index === 0" @click.stop="moveDetailChecklistItem(index, -1)"><ChevronUp :size="14" /></button>
-            <button type="button" class="clone-checklist-move" :aria-label="`下移检查项${item.title || index + 1}`" :disabled="index === selectedTask.checklist.length - 1" @click.stop="moveDetailChecklistItem(index, 1)"><ChevronDown :size="14" /></button>
-            <button type="button" class="clone-checklist-remind" :class="{ active: item.remindAt }" :aria-label="item.remindAt ? `检查项提醒 ${formatChecklistReminder(item.remindAt)}` : '设置检查项提醒'" :title="item.remindAt ? `提醒：${formatChecklistReminder(item.remindAt)}` : '设置提醒'" @click.stop="openChecklistReminder(item, index)"><Bell :size="14" /></button>
-            <button type="button" class="clone-checklist-remove" :aria-label="`删除检查项${item.title || index + 1}`" @click.stop="removeDetailChecklistItem(selectedTask, index)"><Trash2 :size="14" /></button>
-            <div v-if="checklistReminderIndex === index" class="clone-checklist-reminder-popover" @click.stop>
-              <strong>提醒</strong>
-              <div class="clone-checklist-reminder-quick"><button type="button" @click="setChecklistReminderOffset(0)">今天稍后</button><button type="button" @click="setChecklistReminderOffset(1)">明天 9:00</button></div>
-              <label>时间<input v-model="checklistReminderDraft" type="datetime-local" aria-label="检查项提醒时间" /></label>
-              <p v-if="item.remindAt" class="clone-muted">当前：{{ formatChecklistReminder(item.remindAt) }}</p>
-              <div class="clone-popover-actions"><button type="button" @click="clearChecklistReminder(item, index)">清除</button><button type="button" class="clone-popover-save" :disabled="checklistReminderSaving" @click="saveChecklistReminder(item, index)">{{ checklistReminderSaving ? '保存中…' : '确定' }}</button></div>
-            </div>
-          </div>
-          <form v-if="detailChecklistDraftOpen" class="clone-checklist-draft" @submit.prevent="submitDetailChecklistDraft">
-            <span class="clone-checklist-grip is-placeholder" aria-hidden="true"><GripVertical :size="14" /></span>
-            <input ref="detailChecklistDraftInput" v-model="detailChecklistNewDraft" type="text" aria-label="新增检查项" placeholder="输入检查项，回车创建下一条" @keydown.esc.prevent="cancelDetailChecklistDraft" />
-          </form>
-          <button v-else type="button" class="clone-checklist-add" @click="startDetailChecklistDraft"><Plus :size="15" />添加检查项</button>
-        </section>
-        <div class="clone-detail-tags-row" v-if="selectedTask && selectedTask.tagIds?.length">
-          <span v-for="tagId in selectedTask.tagIds" :key="tagId" class="clone-detail-tag" :style="taskTagStyle(tagId)">
-            <button type="button" class="clone-detail-tag-name" :aria-label="`查看标签${tagName(tagId)}`" @click.stop="router.push(`/tasks/tag/${tagId}`)">{{ tagName(tagId) }}</button>
-            <button type="button" class="clone-detail-tag-remove" :aria-label="`移除标签${tagName(tagId)}`" @click.stop="removeDetailTag(tagId)"><X :size="9" /></button>
-          </span>
-        </div>
-        <section v-if="selectedTask && !isNoteSelected" class="clone-detail-subtasks" aria-label="子任务">
-          <header><strong>子任务</strong><span>{{ detailSubtasks.length }}</span><button type="button" aria-label="添加子任务" title="添加子任务" @click="createSubtask(selectedTask)"><Plus :size="15" /></button></header>
-          <article
-            v-for="(child, childIndex) in detailSubtasks"
-            :key="child.publicId"
-            class="clone-detail-subtask-row"
-            :class="{ completed: child.status === 'COMPLETED', 'drop-target': detailSubtaskDropTarget === childIndex }"
-            draggable="true"
-            @dragstart="startDetailSubtaskDrag(childIndex, $event)"
-            @dragover.prevent="detailSubtaskDropTarget = childIndex"
-            @drop.prevent="dropDetailSubtask(childIndex)"
-            @dragend="detailSubtaskDragIndex = null; detailSubtaskDropTarget = null"
-            @contextmenu.prevent="openContext(child, $event)"
-          >
-            <span class="clone-detail-subtask-grip" aria-hidden="true"><GripVertical :size="14" /></span>
-            <button type="button" class="clone-detail-subtask-check" :aria-label="`${child.status === 'COMPLETED' ? '重新打开' : '完成'}${child.title}`" @click.stop="toggleComplete(child)"><Check v-if="child.status === 'COMPLETED'" :size="12" /></button>
-            <input v-if="inlineSubtaskTitleId === child.publicId" v-model="inlineSubtaskTitleDraft" class="clone-detail-subtask-title-input" :aria-label="`编辑子任务 ${child.title}`" @keydown.enter.prevent="$event.target.blur()" @keydown.esc.prevent="cancelInlineSubtaskTitle" @blur="saveInlineSubtaskTitle(child)" />
-            <button v-else type="button" class="clone-detail-subtask-title" :aria-label="`打开子任务${child.title}`" @click.stop="openDetail(child)" @dblclick.stop.prevent="beginInlineSubtaskTitleEdit(child)">{{ child.title || '无标题' }}</button>
-            <span v-if="child.priority && child.priority !== 'NONE'" class="clone-detail-subtask-priority" :data-priority="child.priority" :title="`优先级${priorityLabel(child.priority)}`"><Flag :size="12" /></span>
-            <button type="button" class="clone-detail-subtask-date" data-row-date-trigger :aria-label="`调整${child.title}日期`" @click.stop="openRowDateEditor(child, $event.currentTarget)">{{ child.dueAt ? taskDateLabel(child) : '日期' }}</button>
-            <button type="button" class="clone-detail-subtask-more" :aria-label="`子任务更多操作：${child.title}`" @pointerdown.stop @click.stop="openContext(child, $event)"><Ellipsis :size="14" /></button>
-          </article>
-          <form v-if="detailSubtaskDraftOpen" class="clone-detail-subtask-draft" aria-label="添加子任务" @submit.prevent="saveDetailSubtask">
-            <span class="clone-detail-subtask-check draft-check" aria-hidden="true"></span><input ref="detailSubtaskInput" v-model="detailSubtaskDraft" aria-label="子任务名称" placeholder="输入内容或使用 / 快速插入" @keydown.esc.prevent="cancelDetailSubtask" />
-            <button type="submit" :disabled="!detailSubtaskDraft.trim() || detailSubtaskSaving" aria-label="保存子任务"><Check :size="15" /></button>
-          </form>
-          <button v-else type="button" class="clone-detail-subtask-add" @click="createSubtask(selectedTask)"><Plus :size="16" />添加子任务</button>
-        </section>
-        <section v-if="detailFieldsOpen" class="clone-detail-secondary" aria-label="更多任务字段">
-          <section class="clone-detail-properties" aria-label="任务属性编辑">
-            <label>清单<TactileSelect v-model="detailFieldsDraft.listId" :options="detailFieldListOptions" size="sm" aria-label="清单" /></label>
-            <label>父任务<TactileSelect v-model="detailFieldsDraft.parentId" :options="detailParentSelectOptions" size="sm" aria-label="父任务" /></label>
-            <label>开始时间<input v-model="detailFieldsDraft.startAt" type="datetime-local" /></label>
-            <label>持续分钟数<input v-model.number="detailFieldsDraft.durationMinutes" type="number" min="0" step="5" /></label>
-            <label class="clone-inline-check"><input v-model="detailFieldsDraft.allDay" type="checkbox" />全天任务</label>
-            <div class="clone-detail-property"><span>创建时间</span><strong>{{ formatCreatedAt(selectedTask.createdAt) }}</strong></div>
-            <div class="clone-detail-field-actions"><button type="button" @click="detailFieldsOpen = false">取消</button><button type="button" class="clone-primary-button" :disabled="detailFieldsSaving" @click="saveDetailFields">{{ detailFieldsSaving ? '保存中…' : '保存字段' }}</button></div>
-          </section>
-        </section>
-        <section v-if="detailSecondaryOpen" class="clone-detail-secondary" aria-label="任务附加信息">
-        <section class="clone-collaboration-section">
-          <header class="clone-section-heading">
-            <h3>评论 <span>{{ comments.length }}</span></h3>
-          </header>
-          <p v-if="commentError" class="clone-error" role="alert">{{ commentError }}</p>
-          <p v-if="!store.online && !commentError" class="clone-muted">离线时无法加载评论，联网后可发表评论</p>
-          <article v-for="comment in comments" :key="comment.publicId" class="clone-comment">
-            <header>
-              <strong>{{ comment.authorName || "当前用户" }}</strong>
-              <time>{{ formatDate(comment.createdAt) }}</time>
-            </header>
-            <TaskMarkdownPreview :value="comment.bodyMarkdown || ''" />
-          </article>
-          <p v-if="!comments.length && !commentError" class="clone-muted">暂无评论</p>
-        </section>
-        <section class="clone-collaboration-section" aria-label="附件">
-          <span class="clone-detail-section-anchor" aria-hidden="true"></span>
-          <header class="clone-section-heading">
-            <h3>附件 <span>{{ attachments.length }}</span></h3>
-          </header>
-          <p v-if="attachmentError" class="clone-error" role="alert">{{ attachmentError }}</p>
-          <p v-if="!store.online && !attachmentError" class="clone-muted">离线时无法加载附件，联网后可上传或下载</p>
-          <p v-if="!attachments.length && !attachmentError" class="clone-muted">暂无附件</p>
-          <ul v-else class="clone-attachment-list">
-            <li v-for="file in attachments" :key="file.publicId">
-              <Paperclip :size="14" />
-              <span>{{ file.fileName }} <small>{{ formatBytes(file.sizeBytes) }}</small></span>
-              <button type="button" :aria-label="`下载附件${file.fileName}`" @click="downloadAttachment(file)"><Download :size="14" /></button>
-            </li>
-          </ul>
-        </section>
-        <section class="clone-detail-properties" aria-label="任务属性">
-          <button type="button" @click="openEdit(selectedTask)"><span>开始时间</span><strong>{{ selectedTask.startAt ? formatDate(selectedTask.startAt) : '未设置' }}</strong></button>
-          <button type="button" @click="openEdit(selectedTask)"><span>持续时间</span><strong>{{ selectedTask.durationMinutes ? `${selectedTask.durationMinutes} 分钟` : '未设置' }}</strong></button>
-          <button type="button" @click="openEdit(selectedTask)"><span>父任务</span><strong>{{ selectedTask.parentId ? taskName(selectedTask.parentId) : '无' }}</strong></button>
-          <button type="button" @click="openEdit(selectedTask)"><span>全天</span><strong>{{ selectedTask.allDay ? '是' : '否' }}</strong></button>
-          <div class="clone-detail-property"><span>创建时间</span><strong>{{ formatCreatedAt(selectedTask.createdAt) }}</strong></div>
-        </section>
-        <button type="button" class="clone-detail-edit-fields" :aria-expanded="detailFieldsOpen" @click="toggleDetailFields"><Pencil :size="14" />{{ detailFieldsOpen ? '收起更多字段' : '编辑更多字段' }}</button>
-        </section>
-      </div>
-      <form v-if="commentComposerOpen && !editorOpen" class="clone-detail-comment-composer" aria-label="添加评论" @submit.prevent="addComment">
-        <textarea v-model="commentDraft" rows="1" aria-label="添加评论" placeholder="添加评论" :disabled="!store.online" @keydown.enter.exact.prevent="addComment" />
-        <button v-if="commentDraft.trim()" type="submit" :disabled="!store.online" aria-label="发表评论"><ArrowUp :size="16" /></button>
-        <p v-if="commentError" class="clone-error" role="alert">{{ commentError }}</p>
-      </form>
-      <footer v-if="selectedTask && !editorOpen" class="clone-detail-footer" aria-label="详情工具">
-          <button type="button" class="clone-detail-footer-list" aria-label="任务清单" :aria-expanded="detailListPickerOpen" @click.stop="toggleDetailListPicker"><ListTodo :size="17" /><span>{{ listName(selectedTask.listId) }}</span></button>
-          <div v-if="detailListPickerOpen" class="clone-detail-list-picker" role="listbox" aria-label="移动到清单" @click.stop>
-            <input v-model="detailListQuery" type="text" aria-label="搜索清单" placeholder="搜索" />
-            <button v-for="list in detailListOptions" :key="list.publicId" type="button" role="option" :aria-selected="list.publicId === selectedTask.listId" @click="moveDetailTaskToList(list)"><span class="clone-detail-list-dot" :style="{ backgroundColor: list.color || 'transparent' }"></span>{{ list.name }}</button>
-            <span v-if="!detailListOptions.length">没有匹配的清单</span>
-          </div>
-          <div class="clone-detail-footer-actions">
-            <button type="button" aria-label="文本样式" :aria-pressed="detailRichToolbarOpen" @click="detailRichToolbarOpen = !detailRichToolbarOpen; if (detailRichToolbarOpen) commentComposerOpen = false"><AlignLeft :size="17" /></button>
-            <button type="button" aria-label="打开评论" :aria-pressed="commentComposerOpen" @click="commentComposerOpen = !commentComposerOpen; if (commentComposerOpen) detailRichToolbarOpen = false; commentError = ''"><MessageCircle :size="17" /><small v-if="comments.length">{{ comments.length }}</small></button>
-            <button type="button" aria-label="更多详情操作" aria-haspopup="menu" :aria-expanded="detailMoreOpen" @click.stop="detailMoreOpen = !detailMoreOpen; detailMoreSection = ''"><Ellipsis :size="17" /></button>
-          </div>
-          <div v-if="detailMoreOpen" class="clone-detail-more-menu" role="menu" aria-label="任务详情更多操作" @pointerdown.stop @click.stop>
-            <button v-if="!isNoteSelected" role="menuitem" type="button" @click="detailMoreOpen = false; createSubtask(selectedTask)"><ListPlus :size="17" />添加子任务</button>
-            <button v-if="!isNoteSelected" role="menuitem" type="button" @click="associateTaskParent"><ListTree :size="17" />关联主任务</button>
-            <button role="menuitem" type="button" @click="pinDetailTask"><Pin :size="17" />置顶</button>
-            <button v-if="!isNoteSelected" role="menuitem" type="button" @click="abandonDetailTask"><CircleX :size="17" />放弃</button>
-            <button role="menuitem" type="button" :aria-expanded="detailMoreSection === 'move'" @click="detailMoreSection = detailMoreSection === 'move' ? '' : 'move'"><FolderInput :size="17" />移动到<ChevronRight :size="15" /></button>
-            <div v-if="detailMoreSection === 'move'" class="clone-detail-more-submenu" role="group" aria-label="移动到清单">
-              <button v-for="list in activeLists" :key="list.publicId" type="button" :disabled="list.publicId === selectedTask.listId" @click="moveDetailTaskFromMenu(list)">{{ list.name }}</button>
-            </div>
-            <button role="menuitem" type="button" :aria-expanded="detailMoreSection === 'tags'" @click="detailMoreSection = detailMoreSection === 'tags' ? '' : 'tags'"><Tag :size="17" />标签<ChevronRight :size="15" /></button>
-            <div v-if="detailMoreSection === 'tags'" class="clone-detail-more-submenu" role="group" aria-label="任务标签">
-              <label v-for="tag in sortedTags" :key="tag.publicId"><input type="checkbox" :checked="selectedTask.tagIds?.includes(tag.publicId)" @change="toggleDetailTaskTag(tag)" />{{ tag.name }}</label>
-              <span v-if="!sortedTags.length">暂无标签</span>
-            </div>
-            <button role="menuitem" type="button" @click="chooseDetailAttachment"><Paperclip :size="17" />上传附件</button>
-            <button v-if="!isNoteSelected" role="menuitem" type="button" :aria-expanded="detailMoreSection === 'focus'" @click="detailMoreSection = detailMoreSection === 'focus' ? '' : 'focus'"><CircleDot :size="17" />开始专注<ChevronRight :size="15" /></button>
-            <div v-if="detailMoreSection === 'focus'" class="clone-detail-more-submenu" role="group" aria-label="专注方式">
-              <button type="button" @click="startDetailFocus('POMODORO')">开始番茄专注</button>
-              <button type="button" @click="startEstimatedFocus">预计番茄时长…</button>
-              <button type="button" @click="startDetailFocus('COUNT_UP')">开始正计时</button>
-            </div>
-            <div class="clone-detail-more-separator" aria-hidden="true"></div>
-            <button role="menuitem" type="button" @click="openActivityPanel"><SlidersHorizontal :size="17" />{{ isNoteSelected ? '笔记动态' : '任务动态' }}</button>
-            <button v-if="!isNoteSelected" role="menuitem" type="button" @click="openTaskTemplateDialog"><FileText :size="17" />保存为模板</button>
-            <button role="menuitem" type="button" @click="duplicateDetailTask"><CopyPlus :size="17" />创建副本</button>
-            <button role="menuitem" type="button" @click="copyDetailTaskLink"><Link :size="17" />复制链接</button>
-            <button v-if="!isNoteSelected" role="menuitem" type="button" @click="convertDetailTaskToNoteNow"><StickyNote :size="17" />转换为笔记</button>
-            <button v-else role="menuitem" type="button" @click="convertDetailNoteToTask"><FileText :size="17" />转换为任务</button>
-            <button role="menuitem" type="button" @click="openExportDialog"><Download :size="17" />导出<ChevronRight :size="15" /></button>
-            <button role="menuitem" type="button" @click="printDetailTask"><Printer :size="17" />打印</button>
-            <button role="menuitem" type="button" @click="openDetailTaskNote"><StickyNote :size="17" />打开便签</button>
-            <button role="menuitem" type="button" class="danger" @click="deleteDetailTask"><Trash2 :size="17" />删除</button>
-          </div>
-          <input ref="detailAttachmentInput" class="clone-detail-attachment-input" type="file" aria-label="选择任务附件" @change="uploadAttachment" />
-      </footer>
-      <section v-if="activityPanelOpen" class="clone-detail-activity-panel" role="dialog" :aria-label="isNoteTask(activityPanelTask) ? '笔记动态' : '任务动态'" @click.stop>
-        <header>
-          <strong>{{ isNoteTask(activityPanelTask) ? '笔记动态' : '任务动态' }}</strong>
-          <button type="button" aria-label="关闭动态" @click="activityPanelOpen = false"><X :size="16" /></button>
-        </header>
-        <div class="clone-detail-activity-panel-body">
-          <p v-if="activityLoading" class="clone-muted">加载中…</p>
-          <p v-else-if="!activities.length" class="clone-muted">{{ store.online ? '暂无动态' : '离线时无法加载动态' }}</p>
-          <ol v-else>
-            <li v-for="item in activities" :key="item.publicId">
-              <span class="clone-detail-activity-dot" aria-hidden="true"></span>
-              <div>
-                <p>{{ item.summary }}</p>
-                <time>{{ formatListActivityTime(item.createdAt) }}</time>
-              </div>
-            </li>
-          </ol>
-        </div>
-      </section>
+      <TaskWorkspaceDetailPane />
       </template>
     </aside>
 
-    <div v-if="context.open" class="clone-context-menu clone-task-row-menu" :style="{ left: `${context.x}px`, top: `${context.y}px` }" role="menu" @pointerdown.stop @click.stop>
-      <strong>{{ context.task?.title }}</strong>
-      <button type="button" @click="openDetail(context.task); closeContext()"><Pencil :size="14" />打开详情</button>
-      <button type="button" @click="toggleComplete(context.task); closeContext()"><CheckCircle2 :size="14" />{{ context.task?.status === "COMPLETED" ? "重新打开" : "标记完成" }}</button>
-      <button v-if="context.task?.status === 'ABANDONED'" type="button" @click="restoreAbandoned(context.task); closeContext()"><RotateCcw :size="14" />恢复任务</button>
-      <button v-else type="button" @click="store.abandon(context.task); closeContext()"><X :size="14" />放弃任务</button>
-      <button type="button" @click="setContextDue(0)"><CalendarClock :size="14" />安排今天</button>
-      <button type="button" @click="setContextDue(1)"><CalendarClock :size="14" />安排明天</button>
-      <button type="button" @click="setContextDue(null)"><X :size="14" />清除日期</button>
-      <button type="button" @click="contextSubmenu = contextSubmenu === 'priority' ? '' : 'priority'"><Flag :size="14" />设置优先级<ChevronDown :size="13" /></button>
-      <div v-if="contextSubmenu === 'priority'" class="clone-context-submenu"><button v-for="option in priorityOptions" :key="option.value" type="button" @click="setContextPriority(option.value)">{{ option.label }}</button></div>
-      <button type="button" @click="contextSubmenu = contextSubmenu === 'list' ? '' : 'list'"><ListTodo :size="14" />移至清单<ChevronDown :size="13" /></button>
-      <div v-if="contextSubmenu === 'list'" class="clone-context-submenu"><button v-for="list in activeLists" :key="list.publicId" type="button" :disabled="list.publicId === context.task?.listId" @click="moveContextTask(list)">{{ list.name }}</button></div>
-      <button type="button" @click="contextSubmenu = contextSubmenu === 'tags' ? '' : 'tags'"><Tag :size="14" />设置标签<ChevronDown :size="13" /></button>
-      <div v-if="contextSubmenu === 'tags'" class="clone-context-submenu"><label v-for="tag in sortedTags" :key="tag.publicId"><input type="checkbox" :checked="context.task?.tagIds?.includes(tag.publicId)" @change="toggleContextTag(tag)" />{{ tag.name }}</label><span v-if="!sortedTags.length">暂无标签</span></div>
-      <button type="button" @click="createSubtask(context.task, { openDetail: true }); closeContext()"><Plus :size="14" />添加子任务</button>
-      <button type="button" @click="startContextFocus"><Timer :size="14" />开始专注</button>
-      <button type="button" @click="copyContextTaskLink"><Copy :size="14" />复制任务链接</button>
-      <button type="button" @click="contextActivityTask = context.task; closeContext(); openActivityPanel()"><SlidersHorizontal :size="14" />{{ isNoteTask(context.task) ? '笔记动态' : '任务动态' }}</button>
-      <div class="clone-context-divider" aria-hidden="true"></div>
-      <button type="button" @click="duplicateTask(context.task); closeContext()"><Copy :size="14" />创建副本</button>
-      <button type="button" class="danger" @click="deleteTask(context.task); closeContext()"><Trash2 :size="14" />删除任务</button>
-    </div>
-    <HabitContextMenu
-      :open="habitContext.open"
-      :habit="habitContext.habit"
-      :done="habitContext.habit ? habitDone(habitContext.habit) : false"
-      :x="habitContext.x"
-      :y="habitContext.y"
-      @close="closeHabitContext"
-      @open-detail="openHabitPane"
-      @toggle-done="toggleHabitFromContext"
-      @skip="skipHabitFromContext"
-      @mark-missed="markHabitMissedFromContext"
-      @open-log="openHabitLogForContext"
-      @delete="deleteHabitFromContext"
-    />
-    <div v-if="organizationMenuOpen" class="clone-context-menu clone-organization-menu" role="menu" :style="{ left: `${organizationMenu.x}px`, top: `${organizationMenu.y}px` }" @pointerdown.stop @click.stop>
-      <template v-if="organizationMenu.kind === 'system' && organizationMenu.item.key === 'inbox'"><button type="button" @click="editInboxFromSystemMenu"><Pencil :size="14" />编辑</button></template>
-      <template v-else-if="organizationMenu.kind === 'system'"><button type="button" @click="togglePinnedObject('system', organizationMenu.item)"><Pin :size="14" />{{ isPinnedObject('system', organizationMenu.item) ? '取消置顶' : '置顶' }}</button><button type="button" @click="organizationMenu.submenu = organizationMenu.submenu === 'display' ? '' : 'display'"><Eye :size="14" />显示选项<ChevronDown :size="13" /></button><div v-if="organizationMenu.submenu === 'display'" class="clone-context-submenu"><button v-for="option in displayOptionsFor('system', organizationMenu.item)" :key="option.value" type="button" @click="setDisplayOption('system', organizationMenu.item, option.value)">{{ option.label }}<Check v-if="getDisplayOption('system', organizationMenu.item) === option.value" :size="14" /></button></div></template>
-      <template v-else-if="organizationMenu.kind === 'list'">
-        <button v-if="isInboxColorList(organizationMenu.item)" type="button" @click="editOrganization('list')"><Pencil :size="14" />编辑</button>
-        <template v-else><button type="button" @click="editOrganization('list')"><Pencil :size="14" />编辑</button><button type="button" @click="togglePinnedObject('list', organizationMenu.item)"><Pin :size="14" />{{ isPinnedObject('list', organizationMenu.item) ? '取消置顶' : '置顶' }}</button><button type="button" @click="openListCopy"><Copy :size="14" />复制</button><button type="button" @click="shareOrganization('list')"><Copy :size="14" />共享</button><button type="button" @click="requestArchiveList"><Archive :size="14" />{{ organizationMenu.item.archived ? '取消归档' : '归档' }}</button><button type="button" class="danger" @click="requestDeleteOrganization('list')"><Trash2 :size="14" />删除</button></template>
-      </template>
-      <template v-else-if="organizationMenu.kind === 'tag'"><button type="button" @click="editOrganization('tag')"><Pencil :size="14" />编辑</button><button type="button" @click="togglePinnedObject('tag', organizationMenu.item)"><Pin :size="14" />{{ isPinnedObject('tag', organizationMenu.item) ? '取消置顶' : '置顶' }}</button><button type="button" @click="createChildTag"><Plus :size="14" />添加子标签</button><button type="button" @click="openTagMerge"><Merge :size="14" />合并标签到…</button><button type="button" class="danger" @click="deleteOrganization('tag')"><Trash2 :size="14" />删除</button></template>
-      <template v-else-if="organizationMenu.kind === 'filter'"><button type="button" @click="editOrganization('filter')"><Pencil :size="14" />编辑</button><button type="button" @click="toggleFilterPinned"><Pin :size="14" />{{ isPinnedObject('filter', organizationMenu.item) ? '取消置顶' : '置顶' }}</button><button type="button" @click="duplicateFilter"><Copy :size="14" />复制</button><button type="button" class="danger" @click="deleteOrganization('filter')"><Trash2 :size="14" />删除</button></template>
-      <template v-else><button type="button" @click="createList(organizationMenu.item.publicId)"><Plus :size="14" />添加清单</button><button type="button" @click="editListGroup"><Pencil :size="14" />编辑</button><button type="button" @click="togglePinnedObject('group', organizationMenu.item)"><Pin :size="14" />{{ organizationMenu.item.pinned ? '取消置顶' : '置顶' }}</button><button type="button" class="danger" @click="requestDissolveListGroup"><Ungroup :size="14" />解散</button></template>
-    </div>
-    <Dialog v-model:open="organizationDialogOpen" :title="organizationDialogTitle" :content-class="organizationDialog.kind === 'filter' ? 'task-filter-dialog' : organizationDialog.kind === 'list' && !isInboxColorEditor ? 'task-list-dialog' : ''">
-      <form class="clone-organization-form" :class="{ 'clone-inbox-color-form': isInboxColorEditor, 'clone-list-form': organizationDialog.kind === 'list' && !isInboxColorEditor, 'clone-tag-form': organizationDialog.kind === 'tag', 'clone-filter-form': organizationDialog.kind === 'filter' }" @submit.prevent="saveOrganization">
-        <div v-if="organizationDialog.kind === 'list' && !isInboxColorEditor" class="clone-list-name-row">
-          <button type="button" class="clone-list-icon-button" aria-label="选择清单图标" @click="openOrganizationIconPicker('list')"><TaskOrganizationIcon v-if="organizationDialog.icon" :value="organizationDialog.icon" :size="18" /><ListTodo v-else :size="16" /></button>
-          <input v-model.trim="organizationDialog.name" aria-label="清单名称" placeholder="名称" required maxlength="120" autofocus />
-        </div>
-        <label v-else-if="!isInboxColorEditor && !['tag','filter','group'].includes(organizationDialog.kind)">名称<input v-model.trim="organizationDialog.name" required maxlength="120" autofocus /></label>
-        <div v-if="isInboxColorEditor" class="clone-inbox-color-row"><span>颜色</span><TaskColorPicker v-model="organizationDialog.color" inline /></div>
-        <div v-else-if="organizationDialog.kind === 'list' && !isInboxColorEditor" class="clone-list-setting-row clone-list-color-row"><span>颜色</span><TaskColorPicker v-model="organizationDialog.color" inline /></div>
-        <div v-if="organizationDialog.kind === 'tag'" class="clone-list-name-row clone-tag-name-row"><button type="button" class="clone-list-icon-button" aria-label="选择标签图标" @click="openOrganizationIconPicker('tag')"><TaskOrganizationIcon v-if="organizationDialog.icon" :value="organizationDialog.icon" :size="18" /><Tag v-else :size="18" /></button><input v-model.trim="organizationDialog.name" aria-label="标签名称" placeholder="名称" required maxlength="30" autofocus /></div>
-        <div v-if="organizationDialog.kind === 'tag'" class="clone-list-setting-row clone-list-color-row"><span>颜色</span><TaskColorPicker v-model="organizationDialog.color" inline /></div>
-        <div v-if="organizationDialog.kind === 'group' && !isInboxColorEditor" class="clone-list-name-row"><button type="button" class="clone-list-icon-button" aria-label="选择文件夹图标" @click="openOrganizationIconPicker('group')"><TaskOrganizationIcon v-if="organizationDialog.icon" :value="organizationDialog.icon" :size="18" /><Folder v-else :size="18" /></button><input v-model.trim="organizationDialog.name" aria-label="文件夹名称" placeholder="名称" required maxlength="100" /></div>
-        <div v-if="organizationDialog.kind === 'list' && !isInboxColorEditor" class="clone-list-setting-row"><span>视图</span><div class="clone-list-view-picker" role="group" aria-label="默认视图"><button v-for="view in listViewOptions" :key="view.value" type="button" :aria-pressed="organizationDialog.viewType === view.value" :aria-label="view.label" :title="view.label" @click="organizationDialog.viewType = view.value"><component :is="view.icon" :size="17" /><span>{{ view.label }}</span></button></div></div>
-        <label v-if="organizationDialog.kind === 'list' && !isInboxColorEditor" class="clone-list-setting-row"><span>文件夹</span><TactileSelect :model-value="organizationDialog.groupId" :options="listFolderOptions" aria-label="文件夹" @update:model-value="handleListFolderChange" /></label>
-        <label v-if="organizationDialog.kind === 'list' && !isInboxColorEditor" class="clone-list-setting-row"><span>类型</span><TactileSelect v-model="organizationDialog.objectType" :options="listObjectTypeOptions" aria-label="清单类型" /></label>
-        <label v-if="organizationDialog.kind === 'list' && !isInboxColorEditor" class="clone-list-setting-row"><span>在智能清单中显示</span><TactileSelect v-model="organizationDialog.showInSmartLists" :options="listSmartViewOptions" aria-label="在智能清单中显示" /></label>
-        <label v-if="organizationDialog.kind === 'tag'">父标签<TactileSelect v-model="organizationDialog.parentId" :options="tagParentOptions" aria-label="父标签" /></label>
-        <template v-if="organizationDialog.kind === 'filter'">
-          <template v-if="organizationDialog.filter.previewed">
-            <section class="clone-filter-preview-screen" aria-label="筛选器预览结果">
-              <strong>预览 · {{ filterPreview.length }} 项</strong>
-              <section v-for="group in filterPreviewGroups" :key="group.key" class="clone-filter-preview-group">
-                <strong><Folder v-if="group.isFolder" :size="13" /><ListTodo v-else :size="13" />{{ group.name }} <small>{{ group.items.length }}</small></strong>
-                <div v-for="list in group.lists" :key="list.key" class="clone-filter-preview-list">
-                  <strong v-if="group.isFolder"><ListTodo :size="12" />{{ list.name }} <small>{{ list.items.length }}</small></strong>
-                  <span v-for="task in list.items" :key="task.publicId"><span class="clone-filter-preview-check" aria-hidden="true"></span>{{ task.title }}<small>{{ task.dueAt ? formatDate(task.dueAt) : '' }}</small></span>
-                </div>
-              </section>
-              <span v-if="!filterPreview.length">当前没有匹配任务</span>
-            </section>
-          </template>
-          <template v-else>
-            <div class="clone-filter-name-row"><button type="button" class="clone-list-icon-button" aria-label="选择筛选器图标" @click="openOrganizationIconPicker('filter')"><TaskOrganizationIcon v-if="organizationDialog.icon" :value="organizationDialog.icon" :size="18" /><SlidersHorizontal v-else :size="18" /></button><input v-model.trim="organizationDialog.name" aria-label="筛选器名称" placeholder="名称" required maxlength="120" autofocus /><button v-if="organizationDialog.icon" type="button" class="clone-icon-clear" @click="organizationDialog.icon = ''">使用默认</button></div>
-            <div class="clone-filter-mode" role="tablist" aria-label="筛选器模式"><button type="button" role="tab" :aria-selected="organizationDialog.filter.mode === 'BASIC'" @click="organizationDialog.filter.mode = 'BASIC'">普通</button><button type="button" role="tab" :aria-selected="organizationDialog.filter.mode === 'ADVANCED'" @click="organizationDialog.filter.mode = 'ADVANCED'">高级</button></div>
-            <template v-if="organizationDialog.filter.mode === 'BASIC'">
-              <div class="clone-filter-field"><span>清单</span><details class="clone-filter-select"><summary @click="closeOtherFilterSelect('list')">{{ filterListSummary }}<ChevronDown :size="14" /></summary><div class="clone-filter-select-menu" role="group" aria-label="清单范围" @click.stop><label><input type="checkbox" :checked="filterListAllSelected" @change="organizationDialog.filter.listIds = []" />所有清单</label><hr /><label v-for="group in sortedListGroups" :key="group.publicId"><input type="checkbox" :checked="groupListSelected(group.publicId)" @change="toggleFilterGroup(group.publicId, $event.target.checked)" />{{ group.name }}（文件夹）</label><label v-for="list in activeLists" :key="list.publicId" :class="{ 'is-child-list': list.groupId }"><input type="checkbox" :checked="filterListAllSelected || organizationDialog.filter.listIds.includes(list.publicId)" @change="toggleFilterList(list.publicId, $event.target.checked)" />{{ list.name }}</label></div></details></div>
-              <div class="clone-filter-field"><span>标签</span><details class="clone-filter-select"><summary @click="closeOtherFilterSelect('tag')">{{ filterTagSummary }}<ChevronDown :size="14" /></summary><div class="clone-filter-select-menu" role="group" aria-label="标签范围" @click.stop><label><input type="radio" v-model="organizationDialog.filter.tagMode" value="ALL" @change="organizationDialog.filter.tagIds = []" />所有</label><hr /><label><input type="radio" v-model="organizationDialog.filter.tagMode" value="HAS_TAGS" @change="organizationDialog.filter.tagIds = []" />有标签</label><label><input type="radio" v-model="organizationDialog.filter.tagMode" value="NO_TAGS" @change="organizationDialog.filter.tagIds = []" />无标签</label><hr /><label v-for="tag in sortedTags" :key="tag.publicId" class="clone-filter-tag-option"><input type="checkbox" :checked="organizationDialog.filter.tagMode === 'SELECTED' && organizationDialog.filter.tagIds.includes(tag.publicId)" @change="toggleFilterTag(tag.publicId, $event.target.checked)" />{{ tag.name }}</label></div></details></div>
-              <label class="clone-filter-field"><span>日期</span><TactileSelect v-model="organizationDialog.filter.dueRange" :options="filterDueRangeOptions" aria-label="日期" @change="setFilterDueRange" /></label>
-              <div v-if="organizationDialog.filter.dueRange === 'CUSTOM'" class="clone-filter-date-range"><label><span><CalendarClock :size="14" />时间段</span><TactileSelect aria-label="开始日期" :model-value="organizationDialog.filter.dueStart" :options="filterStartDateOptions" size="sm" @update:model-value="setFilterDateEndpoint('start', $event)" /></label><label class="clone-filter-date-separator">~</label><label><TactileSelect aria-label="结束日期" :model-value="organizationDialog.filter.dueEnd" :options="filterEndDateOptions" size="sm" @update:model-value="setFilterDateEndpoint('end', $event)" /></label></div>
-              <fieldset class="clone-filter-priorities"><legend>优先级</legend><label><input type="radio" name="filter-priority-all" :checked="organizationDialog.filter.priorities.length === 0" @change="organizationDialog.filter.priorities = []" />所有</label><label v-for="option in filterPriorityOptions" :key="option.value"><input v-model="organizationDialog.filter.priorities" type="checkbox" :value="option.value" />{{ option.label }}</label></fieldset>
-              <label class="clone-filter-field"><span>内容包含</span><input v-model.trim="organizationDialog.filter.keyword" maxlength="200" placeholder="输入任务关键词" /></label>
-              <fieldset class="clone-filter-task-types"><legend>任务类型</legend><label><input type="radio" name="filter-task-type-all" :checked="organizationDialog.filter.taskTypes.length === 0" @change="organizationDialog.filter.taskTypes = []" />所有</label><label><input v-model="organizationDialog.filter.taskTypes" type="checkbox" value="TASK" />任务</label><label><input v-model="organizationDialog.filter.taskTypes" type="checkbox" value="NOTE" />笔记</label></fieldset>
-            </template>
-            <TaskFilterRuleEditor v-if="organizationDialog.filter.mode === 'ADVANCED'" v-model="organizationDialog.filter.advanced" :lists="activeLists" :groups="sortedListGroups" :tags="sortedTags" />
-          </template>
-        </template>
-        <footer :class="{ 'clone-inbox-color-actions': isInboxColorEditor, 'clone-filter-preview-actions': organizationDialog.kind === 'filter' && organizationDialog.filter.previewed }"><template v-if="isInboxColorEditor"><button type="submit" class="clone-primary-button">保存</button><button type="button" @click="organizationDialogOpen = false">取消</button></template><template v-else-if="organizationDialog.kind === 'filter' && organizationDialog.filter.previewed"><button type="button" @click="organizationDialog.filter.previewed = false">取消</button><button type="submit" class="clone-primary-button" :disabled="!filterDraftValid"><Save :size="14" />保存</button></template><template v-else-if="organizationDialog.kind === 'filter'"><button type="button" class="clone-filter-preview-button" :disabled="!filterDraftValid" @click="previewFilterDraft"><Eye :size="14" />预览</button><button type="button" @click="organizationDialogOpen = false">取消</button><button type="submit" class="clone-primary-button" :disabled="!filterDraftValid"><Save :size="14" />保存</button></template><template v-else><button type="button" @click="organizationDialogOpen = false">取消</button><button type="submit" class="clone-primary-button">保存</button></template></footer>
-      </form>
-    </Dialog>
-    <Dialog v-model:open="folderDialogOpen" title="添加文件夹" content-class="task-folder-dialog">
-      <form class="clone-folder-form" @submit.prevent="stageNewListGroup">
-        <div class="clone-list-name-row"><button type="button" class="clone-list-icon-button" aria-label="选择文件夹图标" @click="openOrganizationIconPicker('new-group')"><TaskOrganizationIcon :value="organizationDialog.newGroupIcon" :size="18" /></button><input v-model.trim="organizationDialog.newGroupName" aria-label="文件夹名称" placeholder="名称" required maxlength="100" autofocus /></div>
-        <footer><button type="button" @click="cancelNewListGroup">取消</button><button type="submit" class="clone-primary-button">保存</button></footer>
-      </form>
-    </Dialog>
-    <Dialog v-model:open="organizationIconPickerOpen" title="选择图标" content-class="task-icon-dialog">
-      <div class="clone-icon-picker"><input v-model.trim="organizationIconSearch" aria-label="搜索图标" placeholder="搜索中文名称或图标名" /><div class="clone-icon-categories" role="tablist" aria-label="图标分类"><button v-for="category in organizationIconCategories" :key="category.value" type="button" role="tab" :aria-selected="organizationIconCategory === category.value" @click="organizationIconCategory = category.value">{{ category.label }}</button></div><div class="clone-icon-grid" role="listbox" aria-label="可选图标"><button v-for="icon in filteredOrganizationIcons" :key="icon.value" type="button" role="option" :aria-selected="currentOrganizationIcon === icon.value" :aria-label="icon.label" :title="`${icon.label} · ${icon.value}`" @click="selectOrganizationIcon(icon.value)"><component :is="icon.component" v-if="icon.component" :size="19" :stroke-width="2" aria-hidden="true" /><span v-else>{{ icon.value }}</span></button><p v-if="!filteredOrganizationIcons.length" class="clone-icon-empty">没有匹配的图标</p></div><small class="clone-icon-count">{{ filteredOrganizationIcons.length }} 个可选图标</small></div>
-    </Dialog>
-    <Dialog v-model:open="trashClearOpen" title="清空垃圾桶"><div class="clone-confirmation"><p>将永久删除垃圾桶中的 {{ trashedTaskCount }} 项任务，且无法恢复。</p><footer><button type="button" :disabled="trashClearBusy" @click="trashClearOpen = false">取消</button><button type="button" class="clone-danger-button" :disabled="trashClearBusy || !trashedTaskCount" @click="clearTrashPermanently">{{ trashClearBusy ? '清除中…' : '永久清除' }}</button></footer></div></Dialog>
-    <Dialog v-model:open="exportDialogOpen" title="导出" content-class="clone-export-dialog">
-      <div class="clone-export-body">
-        <div class="clone-export-tabs" role="tablist" aria-label="导出格式"><button type="button" role="tab" :aria-selected="exportFormat === 'markdown'" :class="{ active: exportFormat === 'markdown' }" @click="exportFormat = 'markdown'">Markdown</button><button type="button" role="tab" :aria-selected="exportFormat === 'text'" :class="{ active: exportFormat === 'text' }" @click="exportFormat = 'text'">纯文本</button></div>
-        <pre class="clone-export-preview" aria-label="导出内容预览">{{ exportContent }}</pre>
-        <footer><button type="button" @click="exportDialogOpen = false">取消</button><button type="button" @click="copyExportContent"><Copy :size="14" />复制</button><button type="button" class="clone-primary-button" @click="downloadExportContent"><Download :size="14" />下载</button></footer>
-      </div>
-    </Dialog>
-    <Dialog v-model:open="taskTemplateDialogOpen" title="保存为模板">
-      <form class="clone-template-form" @submit.prevent="saveTaskTemplateFromDialog">
-        <p class="clone-muted">模板仅保存此任务的内容和标签。</p>
-        <input v-model.trim="taskTemplateName" aria-label="模板名称" placeholder="模板名称" maxlength="120" />
-        <footer><button type="button" @click="taskTemplateDialogOpen = false">取消</button><button type="submit" class="clone-primary-button" :disabled="!taskTemplateName">保存</button></footer>
-      </form>
-    </Dialog>
-    <Dialog v-model:open="focusEstimateOpen" title="预计番茄时长">
-      <form class="clone-template-form" @submit.prevent="confirmEstimatedFocus">
-        <label class="clone-focus-estimate-field">时长（分钟）<input v-model.number="focusEstimateMinutes" type="number" min="1" max="180" aria-label="预计番茄时长（分钟）" /></label>
-        <footer><button type="button" @click="focusEstimateOpen = false">取消</button><button type="submit" class="clone-primary-button">开始专注</button></footer>
-      </form>
-    </Dialog>
-    <Dialog v-model:open="deleteTaskConfirmOpen" :title="deleteTaskTargets.length > 1 ? `删除 ${deleteTaskTargets.length} 项任务` : '删除任务'" content-class="clone-delete-task-dialog">
-      <div class="clone-confirmation">
-        <p v-if="deleteTaskTargets.length === 1">确定删除任务“{{ deleteTaskTargets[0].title }}”吗？</p>
-        <p v-else>确定删除选中的 {{ deleteTaskTargets.length }} 项任务吗？删除后可在垃圾桶中恢复。</p>
-        <footer><button type="button" :disabled="deleteTaskBusy" @click="cancelDeleteTasks">取消</button><button type="button" class="clone-danger-button" :disabled="deleteTaskBusy || !deleteTaskTargets.length" @click="confirmDeleteTasks">{{ deleteTaskBusy ? '删除中…' : '删除' }}</button></footer>
-      </div>
-    </Dialog>
-    <Dialog v-model:open="listCopyOpen" title="复制清单"><form class="clone-organization-form" @submit.prevent="confirmListCopy"><fieldset><legend>复制任务</legend><label><input v-model="listCopy.mode" type="radio" value="OPEN_ONLY" />只复制未完成任务</label><label><input v-model="listCopy.mode" type="radio" value="ALL_PRESERVE" />复制全部任务，保留已完成状态</label><label><input v-model="listCopy.mode" type="radio" value="ALL_OPEN" />复制全部任务，并将任务设为未完成</label></fieldset><p class="clone-dialog-note">新清单将命名为“{{ listCopy.name }}”。</p><footer><button type="button" :disabled="listCopy.busy" @click="listCopyOpen = false">取消</button><button type="submit" class="clone-primary-button" :disabled="listCopy.busy">{{ listCopy.busy ? '复制中…' : '复制' }}</button></footer></form></Dialog>
-    <Dialog v-model:open="organizationConfirmOpen" :title="organizationConfirmation.title"><template #title v-if="organizationConfirmation.action === 'delete-list'">删除清单“<TaskOrganizationIcon v-if="organizationConfirmation.item?.icon" class="clone-confirmation-title-icon" :value="organizationConfirmation.item.icon" :size="16" /><ListTodo v-else class="clone-confirmation-title-icon" :size="16" /> {{ organizationConfirmation.item?.name }}”？</template><div class="clone-confirmation"><p v-if="organizationConfirmation.action === 'dissolve-group'">解散后，文件夹（<TaskOrganizationIcon v-if="organizationConfirmation.item?.icon" class="clone-confirmation-title-icon" :value="organizationConfirmation.item.icon" :size="16" /><Folder v-else class="clone-confirmation-title-icon" :size="16" /> {{ organizationConfirmation.item?.name }}）中的清单将直接显示在侧边栏。</p><p v-else>{{ organizationConfirmation.message }}</p><footer><button type="button" :disabled="organizationConfirmation.busy" @click="organizationConfirmOpen = false">取消</button><button type="button" class="clone-danger-button" :disabled="organizationConfirmation.busy" @click="confirmOrganizationAction">{{ organizationConfirmation.busy ? '处理中…' : organizationConfirmation.confirmLabel }}</button></footer></div></Dialog>
-    <Dialog v-model:open="tagMergeOpen" title="合并标签到…"><form class="clone-organization-form" @submit.prevent="confirmTagMerge"><p>你可以将标签“{{ tagMerge.source?.name }}”下的任务合并到另一个标签。合并后，标签“{{ tagMerge.source?.name }}”将被删除；其子标签会迁移至目标标签层级。</p><label>选择标签<TactileSelect v-model="tagMerge.targetId" :options="mergeTargetOptions" placeholder="选择标签" aria-label="选择标签" /></label><footer><button type="button" :disabled="tagMerge.busy" @click="tagMergeOpen = false">取消</button><button type="submit" class="clone-primary-button" :disabled="tagMerge.busy || !mergeTargets.length || !tagMerge.targetId">{{ tagMerge.busy ? '合并中…' : '确定' }}</button></footer></form></Dialog>
-    <Dialog v-model:open="detailParentPickerOpen" :title="selectedIds.size ? '批量关联主任务' : '关联主任务'" content-class="clone-parent-picker-dialog">
-      <div class="clone-parent-picker">
-        <label class="clone-parent-picker-search"><Search :size="15" /><input v-model="detailParentQuery" type="search" placeholder="搜索任务" aria-label="搜索主任务" /></label>
-        <button v-if="!selectedIds.size" type="button" class="clone-parent-picker-none" @click="setDetailParent(null)">无主任务</button>
-        <div class="clone-parent-picker-list">
-          <button v-for="candidate in parentPickerCandidates" :key="candidate.publicId" type="button" @click="setDetailParent(candidate)">
-            <span>{{ candidate.title }}</span><small>{{ listName(candidate.listId) }}</small>
-          </button>
-          <p v-if="!parentPickerCandidates.length">没有可关联的任务</p>
-        </div>
-      </div>
-    </Dialog>
-    <HabitLogDialog
-      :open="Boolean(habitLogTarget)"
-      :habit="habitLogTarget?.habit || null"
-      :date="habitLogTarget?.date || ''"
-      :mood="habitLogTarget?.checkin?.mood || ''"
-      :note="habitLogTarget?.checkin?.note || ''"
-      :status="habitLogTarget?.checkin?.status || ''"
-      @close="habitLogTarget = null"
-      @save="saveHabitLog"
-    />
+    <TaskWorkspaceDialogs />
   </section>
 </template>
 
@@ -1639,6 +820,16 @@ import { useTaskQuickAdd } from "../composables/tasks/useTaskQuickAdd.js";
 import { useTaskRowDateEditor } from "../composables/tasks/useTaskRowDateEditor.js";
 import { useTaskBatchAndContext } from "../composables/tasks/useTaskBatchAndContext.js";
 import { useTaskSidebarOrganization } from "../composables/tasks/useTaskSidebarOrganization.js";
+import { useTaskDetailPane } from "../composables/tasks/useTaskDetailPane.js";
+import {
+  TASK_WORKSPACE_KEY
+} from "../composables/tasks/taskWorkspaceContext.js";
+import TaskWorkspaceSidebar from "../components/tasks/workspace/TaskWorkspaceSidebar.vue";
+import TaskWorkspaceBoard from "../components/tasks/workspace/TaskWorkspaceBoard.vue";
+import TaskWorkspaceBatchPane from "../components/tasks/workspace/TaskWorkspaceBatchPane.vue";
+import TaskWorkspaceListActivityPane from "../components/tasks/workspace/TaskWorkspaceListActivityPane.vue";
+import TaskWorkspaceDetailPane from "../components/tasks/workspace/TaskWorkspaceDetailPane.vue";
+import TaskWorkspaceDialogs from "../components/tasks/workspace/TaskWorkspaceDialogs.vue";
 import "../styles/task-workspace.css";
 import {
   DETAIL_REMINDER_PRESET_MINUTES,
@@ -1934,8 +1125,6 @@ const sidebarPreferenceScope = ref("");
 const defaultDetailWidth = Math.round(Math.min(680, Math.max(420, window.innerWidth * 0.35)));
 const detailWidth = ref(defaultDetailWidth);
 const detailPreferenceScope = ref("");
-let detailResizeState = null;
-let detailPreviousUserSelect = "";
 const moreOpen = ref(false);
 const listOptionsOpen = ref(false);
 const workspaceMenuSection = ref("");
@@ -1955,7 +1144,6 @@ const datePickerMode = ref("DATE");
 const dateSaving = ref(false);
 const reminderLoading = ref(false);
 const reminderSaving = ref(false);
-let reminderLoadSequence = 0;
 const quickReminder = reactive({ enabled: false, kind: "RELATIVE", offsetMinutes: 30, remindLocal: "", dailyUntilDone: false, reminder: null });
 const reminderEnabledModel = computed({ get: () => editorOpen.value ? draft.reminderEnabled : quickReminder.enabled, set: (value) => { if (editorOpen.value) draft.reminderEnabled = value; else quickReminder.enabled = value; } });
 const reminderKindModel = computed({ get: () => editorOpen.value ? draft.reminderKind : quickReminder.kind, set: (value) => { if (editorOpen.value) draft.reminderKind = value; else quickReminder.kind = value; } });
@@ -2154,11 +1342,6 @@ const inlineDescriptionError = ref("");
 const detailRichToolbarOpen = ref(false);
 const detailChecklistEditingIndex = ref(-1);
 const detailChecklistDraft = ref("");
-let inlineDescriptionTimer = null;
-let inlineDescriptionSavePromise = null;
-const inlineDescriptionQueuedMap = new Map();
-let inlineDescriptionVersion = 0;
-let inlineDescriptionSyncHold = null;
 const dragged = ref(null);
 const dragOverTask = ref(null);
 const dragOverPlacement = ref("before");
@@ -3360,11 +2543,11 @@ const {
   router,
   localSettings,
   selectedTask,
-  closeDetail,
+  closeDetail: () => closeDetail(),
   closeWorkspaceMenus,
   detailMoreOpen,
   detailMoreSection,
-  openTaskRow,
+  openTaskRow: (...args) => openTaskRow(...args),
   toggleComplete,
   groups,
   listGroups,
@@ -3510,6 +2693,234 @@ const {
   persistListGroupState,
 });
 watch(() => store.accountScope, () => { loadSidebarObjectPrefs(); loadSidebarSections(); loadSectionDisplayModes(); void loadSidebarPreferences(); });
+const {
+  abandonDetailTask,
+  activityPanelOpen,
+  activityPanelTask,
+  addChecklistItem,
+  applyDetailDatePanel,
+  armDetailHistory,
+  associateTaskParent,
+  attributePopoverStyle,
+  beginDetailChecklistEdit,
+  beginInlineTitleEdit,
+  cancelDetailChecklistDraft,
+  cancelDetailChecklistEdit,
+  cancelDetailSubtask,
+  cancelInlineTitleEdit,
+  checklistReminderDraft,
+  checklistReminderIndex,
+  checklistReminderSaving,
+  chooseDetailAttachment,
+  chooseDetailLinkTask,
+  clearChecklistReminder,
+  clearDetailDatePanel,
+  closeAttributePopoversOnOutsidePointer,
+  closeDetail,
+  closeDetailMore,
+  closeDetailMoreOnOutsidePointer,
+  confirmEstimatedFocus,
+  contextActivityTask,
+  convertDetailNoteToTask,
+  convertDetailTaskToNoteNow,
+  copyDetailTaskLink,
+  copyExportContent,
+  createSubtask,
+  deleteDetailTask,
+  detailBlockMenuOpen,
+  detailChecklistDraftInput,
+  detailChecklistDraftOpen,
+  detailChecklistDragIndex,
+  detailChecklistDropTarget,
+  detailChecklistNewDraft,
+  detailDatePopoverStyle,
+  detailDescriptionEditor,
+  detailDueModel,
+  detailHistoryArmed,
+  detailHistoryReleasing,
+  detailHistoryReopen,
+  detailLinkOptions,
+  detailLinkPickerOpen,
+  detailLinkQuery,
+  detailListOptions,
+  detailListPickerOpen,
+  detailListQuery,
+  detailPanelAllDay,
+  detailPanelAnchor,
+  detailPanelDueAt,
+  detailPanelReminder,
+  detailPanelRrule,
+  detailPanelStartAt,
+  detailStartModel,
+  detailSubtaskDragIndex,
+  detailSubtaskDropTarget,
+  disposeDetailPane,
+  downloadExportContent,
+  dragChecklistItem,
+  dropChecklistItem,
+  dropDetailChecklist,
+  dropDetailSubtask,
+  duplicateDetailTask,
+  exportContent,
+  exportDialogOpen,
+  exportFormat,
+  focusEstimateMinutes,
+  focusEstimateOpen,
+  getDetailHistoryState,
+  handleManualSync,
+  handleViewportPopoverLayout,
+  holdInlineDescriptionSync,
+  insertDetailBlock,
+  leaveDetailChecklistRow,
+  leaveEditChecklistRow,
+  loadDetailWidth,
+  loadSavedTaskTemplates,
+  moveChecklistItem,
+  moveDetailChecklistItem,
+  moveDetailTaskFromMenu,
+  moveDetailTaskToList,
+  onDetailHistoryPopState,
+  openActivityPanel,
+  openBatchParentPicker,
+  openChecklistReminder,
+  openCreate,
+  openDetail,
+  openDetailTaskNote,
+  openEdit,
+  openExportDialog,
+  openTaskIndicator,
+  openTaskRow,
+  openTaskTemplateDialog,
+  pinDetailTask,
+  printDetailTask,
+  releaseDetailHistory,
+  releaseInlineDescriptionSync,
+  removeChecklistItem,
+  removeDetailChecklistItem,
+  removeDetailTag,
+  resetDetailWidth,
+  resizeDetailByKey,
+  retryAttachment,
+  saveChecklistReminder,
+  saveDetail,
+  saveDetailChecklistTitle,
+  saveDetailChecklistTitleAndNext,
+  saveDetailFields,
+  saveDetailSubtask,
+  saveInlineDescription,
+  saveInlineTitle,
+  saveTaskTemplateFromDialog,
+  scheduleInlineDescriptionSave,
+  setChecklistReminderOffset,
+  setDetailParent,
+  setTaskPriority,
+  startDetailChecklistDraft,
+  startDetailChecklistDrag,
+  startDetailFocus,
+  startDetailResize,
+  startDetailSubtaskDrag,
+  startEstimatedFocus,
+  stopDetailResize,
+  submitDetailChecklistDraft,
+  taskTemplateDialogOpen,
+  taskTemplateName,
+  toggleChecklistItem,
+  toggleDatePopover,
+  toggleDescriptionChecklist,
+  toggleDetailBlockMenu,
+  toggleDetailFields,
+  toggleDetailListPicker,
+  toggleDetailTaskTag,
+  togglePriorityPopover,
+  uploadAttachment
+} = useTaskDetailPane({
+  store,
+  router,
+  focusStore,
+  localSettings,
+  activeLists,
+  selectedTask,
+  selectedIds,
+  selectedTasks,
+  batchParentCandidates,
+  editing,
+  editorOpen,
+  draft,
+  boardDetailAnchor,
+  isMobileSidebar,
+  getDetailPresentation: () => detailPresentation.value,
+  detailWidth,
+  detailPreferenceScope,
+  defaultDetailWidth,
+  datePopoverOpen,
+  detailDateMenu,
+  repeatPopoverOpen,
+  priorityPopoverOpen,
+  datePopoverAnchor,
+  priorityPopoverAnchor,
+  datePopoverDue,
+  datePopoverStart,
+  datePopoverAllDay,
+  datePickerMode,
+  datePickerMonth,
+  dateSaving,
+  reminderSaving,
+  quickReminder,
+  detailRangeStartKey,
+  detailRangeEndKey,
+  detailRangeStartTime,
+  detailRangeEndTime,
+  detailDateAllDay,
+  popoverViewportRevision,
+  checklistDragIndex,
+  checklistDropTarget,
+  detailParentPickerOpen,
+  detailParentQuery,
+  detailMoreOpen,
+  detailMoreSection,
+  detailSecondaryOpen,
+  detailRichToolbarOpen,
+  detailFieldsOpen,
+  detailFieldsSaving,
+  detailFieldsDraft,
+  detailSubtasks,
+  detailSubtaskDraftOpen,
+  detailSubtaskDraft,
+  detailSubtaskSaving,
+  detailSubtaskInput,
+  detailChecklistEditingIndex,
+  detailChecklistDraft,
+  inlineTitleEditing,
+  inlineTitleDraft,
+  inlineTitleSaving,
+  inlineRowTitleTaskId,
+  inlineRowTitleDraft,
+  inlineDescriptionDraft,
+  inlineDescriptionError,
+  detailAttachmentInput,
+  pendingAttachment,
+  attachmentProgress,
+  attachmentError,
+  attachments,
+  savedTaskTemplates,
+  commentComposerOpen,
+  commentDraft,
+  loadActivity,
+  loadCollaboration,
+  resetCollaboration,
+  listActivityOpen,
+  listActivityLoading,
+  listOptionsOpen,
+  moreOpen,
+  listName,
+  getTagFlyout: () => tagFlyout.value,
+  positionTagFlyout,
+  habitPaneId,
+  bumpListActivityRequest: () => { listActivityRequest += 1; },
+  closeContext: () => closeContext(),
+  deleteTask: (...args) => deleteTask(...args),
+  recurrenceOptions,
+});
 provide("taskRowHelpers", {
   isNoteTask,
   printDescription,
@@ -3586,70 +2997,6 @@ const detailPaneFloating = computed(() => {
 // 手机整屏任务详情与浏览器返回：详情打开时压一条同 URL 的历史条目，返回手势/返回键只关详情、
 // 不离开任务页；关闭（返回按钮 / Esc / 切视图 / 卸载）时再把这条收掉，否则会留下
 // 「按一次返回像没反应」的幽灵条目。桌面不压栈，行为不变。
-let detailHistoryArmed = false; // 我们压的条目已生效且还没被消费
-let detailHistoryReleasing = false; // 已发起 history.back()，等 popstate 落地
-let detailHistoryReopen = false; // 释放期间详情又开了，落地后补压一条
-let detailHistoryGhostSkips = 0; // 幽灵条目连续跳过次数，防止极端情况下死循环
-
-function detailHistoryEntryIsCurrent() {
-  try {
-    return Boolean(window.history.state?.[TASK_DETAIL_HISTORY_MARK]);
-  } catch {
-    return false;
-  }
-}
-function armDetailHistory() {
-  const action = taskDetailHistoryAction({ mobile: isMobileSidebar.value, detailOpen: detailPresentation.value.mobileTaskDetail, entryActive: detailHistoryArmed, source: "open" });
-  if (!action.pushEntry) return;
-  if (detailHistoryReleasing) {
-    detailHistoryReopen = true;
-    return;
-  }
-  try {
-    window.history.pushState({ ...(window.history.state || {}), [TASK_DETAIL_HISTORY_MARK]: true }, "");
-    detailHistoryArmed = true;
-  } catch {
-    detailHistoryArmed = false;
-  }
-}
-function releaseDetailHistory() {
-  const action = taskDetailHistoryAction({ mobile: isMobileSidebar.value, detailOpen: false, entryActive: detailHistoryArmed, source: "dismiss" });
-  if (!action.popEntry) return;
-  // 条目已经不在栈顶（用户先切了路由、新条目压在它上面）时 back() 会退回上一页，只能清标记；
-  // 剩下那条等下次 popstate 落到它上面时按幽灵条目跳过。
-  if (!detailHistoryEntryIsCurrent()) {
-    detailHistoryArmed = false;
-    return;
-  }
-  detailHistoryArmed = false;
-  detailHistoryReleasing = true;
-  window.history.back();
-}
-function onDetailHistoryPopState(event) {
-  if (detailHistoryReleasing) {
-    detailHistoryReleasing = false;
-    detailHistoryGhostSkips = 0;
-    const reopen = detailHistoryReopen;
-    detailHistoryReopen = false;
-    if (reopen && detailPresentation.value.mobileTaskDetail) armDetailHistory();
-    return;
-  }
-  const landedOnDetailEntry = Boolean(event?.state?.[TASK_DETAIL_HISTORY_MARK]);
-  if (!detailHistoryArmed) {
-    // 详情已被别处关掉，我们压的条目成了幽灵：再退一步回到真实条目，别让用户觉得返回没反应
-    if (landedOnDetailEntry && detailHistoryGhostSkips < 3) {
-      detailHistoryGhostSkips += 1;
-      window.history.back();
-      return;
-    }
-    detailHistoryGhostSkips = 0;
-    return;
-  }
-  detailHistoryArmed = false;
-  detailHistoryGhostSkips = 0;
-  const action = taskDetailHistoryAction({ mobile: isMobileSidebar.value, detailOpen: detailPresentation.value.mobileTaskDetail, entryActive: true, source: "popstate" });
-  if (action.closeDetail) closeDetail();
-}
 watch(
   () => detailPresentation.value.mobileTaskDetail,
   (open) => {
@@ -3901,476 +3248,6 @@ function finishSidebarSwipe(event) {
   if (sidebarHidden.value && start.x < 84 && dx > 0) sidebarHidden.value = false;
   else if (!sidebarHidden.value && dx < 0) sidebarHidden.value = true;
 }
-function toggleDatePopover() {
-  datePopoverOpen.value = !datePopoverOpen.value;
-  detailDateMenu.value = "";
-  repeatPopoverOpen.value = false;
-  priorityPopoverOpen.value = false;
-  if (datePopoverOpen.value) {
-    datePopoverDue.value = toLocal(editorOpen.value ? draft.dueAt : selectedTask.value?.dueAt);
-    datePopoverStart.value = toLocal(editorOpen.value ? draft.startAt : selectedTask.value?.startAt);
-    datePopoverAllDay.value = Boolean(editorOpen.value ? draft.allDay : selectedTask.value?.allDay);
-    detailTimeRowOpen.value = false;
-    // 任务本身是时间段（开始与到期不是同一时刻）时直接落在「时间段」页签，否则默认「日期」
-    const startValue = editorOpen.value ? draft.startAt : selectedTask.value?.startAt;
-    datePickerMode.value = isRangeValue(startValue, datePopoverDue.value) ? "RANGE" : "DATE";
-    const currentValue = editorOpen.value ? draft.dueAt : selectedTask.value?.dueAt;
-    const currentDate = currentValue ? new Date(currentValue) : new Date();
-    datePickerMonth.value = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1);
-    // 面板里的「提醒」要回显任务的真实提醒，编辑态直接用草稿，不用读接口
-    if (!editorOpen.value) void loadDetailReminderModel();
-  }
-}
-const detailTimeRowOpen = ref(false);
-/** 浮层的日期输入在编辑态写回草稿，浏览态写回临时值，两边共用同一套控件 */
-const detailStartModel = computed({
-  get: () => (editorOpen.value ? draft.startAt : datePopoverStart.value),
-  set: value => { if (editorOpen.value) draft.startAt = value; else datePopoverStart.value = value; }
-});
-const detailDueModel = computed({
-  get: () => (editorOpen.value ? draft.dueAt : datePopoverDue.value),
-  set: value => { if (editorOpen.value) draft.dueAt = value; else datePopoverDue.value = value; }
-});
-const detailDateSelectedKey = computed(() => {
-  const value = detailDueModel.value;
-  return value ? dateKey(new Date(value)) : "";
-});
-/** 复用 TaskDateTimePopover 时按 378px 宽度自行定位，不再套用旧的 560px 固定浮层 */
-const detailDatePopoverStyle = computed(() => {
-  void popoverViewportRevision.value;
-  const anchor = datePopoverAnchor.value;
-  if (!anchor || typeof window === "undefined") return { position: "fixed", zIndex: 1000, top: "80px", left: "24px" };
-  const rect = anchor.getBoundingClientRect();
-  const width = Math.min(378, window.innerWidth - 24);
-  const height = Math.min(690, window.innerHeight - 24);
-  const left = Math.max(12, Math.min(rect.left, window.innerWidth - width - 12));
-  let top = rect.bottom + 8;
-  if (top + height > window.innerHeight - 12) top = Math.max(12, rect.top - height - 8);
-  if (top + height > window.innerHeight - 12) top = Math.max(12, window.innerHeight - height - 12);
-  return { position: "fixed", zIndex: 1000, top: `${top}px`, left: `${left}px`, width: `${width}px` };
-});
-function selectDateKey(key) {
-  const [year, month, day] = String(key || "").split("-").map(Number);
-  if (!year) return;
-  if (datePickerMode.value === "RANGE") {
-    // 时间段模式下点日历就是在选区间端点，交给统一的端点处理
-    const startKey = detailRangeStartKey.value;
-    if (!startKey || detailRangeEndKey.value) pickDetailRangeStart(key);
-    else pickDetailRangeEnd(key);
-    return;
-  }
-  selectDatePickerDay(new Date(year, month - 1, day));
-}
-function setDetailDateMode(mode) {
-  datePickerMode.value = mode;
-  if (mode === "RANGE") {
-    // 从「日期」切到「时间段」时，用当前到期日兜底开始日，避免出现空的开始
-    if (!detailStartModel.value) detailStartModel.value = detailDueModel.value || toLocal(new Date());
-    return;
-  }
-  // 切回「日期」等于放弃时间段，开始时间必须清空，否则保存后仍然是区间任务
-  detailStartModel.value = "";
-}
-function pickDetailRangeStart(key) {
-  const allDay = detailDateAllDay.value;
-  const startTime = allDay ? "00:00" : (detailRangeStartTime.value || "09:00");
-  detailStartModel.value = `${key}T${startTime}`;
-  const dueValue = detailDueModel.value;
-  if (!dueValue || dateKey(new Date(dueValue)) < key) {
-    detailDueModel.value = `${key}T${allDay ? "00:00" : (detailRangeEndTime.value || "10:00")}`;
-  }
-}
-function pickDetailRangeEnd(key) {
-  const allDay = detailDateAllDay.value;
-  const endTime = allDay ? "00:00" : (detailRangeEndTime.value || "10:00");
-  const startKey = detailRangeStartKey.value;
-  if (startKey && key < startKey) {
-    // 先改结束再往前拖：整段翻转，原来的开始变成结束
-    detailDueModel.value = `${startKey}T${endTime}`;
-    detailStartModel.value = `${key}T${allDay ? "00:00" : (detailRangeStartTime.value || "09:00")}`;
-    return;
-  }
-  detailDueModel.value = `${key}T${endTime}`;
-}
-function applyDetailQuickDate(kind) {
-  if (kind === "NEXT_MONTH") { chooseDetailDatePreset("NEXT_MONTH"); return; }
-  setDatePopoverOffset(kind === "TOMORROW" ? 1 : kind === "NEXT_WEEK" ? 7 : 0);
-}
-function applyDetailClearDate() {
-  setDatePopoverOffset(null);
-  setDetailAllDay(false);
-}
-
-/* ---------- 详情栏复用快捷添加的日期面板 ---------- */
-const detailPanelDueAt = computed(() => toLocal(editorOpen.value ? draft.dueAt : selectedTask.value?.dueAt));
-const detailPanelStartAt = computed(() => toLocal(editorOpen.value ? draft.startAt : selectedTask.value?.startAt));
-const detailPanelAllDay = computed(() => Boolean(editorOpen.value ? draft.allDay : selectedTask.value?.allDay));
-const detailPanelRrule = computed(() => {
-  if (editorOpen.value) return draft.rrule === "CUSTOM" ? draft.customRrule : draft.rrule;
-  return selectedTask.value?.rrule || "";
-});
-const detailPanelAnchor = computed(() => (editorOpen.value ? draft.recurrenceAnchor : selectedTask.value?.recurrenceAnchor) || "DUE_DATE");
-const detailPanelReminder = computed(() => {
-  // 绝对时间提醒无法用面板的「提前多久」表达；返回 null 表示不展示，也不在保存时覆盖它
-  if (editorOpen.value) {
-    if (!draft.reminderEnabled || draft.reminderKind === "ABSOLUTE") return null;
-    return { presets: [reminderPresetFromMinutes(draft.reminderOffset)], dailyUntilDone: draft.dailyUntilDone };
-  }
-  if (!quickReminder.reminder && !quickReminder.enabled) return null;
-  if (quickReminder.reminder?.kind === "ABSOLUTE") return null;
-  return { presets: [reminderPresetFromMinutes(quickReminder.offsetMinutes)], dailyUntilDone: quickReminder.dailyUntilDone };
-});
-async function loadDetailReminderModel() {
-  const task = selectedTask.value;
-  const loadSequence = ++reminderLoadSequence;
-  Object.assign(quickReminder, { enabled: false, kind: "RELATIVE", offsetMinutes: 30, remindLocal: "", dailyUntilDone: false, reminder: null });
-  if (!task?.publicId || !store.online) return;
-  try {
-    const reminders = await apiListTaskReminders(task.publicId);
-    // 切任务/重新打开详情后，旧请求回来不能覆盖当前任务的提醒回显
-    if (loadSequence !== reminderLoadSequence || selectedTask.value?.publicId !== task.publicId) return;
-    const reminder = reminders?.[0] || null;
-    quickReminder.reminder = reminder;
-    if (reminder) Object.assign(quickReminder, {
-      enabled: true,
-      kind: reminder.kind || "RELATIVE",
-      offsetMinutes: reminder.offsetMinutes ?? 30,
-      remindLocal: reminder.remindAt ? toLocal(reminder.remindAt) : "",
-      dailyUntilDone: Boolean(reminder.dailyUntilDone),
-    });
-  } catch { /* 提醒读取失败不影响日期编辑 */ }
-}
-async function saveDetailReminderPresets(payload) {
-  const minutes = reminderMinutesFromPresets(payload.presets);
-  quickReminder.enabled = minutes !== null;
-  quickReminder.kind = "RELATIVE";
-  if (minutes !== null) quickReminder.offsetMinutes = minutes;
-  quickReminder.dailyUntilDone = Boolean(payload.dailyUntilDone);
-  await saveTaskReminder();
-}
-async function applyDetailDatePanel(payload) {
-  if (!payload?.dueAt) return;
-  if (editorOpen.value) {
-    draft.dueAt = payload.dueAt;
-    draft.startAt = payload.startAt || "";
-    draft.allDay = Boolean(payload.allDay);
-    if (payload.rrule !== undefined) {
-      draft.rrule = payload.rrule ? "CUSTOM" : "";
-      draft.customRrule = payload.rrule || "";
-      draft.recurrenceAnchor = payload.rrule ? (payload.recurrenceAnchor || "DUE_DATE") : "DUE_DATE";
-    }
-    if (payload.reminder !== undefined) {
-      const minutes = reminderMinutesFromPresets(payload.reminder.presets);
-      draft.reminderEnabled = minutes !== null;
-      draft.reminderKind = "RELATIVE";
-      if (minutes !== null) draft.reminderOffset = minutes;
-      draft.dailyUntilDone = Boolean(payload.reminder.dailyUntilDone);
-    }
-    store.error = "";
-    datePopoverOpen.value = false;
-    return;
-  }
-  const task = selectedTask.value;
-  if (!task || dateSaving.value) return;
-  dateSaving.value = true;
-  try {
-    const patch = {
-      dueAt: new Date(payload.dueAt).toISOString(),
-      startAt: payload.startAt ? new Date(payload.startAt).toISOString() : "",
-      allDay: Boolean(payload.allDay),
-    };
-    if (payload.rrule !== undefined) {
-      patch.rrule = payload.rrule || "";
-      patch.recurrenceAnchor = payload.rrule ? (payload.recurrenceAnchor || "DUE_DATE") : "";
-    }
-    selectedTask.value = await store.update(task, patch);
-    store.error = "";
-    if (payload.reminder !== undefined) await saveDetailReminderPresets(payload.reminder);
-    datePopoverOpen.value = false;
-  } catch (error) {
-    store.error = error?.response?.data?.detail || error?.message || "日期保存失败";
-  } finally { dateSaving.value = false; }
-}
-async function clearDetailDatePanel() {
-  if (editorOpen.value) {
-    draft.dueAt = "";
-    draft.startAt = "";
-    draft.allDay = false;
-    datePopoverOpen.value = false;
-    return;
-  }
-  const task = selectedTask.value;
-  if (!task) return;
-  try {
-    selectedTask.value = await store.update(task, { dueAt: "", startAt: "", allDay: false });
-    store.error = "";
-    datePopoverOpen.value = false;
-  } catch (error) { store.error = error?.response?.data?.detail || error?.message || "日期清除失败"; }
-}
-function refreshAttributePopoverLayout() {
-  popoverViewportRevision.value += 1;
-  positionTagFlyout();
-}
-function handleViewportPopoverLayout() {
-  // 无属性浮层或标签浮窗打开时，滚动/缩放不做任何响应式写入或布局测量
-  if (!datePopoverOpen.value && !priorityPopoverOpen.value && !tagFlyout.value.taskId) return;
-  refreshAttributePopoverLayout();
-}
-function attributePopoverStyle(kind) {
-  void popoverViewportRevision.value;
-  const anchor = ({ date: datePopoverAnchor, priority: priorityPopoverAnchor })[kind]?.value;
-  if (!anchor || typeof window === "undefined") return {};
-  const rect = anchor.getBoundingClientRect();
-  const viewportWidth = window.innerWidth;
-  const viewportHeight = window.innerHeight;
-  const pane = anchor.closest(".clone-detail-pane");
-  const paneRect = pane?.getBoundingClientRect();
-  const preferredWidth = kind === "date" ? 560 : kind === "repeat" ? 560 : 190;
-  const paneWidth = paneRect?.width > 0 ? paneRect.width - 16 : viewportWidth - 24;
-  const width = Math.max(1, Math.min(preferredWidth, paneWidth, viewportWidth - 24));
-  const height = kind === "date" ? 620 : kind === "repeat" ? 650 : 270;
-  const left = paneRect?.width > 0
-    ? (kind === "priority" ? paneRect.right - width - 8 : paneRect.left + 8)
-    : (kind === "priority" ? rect.right - width : rect.left);
-  const clampedLeft = Math.max(12, Math.min(left, viewportWidth - width - 12));
-  const usableHeight = Math.min(height, viewportHeight - 24);
-  const below = rect.bottom + 8;
-  const top = below + usableHeight > viewportHeight - 12 ? Math.max(12, rect.top - usableHeight - 8) : below;
-  return { position: "fixed", zIndex: 1000, top: `${top}px`, left: `${clampedLeft}px`, width: `${width}px`, maxHeight: `calc(100dvh - 24px)` };
-}
-function selectDatePickerDay(date) {
-  const currentValue = editorOpen.value ? draft.dueAt : datePopoverDue.value;
-  const current = currentValue ? new Date(currentValue) : new Date();
-  date.setHours(current.getHours(), current.getMinutes(), 0, 0);
-  if (editorOpen.value) draft.dueAt = toLocal(date);
-  else datePopoverDue.value = toLocal(date);
-}
-function setDatePopoverOffset(offset) {
-  if (offset === null) {
-    if (editorOpen.value) { draft.startAt = ""; draft.dueAt = ""; }
-    else { datePopoverStart.value = ""; datePopoverDue.value = ""; }
-    return;
-  }
-  const baseValue = editorOpen.value ? draft.dueAt : datePopoverDue.value;
-  const baseDate = baseValue ? new Date(baseValue) : new Date();
-  const date = startOfDay(addDays(new Date(), offset));
-  date.setHours(baseDate.getHours(), baseDate.getMinutes(), 0, 0);
-  if (editorOpen.value) draft.dueAt = toLocal(date);
-  else datePopoverDue.value = toLocal(date);
-  datePickerMonth.value = new Date(date.getFullYear(), date.getMonth(), 1);
-}
-function chooseDetailDatePreset(preset) {
-  if (preset === "NEXT_MONTH") {
-    const current = editorOpen.value ? draft.dueAt : datePopoverDue.value;
-    const base = current ? new Date(current) : new Date();
-    const date = new Date(base.getFullYear(), base.getMonth() + 1, 1);
-    selectDatePickerDay(date);
-    datePickerMonth.value = new Date(date.getFullYear(), date.getMonth(), 1);
-    return;
-  }
-  const offsets = { TODAY: 0, TOMORROW: 1, NEXT_WEEK: 7 };
-  setDatePopoverOffset(Object.prototype.hasOwnProperty.call(offsets, preset) ? offsets[preset] : 0);
-}
-function moveDetailMonth(offset) {
-  datePickerMonth.value = new Date(datePickerMonth.value.getFullYear(), datePickerMonth.value.getMonth() + offset, 1);
-}
-function selectDetailDateKey(key) {
-  const date = new Date(`${key}T00:00:00`);
-  selectDatePickerDay(date);
-}
-function selectDetailTime(time) {
-  const current = editorOpen.value ? draft.dueAt : datePopoverDue.value;
-  const date = current ? new Date(current) : new Date();
-  const [hours, minutes] = time.split(":").map(Number);
-  date.setHours(hours, minutes, 0, 0);
-  if (editorOpen.value) {
-    draft.dueAt = toLocal(date);
-    draft.allDay = false;
-  } else {
-    datePopoverDue.value = toLocal(date);
-    datePopoverAllDay.value = false;
-  }
-}
-function clearDetailTime() {
-  // 只把时刻归零，全天标记由调用方（setDetailAllDay）设置，避免两边互相调用递归
-  const snap = (value) => {
-    const date = new Date(value);
-    date.setHours(0, 0, 0, 0);
-    return toLocal(date);
-  };
-  const due = editorOpen.value ? draft.dueAt : datePopoverDue.value;
-  if (due) editorOpen.value ? (draft.dueAt = snap(due)) : (datePopoverDue.value = snap(due));
-  const start = editorOpen.value ? draft.startAt : datePopoverStart.value;
-  if (start) editorOpen.value ? (draft.startAt = snap(start)) : (datePopoverStart.value = snap(start));
-}
-function clearDetailDate() {
-  if (editorOpen.value) {
-    draft.startAt = "";
-    draft.dueAt = "";
-    draft.allDay = true;
-  } else {
-    datePopoverStart.value = "";
-    datePopoverDue.value = "";
-    datePopoverAllDay.value = true;
-  }
-}
-function setDetailAllDay(value) {
-  if (editorOpen.value) draft.allDay = Boolean(value);
-  else datePopoverAllDay.value = Boolean(value);
-  if (value) clearDetailTime();
-}
-async function confirmTaskDueDate() {
-  const start = editorOpen.value ? draft.startAt : datePopoverStart.value;
-  const due = editorOpen.value ? draft.dueAt : datePopoverDue.value;
-  if (datePickerMode.value === "RANGE") {
-    if (!start || !due) {
-      store.error = "请选择开始和结束日期";
-      return;
-    }
-    if (new Date(due) <= new Date(start)) {
-      store.error = "时间段结尾必须晚于开始";
-      return;
-    }
-  } else {
-    // 「日期」模式只保留一个到期时间，别把旧的时间段开始偷偷留在库里
-    detailStartModel.value = "";
-  }
-  if (editorOpen.value) {
-    datePopoverOpen.value = false;
-    store.error = "";
-    return;
-  }
-  await saveTaskDueDate();
-}
-/** 日期浮层里的「重复」是浮层内部的子面板：只和同级的内嵌提醒互斥，不能把宿主日期浮层一起关掉 */
-function togglePriorityPopover() {
-  priorityPopoverOpen.value = !priorityPopoverOpen.value;
-  datePopoverOpen.value = false;
-  repeatPopoverOpen.value = false;
-}
-async function applyTaskDueOffset(offset) {
-  if (editorOpen.value) {
-    draft.dueAt = offset === null ? "" : toLocal(addDays(startOfDay(new Date()), offset));
-    return;
-  }
-  if (!selectedTask.value) return;
-  try {
-    selectedTask.value = await store.update(selectedTask.value, { dueAt: offset === null ? "" : addDays(startOfDay(new Date()), offset).toISOString() });
-    store.error = "";
-    datePopoverDue.value = toLocal(selectedTask.value.dueAt);
-    datePopoverOpen.value = false;
-  } catch (error) { store.error = error?.response?.data?.detail || error?.message || "日期保存失败"; }
-}
-async function saveTaskDueDate() {
-  if (!selectedTask.value || dateSaving.value) return;
-  dateSaving.value = true;
-  try {
-    selectedTask.value = await store.update(selectedTask.value, {
-      dueAt: datePopoverDue.value ? new Date(datePopoverDue.value).toISOString() : "",
-      startAt: datePickerMode.value === "RANGE" && datePopoverStart.value ? new Date(datePopoverStart.value).toISOString() : "",
-      // 全天开关也要一起落库，否则只改日期会把「全天」状态丢掉
-      allDay: datePopoverAllDay.value,
-    });
-    store.error = "";
-    datePopoverOpen.value = false;
-  } catch (error) { store.error = error?.response?.data?.detail || error?.message || "日期保存失败"; }
-  finally { dateSaving.value = false; }
-}
-async function selectTaskRepeat(value) {
-  if (value === "CUSTOM" && !editorOpen.value) {
-    const task = selectedTask.value;
-    openEdit(task);
-    draft.rrule = "CUSTOM";
-    draft.customRrule = recurrenceValue(task?.rrule) === "CUSTOM" ? task.rrule : "";
-    repeatPopoverOpen.value = false;
-    return;
-  }
-  if (editorOpen.value) draft.rrule = value;
-  else await setTaskRepeat(value);
-  repeatPopoverOpen.value = false;
-}
-async function saveTaskReminder() {
-  const task = selectedTask.value;
-  if (!task?.publicId || reminderSaving.value) return;
-  if (!store.online) { store.error = "提醒需要联网保存"; return; }
-  if (quickReminder.enabled && quickReminder.kind === "RELATIVE" && !task.dueAt) { store.error = "相对提醒需要先设置任务截止时间"; return; }
-  if (quickReminder.enabled && quickReminder.kind === "ABSOLUTE" && !quickReminder.remindLocal) { store.error = "请设置提醒时间"; return; }
-  reminderSaving.value = true;
-  try {
-    if (!quickReminder.enabled) {
-      if (quickReminder.reminder) await apiDeleteTaskReminder(task.publicId, quickReminder.reminder.publicId, quickReminder.reminder.revision);
-      quickReminder.reminder = null;
-    } else {
-      const payload = {
-        kind: quickReminder.kind,
-        offsetMinutes: quickReminder.kind === "RELATIVE" ? Number(quickReminder.offsetMinutes) : null,
-        remindAt: quickReminder.kind === "ABSOLUTE" ? new Date(quickReminder.remindLocal).toISOString() : null,
-        channel: "IN_APP",
-        dailyUntilDone: quickReminder.dailyUntilDone,
-      };
-      quickReminder.reminder = quickReminder.reminder
-        ? await apiUpdateTaskReminder(task.publicId, quickReminder.reminder.publicId, payload, quickReminder.reminder.revision)
-        : await apiCreateTaskReminder(task.publicId, payload);
-    }
-    store.error = "";
-    await loadActivity(task);
-  } catch (error) { store.error = error?.response?.data?.detail || error?.message || "提醒保存失败"; }
-  finally { reminderSaving.value = false; }
-}
-async function disableTaskReminder() {
-  quickReminder.enabled = false;
-  await saveTaskReminder();
-}
-function detailWidthKey() {
-  return `task_detail_width:${store.accountScope || "anonymous"}`;
-}
-function loadDetailWidth() {
-  const scope = store.accountScope || "anonymous";
-  detailPreferenceScope.value = scope;
-  detailWidth.value = defaultDetailWidth;
-  try {
-    const value = Number(localStorage.getItem(detailWidthKey()));
-    if (Number.isFinite(value) && value >= 320 && value <= 720 && value !== 390) detailWidth.value = value;
-  } catch {}
-}
-function persistDetailWidth() {
-  if (detailPreferenceScope.value !== (store.accountScope || "anonymous")) return;
-  try { localStorage.setItem(detailWidthKey(), String(detailWidth.value)); } catch {}
-}
-function startDetailResize(event) {
-  if (window.innerWidth < 1280 || event.button !== 0) return;
-  detailResizeState = { startX: event.clientX, startWidth: detailWidth.value };
-  detailPreviousUserSelect = document.body.style.userSelect;
-  event.currentTarget.setPointerCapture?.(event.pointerId);
-  document.body.style.userSelect = "none";
-  window.addEventListener("pointermove", updateDetailResize);
-  window.addEventListener("pointerup", stopDetailResize, { once: true });
-  window.addEventListener("pointercancel", stopDetailResize, { once: true });
-  event.preventDefault();
-}
-function updateDetailResize(event) {
-  if (!detailResizeState) return;
-  detailWidth.value = Math.min(720, Math.max(320, detailResizeState.startWidth - (event.clientX - detailResizeState.startX)));
-}
-function stopDetailResize() {
-  if (!detailResizeState) return;
-  detailResizeState = null;
-  document.body.style.userSelect = detailPreviousUserSelect;
-  window.removeEventListener("pointermove", updateDetailResize);
-  window.removeEventListener("pointercancel", stopDetailResize);
-  persistDetailWidth();
-}
-function resetDetailWidth() {
-  detailWidth.value = defaultDetailWidth;
-  persistDetailWidth();
-}
-function resizeDetailByKey(event) {
-  if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
-  event.preventDefault();
-  const step = event.shiftKey ? 48 : 16;
-  detailWidth.value = Math.min(720, Math.max(320, detailWidth.value + (event.key === 'ArrowLeft' ? step : -step)));
-  persistDetailWidth();
-}
 function sidebarPreferenceKey() {
   const device = window.matchMedia("(max-width: 900px)").matches ? "mobile" : "desktop";
   const base = `task_sidebar_collapsed:${store.accountScope || "anonymous"}`;
@@ -4459,532 +3336,6 @@ async function setContextDue(offset) {
   if (!task) return;
   const dueAt = offset === null ? "" : addDays(startOfDay(new Date()), offset).toISOString();
   await store.update(task, { dueAt });
-}
-async function setTaskDue(offset) {
-  if (!selectedTask.value) return;
-  const dueAt = addDays(startOfDay(new Date()), offset).toISOString();
-  selectedTask.value = await store.update(selectedTask.value, { dueAt });
-}
-async function clearTaskDue() {
-  if (!selectedTask.value) return;
-  selectedTask.value = await store.update(selectedTask.value, { dueAt: "" });
-}
-async function setTaskRepeat(value) {
-  if (!selectedTask.value) return;
-  selectedTask.value = await store.update(selectedTask.value, { rrule: value, recurrenceAnchor: value ? "DUE_DATE" : "" });
-}
-async function setTaskPriority(value) {
-  if (!selectedTask.value) return;
-  selectedTask.value = await store.update(selectedTask.value, { priority: value });
-}
-async function toggleDescriptionChecklist(task) {
-  if (!task) return;
-  if (inlineDescriptionTimer) {
-    clearTimeout(inlineDescriptionTimer);
-    inlineDescriptionTimer = null;
-  }
-  const latest = store.getTaskById(task.publicId) || task;
-  const currentDescription = selectedTask.value?.publicId === latest.publicId
-    ? inlineDescriptionDraft.value
-    : (latest.description || "");
-  if (latest.checklist?.length) {
-    // 已有描述且有检查项时，把检查项追加到原描述后，绝不覆盖丢失原描述
-    const checklistText = latest.checklist
-      .map(item => `${item.completed ? "- [x] " : "- [ ] "}${item.title}`)
-      .join("\n");
-    const existing = String(currentDescription || "").trimEnd();
-    const mergedDescription = existing ? `${existing}\n\n${checklistText}` : checklistText;
-    inlineDescriptionVersion += 1;
-    inlineDescriptionDraft.value = mergedDescription;
-    selectedTask.value = await store.update(latest, { description: mergedDescription, checklist: [] });
-    return;
-  }
-  const parsedChecklist = String(currentDescription || "")
-    .split(/\r?\n/)
-    .map(line => {
-      const checked = /^\s*[-*+]\s*\[[xX]\]\s*/.test(line);
-      const title = line.replace(/^\s*[-*+]\s*(?:\[[ xX]\]\s*)?/, "").trim();
-      return title ? { title, completed: checked } : null;
-    })
-    .filter(Boolean)
-    .map((item, sortOrder) => ({ ...item, sortOrder }));
-  if (!parsedChecklist.length) return;
-  inlineDescriptionVersion += 1;
-  inlineDescriptionDraft.value = "";
-  selectedTask.value = await store.update(latest, { description: "", checklist: parsedChecklist });
-}
-function addChecklistItem() {
-  draft.checklistItems.push({ id: `new-${Date.now()}-${draft.checklistItems.length}`, title: "", completed: false });
-}
-function dragChecklistItem(index, event) {
-  checklistDragIndex.value = index;
-  event.dataTransfer?.setData("text/plain", String(index));
-  if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
-}
-/** 行内 input / button 之间移动也会触发 dragleave，只有真正离开整行才清高亮，否则指示线一直闪 */
-function leaveEditChecklistRow(event) {
-  const next = event.relatedTarget;
-  if (next && event.currentTarget.contains(next)) return;
-  checklistDropTarget.value = null;
-}
-function leaveDetailChecklistRow(event, index) {
-  const next = event.relatedTarget;
-  if (next && event.currentTarget.contains(next)) return;
-  if (detailChecklistDropTarget.value === index) detailChecklistDropTarget.value = null;
-}
-function moveChecklistItem(from, offset) {
-  const to = from + offset;
-  if (to < 0 || to >= draft.checklistItems.length) return;
-  draft.checklistItems = reorderChecklistItems(draft.checklistItems, from, to);
-  checklistDropTarget.value = null;
-}
-function dropChecklistItem(target) {
-  const from = checklistDragIndex.value;
-  checklistDragIndex.value = null;
-  checklistDropTarget.value = null;
-  if (from === null || from === target) return;
-  draft.checklistItems = reorderChecklistItems(draft.checklistItems, from, target);
-}
-function removeChecklistItem(index) {
-  draft.checklistItems.splice(index, 1);
-}
-async function toggleChecklistItem(task, item) {
-  // store.update 会把新数组写回同一份响应式数据，item.completed 可能被就地改掉，先记下原值再判断要不要响
-  const wasCompleted = Boolean(item.completed);
-  const checklist = (task.checklist || []).map((entry) => entry === item || entry.publicId === item.publicId ? { ...entry, completed: !entry.completed } : entry);
-  const updated = await store.update(task, { checklist });
-  if (!wasCompleted) playCompleteSound(localSettings.completeSound);
-  if (selectedTask.value?.publicId === task.publicId) selectedTask.value = updated;
-}
-function closeDetailMoreOnOutsidePointer(event) {
-  if (detailMoreOpen.value && !event.target.closest?.(".clone-detail-footer")) {
-    detailMoreOpen.value = false;
-    detailMoreSection.value = "";
-  }
-}
-function closeDetailMore() {
-  detailMoreOpen.value = false;
-  detailMoreSection.value = "";
-}
-async function associateTaskParent() {
-  closeDetailMore();
-  if (!selectedTask.value && !selectedIds.size) return;
-  detailParentQuery.value = "";
-  detailParentPickerOpen.value = true;
-}
-function openBatchParentPicker() {
-  if (!selectedIds.size || !batchParentCandidates.value.length) return;
-  detailParentQuery.value = "";
-  detailParentPickerOpen.value = true;
-}
-async function setDetailParent(parent) {
-  if (selectedIds.size) {
-    const targets = [...selectedTasks.value];
-    if (!parent || !batchParentCandidates.value.some(item => item.publicId === parent.publicId)) return;
-    try {
-      for (const task of targets) await store.update(task, { parentId: parent.publicId });
-      detailParentPickerOpen.value = false;
-      message.success(`已将 ${targets.length} 项关联到主任务“${parent.title}”`);
-    } catch (error) {
-      message.error(error?.response?.data?.detail || error?.message || "批量关联主任务失败");
-    }
-    return;
-  }
-  const task = selectedTask.value;
-  if (!task) return;
-  try {
-    selectedTask.value = await store.update(task, { parentId: parent?.publicId || null });
-    detailParentPickerOpen.value = false;
-    message.success(parent ? `已关联主任务“${parent.title}”` : "已取消主任务关联");
-  } catch (error) {
-    message.error(error?.response?.data?.detail || error?.message || "关联主任务失败");
-  }
-}
-async function pinDetailTask() {
-  const task = selectedTask.value;
-  closeDetailMore();
-  if (!task) return;
-  try {
-    selectedTask.value = await store.sortTask(task, 0);
-    message.success("任务已置顶到当前清单和状态的首位");
-  } catch (error) {
-    message.error(error?.message || "任务置顶失败");
-  }
-}
-async function abandonDetailTask() {
-  const task = selectedTask.value;
-  closeDetailMore();
-  if (!task || task.status === "ABANDONED") return;
-  try {
-    await store.abandon(task);
-    selectedTask.value = store.tasks.find(item => item.publicId === task.publicId) || null;
-  } catch (error) {
-    message.error(error?.message || "放弃任务失败");
-  }
-}
-async function toggleDetailTaskTag(tag) {
-  const task = selectedTask.value;
-  if (!task || !tag) return;
-  const tagIds = task.tagIds || [];
-  try {
-    const updated = await store.update(task, {
-      tagIds: tagIds.includes(tag.publicId)
-        ? tagIds.filter(id => id !== tag.publicId)
-        : [...tagIds, tag.publicId],
-    });
-    selectedTask.value = updated;
-  } catch (error) {
-    message.error(error?.response?.data?.detail || error?.message || "更新标签失败");
-  }
-}
-function chooseDetailAttachment() {
-  closeDetailMore();
-  detailAttachmentInput.value?.click();
-}
-async function startDetailFocus(mode = "POMODORO", plannedMinutes = 0) {
-  const task = selectedTask.value;
-  closeDetailMore();
-  if (!task) return;
-  try {
-    const payload = { taskId: task.publicId };
-    // 正计时：plannedMinutes=0，后端不设计划结束时间，由用户手动完成
-    if (mode === "COUNT_UP") payload.plannedMinutes = 0;
-    else if (plannedMinutes > 0) payload.plannedMinutes = plannedMinutes;
-    await focusStore.start(payload);
-    await router.push("/tasks/focus");
-  } catch (error) {
-    message.error(error?.response?.data?.detail || error?.message || "无法开始专注");
-  }
-}
-// 预计番茄时长：输入 1-180 分钟后开始番茄专注
-const focusEstimateOpen = ref(false);
-const focusEstimateMinutes = ref(25);
-function startEstimatedFocus() {
-  closeDetailMore();
-  focusEstimateMinutes.value = Number(focusStore.settings?.focusMinutes) || 25;
-  focusEstimateOpen.value = true;
-}
-async function confirmEstimatedFocus() {
-  const minutes = Math.min(180, Math.max(1, Number(focusEstimateMinutes.value) || 25));
-  focusEstimateOpen.value = false;
-  await startDetailFocus("POMODORO", minutes);
-}
-async function moveDetailTaskFromMenu(list) {
-  await moveDetailTaskToList(list);
-  closeDetailMore();
-}
-// 导出弹窗：Markdown / 纯文本预览 + 复制 + 下载
-const exportDialogOpen = ref(false);
-const exportFormat = ref("markdown");
-const exportContent = computed(() => {
-  const task = selectedTask.value;
-  if (!task) return "";
-  const checklist = (task.checklist || []).map(item => `${item.completed ? "[x]" : "[ ]"} ${item.title}`).join("\n");
-  if (exportFormat.value === "text") {
-    return [task.title, task.description || "", checklist].filter(Boolean).join("\n\n");
-  }
-  const markdownChecklist = (task.checklist || []).map(item => `- [${item.completed ? "x" : " "}] ${item.title}`).join("\n");
-  return `# ${task.title}\n\n${task.description || ""}${markdownChecklist ? `\n\n${markdownChecklist}` : ""}\n`;
-});
-function openExportDialog() {
-  closeDetailMore();
-  exportDialogOpen.value = true;
-}
-async function copyExportContent() {
-  try {
-    await copyText(exportContent.value);
-    message.success("已复制导出内容");
-  } catch {
-    message.error("复制失败，请手动选择内容复制");
-  }
-}
-function downloadExportContent() {
-  const task = selectedTask.value;
-  if (!task) return;
-  const extension = exportFormat.value === "text" ? "txt" : "md";
-  const mimeType = exportFormat.value === "text" ? "text/plain;charset=utf-8" : "text/markdown;charset=utf-8";
-  void downloadBlob(new Blob([exportContent.value], { type: mimeType }), `${String(task.title || "task").replace(/[\\/:*?"<>|]/g, "-")}.${extension}`);
-}
-// 保存为模板：应用内弹窗输入名称
-const taskTemplateDialogOpen = ref(false);
-const taskTemplateName = ref("");
-function openTaskTemplateDialog() {
-  const task = selectedTask.value;
-  closeDetailMore();
-  if (!task) return;
-  taskTemplateName.value = task.title || "模板";
-  taskTemplateDialogOpen.value = true;
-}
-function saveTaskTemplateFromDialog() {
-  const task = selectedTask.value;
-  const name = taskTemplateName.value.trim();
-  if (!task || !name) return;
-  const template = { id: uuid(), title: task.title, templateName: name, description: task.description || "", checklist: (task.checklist || []).map(item => item.title) };
-  try {
-    const templates = [...savedTaskTemplates.value, template];
-    localStorage.setItem(taskTemplateStorageKey(), JSON.stringify(templates));
-    savedTaskTemplates.value = templates;
-    taskTemplateDialogOpen.value = false;
-    message.success("已保存为模板");
-  } catch {
-    message.error("模板保存失败");
-  }
-}
-// 任务/笔记动态：由更多菜单（或右键菜单）触发的浮层，不再展开详情下半区
-const activityPanelOpen = ref(false);
-const activityPanelTask = ref(null);
-const contextActivityTask = ref(null);
-async function openActivityPanel() {
-  closeDetailMore();
-  const target = contextActivityTask.value || selectedTask.value;
-  contextActivityTask.value = null;
-  if (!target) return;
-  activityPanelTask.value = target;
-  activityPanelOpen.value = true;
-  await loadActivity(target);
-}
-async function showDetailActivity() {
-  await openActivityPanel();
-}
-function taskTemplateStorageKey() {
-  return `task-detail-templates:${store.accountScope || "anonymous"}`;
-}
-function loadSavedTaskTemplates() {
-  try {
-    const templates = JSON.parse(localStorage.getItem(taskTemplateStorageKey()) || "[]");
-    savedTaskTemplates.value = Array.isArray(templates) ? templates : [];
-  } catch {
-    savedTaskTemplates.value = [];
-  }
-}
-async function duplicateDetailTask() {
-  const task = selectedTask.value;
-  closeDetailMore();
-  if (!task) return;
-  try {
-    const copy = await store.create({
-      ...task,
-      title: `${task.title} 副本`,
-      status: "OPEN",
-      completedAt: null,
-      abandonedAt: null,
-      publicId: undefined,
-    });
-    selectedTask.value = copy;
-    openDetail(copy);
-  } catch (error) {
-    message.error(error?.response?.data?.detail || error?.message || "创建副本失败");
-  }
-}
-async function copyDetailTaskLink() {
-  const task = selectedTask.value;
-  closeDetailMore();
-  if (!task) return;
-  try {
-    const url = new URL("/tasks/all", window.location.origin);
-    url.searchParams.set("task", task.publicId);
-    await copyText(url.href);
-    message.success("任务链接已复制");
-  } catch {
-    message.warning("复制失败，请检查浏览器剪贴板权限");
-  }
-}
-// 转换为笔记/任务：只切换条目级类型（itemKind），条目可留在任意类型清单
-async function convertDetailTaskToNoteNow() {
-  const task = selectedTask.value;
-  closeDetailMore();
-  if (!task) return;
-  try {
-    const updated = await store.update(task, { itemKind: "NOTE" });
-    if (selectedTask.value?.publicId === task.publicId) selectedTask.value = updated;
-    message.success("已转换为笔记");
-  } catch (error) {
-    store.error = error?.response?.data?.detail || error?.message || "转换失败";
-  }
-}
-async function convertDetailNoteToTask() {
-  const task = selectedTask.value;
-  closeDetailMore();
-  if (!task) return;
-  try {
-    const updated = await store.update(task, { itemKind: "TASK" });
-    if (selectedTask.value?.publicId === task.publicId) selectedTask.value = updated;
-    message.success("已转换为任务");
-  } catch (error) {
-    store.error = error?.response?.data?.detail || error?.message || "转换失败";
-  }
-}
-async function convertDetailTaskToNote(list) {
-  const task = selectedTask.value;
-  closeDetailMore();
-  if (!task || !list) return;
-  try {
-    selectedTask.value = await store.update(task, { listId: list.publicId, priority: "NONE" });
-    message.success(`已转换并移动到笔记清单“${list.name}”`);
-  } catch (error) {
-    message.error(error?.response?.data?.detail || error?.message || "转换为笔记失败");
-  }
-}
-function exportDetailTask(format = "markdown") {
-  const task = selectedTask.value;
-  closeDetailMore();
-  if (!task) return;
-  const checklist = (task.checklist || []).map(item => `- [${item.completed ? "x" : " "}] ${item.title}`).join("\n");
-  const markdown = `# ${task.title}\n\n${task.description || ""}${checklist ? `\n\n${checklist}` : ""}\n`;
-  const content = format === "text"
-    ? [task.title, task.description || "", (task.checklist || []).map(item => `${item.completed ? "[x]" : "[ ]"} ${item.title}`).join("\n")].filter(Boolean).join("\n\n")
-    : markdown;
-  const extension = format === "text" ? "txt" : "md";
-  const mimeType = format === "text" ? "text/plain;charset=utf-8" : "text/markdown;charset=utf-8";
-  void downloadBlob(new Blob([content], { type: mimeType }), `${task.title.replace(/[\\/:*?"<>|]/g, "-") || "task"}.${extension}`);
-}
-function openDetailTaskNote() {
-  const task = selectedTask.value;
-  closeDetailMore();
-  if (!task) return;
-  const popup = window.open("", `task-note-${task.publicId}`, "popup,width=420,height=620,resizable=yes,scrollbars=yes");
-  if (!popup) return message.warning("浏览器阻止了便签窗口，请允许弹窗后重试");
-  popup.document.title = `${task.title} - 便签`;
-  const style = popup.document.createElement("style");
-  style.textContent = "body{margin:0;padding:24px;background:#f7f7f5;color:#242424;font:14px/1.65 system-ui,sans-serif}main{max-width:620px;margin:0 auto}h1{margin:0 0 18px;font-size:21px;line-height:1.35}article{white-space:pre-wrap;overflow-wrap:anywhere}ul{padding-left:22px}li{margin:6px 0}.meta{margin-top:22px;color:#777;font-size:12px}";
-  const main = popup.document.createElement("main");
-  const title = popup.document.createElement("h1");
-  title.textContent = task.title;
-  const body = popup.document.createElement("article");
-  body.textContent = task.description || "";
-  main.append(title, body);
-  if (task.checklist?.length) {
-    const list = popup.document.createElement("ul");
-    for (const item of task.checklist) {
-      const row = popup.document.createElement("li");
-      row.textContent = `${item.completed ? "☑" : "☐"} ${item.title}`;
-      list.append(row);
-    }
-    main.append(list);
-  }
-  const meta = popup.document.createElement("p");
-  meta.className = "meta";
-  meta.textContent = listName(task.listId);
-  main.append(meta);
-  popup.document.head.append(style);
-  popup.document.body.replaceChildren(main);
-  popup.focus();
-}
-function printDetailTask() {
-  const task = selectedTask.value;
-  closeDetailMore();
-  if (!task) return;
-  const printWindow = window.open("", "_blank");
-  if (!printWindow) return message.warning("浏览器阻止了打印窗口，请允许弹窗后重试");
-  printWindow.document.title = task.title;
-  const heading = printWindow.document.createElement("h1");
-  heading.textContent = task.title;
-  const description = printWindow.document.createElement("pre");
-  description.textContent = task.description || "";
-  printWindow.document.body.replaceChildren(heading, description);
-  printWindow.document.head.insertAdjacentHTML("beforeend", "<style>body{font:16px/1.6 system-ui,sans-serif;margin:40px}pre{font:inherit;white-space:pre-wrap}</style>");
-  printWindow.document.close();
-  window.setTimeout(() => {
-    if (!printWindow.closed) {
-      printWindow.focus();
-      printWindow.print();
-    }
-  }, 180);
-}
-function deleteDetailTask() {
-  const task = selectedTask.value;
-  closeDetailMore();
-  if (task) void deleteTask(task);
-}
-function openDetail(task) {
-  if (!task) return;
-  if (selectedTask.value && inlineDescriptionDraft.value !== (selectedTask.value.description || "")) {
-    void saveInlineDescription().catch(() => {});
-  }
-  listActivityOpen.value = false;
-  reminderLoadSequence += 1;
-  closeAttributePopovers();
-  Object.assign(quickReminder, { enabled: false, kind: "RELATIVE", offsetMinutes: 30, remindLocal: "", dailyUntilDone: false, reminder: null });
-  selectedTask.value = task;
-  closeDetailMore();
-  inlineDescriptionDraft.value = task.description || "";
-  inlineDescriptionError.value = "";
-  editorOpen.value = false;
-  inlineTitleEditing.value = false;
-  detailChecklistEditingIndex.value = -1;
-  detailRichToolbarOpen.value = false;
-  detailSecondaryOpen.value = false;
-  detailFieldsOpen.value = false;
-  cancelDetailSubtask();
-  commentComposerOpen.value = false;
-  commentDraft.value = "";
-  void loadActivity(task);
-  void loadCollaboration(task);
-}
-async function openTaskIndicator(task, kind) {
-  openDetail(task);
-  await nextTick();
-  if (kind === "repeat") {
-    // 重复现在由日期浮层里的「重复」二级菜单配置：先开浮层，再让面板把这一项展开
-    if (!datePopoverOpen.value) toggleDatePopover();
-    detailDateMenu.value = "repeat";
-    return;
-  }
-  if (kind === "focus") {
-    document.querySelector('[aria-label="专注记录"].clone-detail-focus-summary')?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-    return;
-  }
-  if (kind === "attachments") {
-    detailSecondaryOpen.value = true;
-    await nextTick();
-    const target = document.querySelector(".clone-collaboration-section[aria-label='附件']");
-    target?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-    return;
-  }
-  const selector = kind === "checklist"
-    ? '[aria-label="检查项"].clone-checklist-read'
-    : kind === "subtasks"
-      ? '[aria-label="子任务"].clone-detail-subtasks'
-      : ".clone-detail-description-block";
-  document.querySelector(selector)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-}
-function openTaskRow(task, event) {
-  // 打开任务详情时先收起习惯详情，右栏只有一个主体
-  habitPaneId.value = "";
-  const anchorElement = event?.currentTarget;
-  const rect = anchorElement?.getBoundingClientRect?.();
-  const clickX = Number(event?.clientX);
-  const clickY = Number(event?.clientY);
-  boardDetailAnchor.value = rect ? {
-    top: rect.top,
-    right: rect.right,
-    left: rect.left,
-    clickX: clickX > 0 ? clickX : (rect.left + rect.right) / 2,
-    clickY: clickY > 0 ? clickY : 0,
-    centerX: clickX > 0 ? clickX : (rect.left + rect.right) / 2,
-  } : null;
-  openDetail(task);
-  if (isMobileSidebar.value) {
-    inlineRowTitleTaskId.value = "";
-    return;
-  }
-  inlineRowTitleTaskId.value = task.publicId;
-  inlineRowTitleDraft.value = task.title;
-  void nextTick(() => {
-    document.querySelector(".clone-task-content input")?.focus();
-    window.requestAnimationFrame(() => {
-      if (!anchorElement?.isConnected) return;
-      const updatedRect = anchorElement.getBoundingClientRect();
-      boardDetailAnchor.value = {
-        top: updatedRect.top,
-        right: updatedRect.right,
-        left: updatedRect.left,
-        clickX: clickX > 0 ? clickX : (updatedRect.left + updatedRect.right) / 2,
-        clickY: clickY > 0 ? clickY : 0,
-        centerX: clickX > 0 ? clickX : (updatedRect.left + updatedRect.right) / 2,
-      };
-    });
-  });
 }
 function openListActivity() {
   const list = route.name === "tasks-inbox" ? store.inbox : currentTaskList.value;
@@ -5112,724 +3463,6 @@ async function shareCurrentList() {
 }
 function printDescription(value) {
   return String(value || "").replace(/<[^>]*>/g, " ").replace(/[\n\r]+/g, " ").replace(/[#*_`~>-]/g, " ").replace(/\s+/g, " ").trim();
-}
-function beginInlineTitleEdit() {
-  inlineTitleDraft.value = selectedTask.value?.title || "";
-  inlineTitleEditing.value = true;
-}
-function cancelInlineTitleEdit() {
-  inlineTitleEditing.value = false;
-  inlineTitleDraft.value = selectedTask.value?.title || "";
-}
-async function saveInlineTitle() {
-  if (!inlineTitleEditing.value || inlineTitleSaving.value) return;
-  const title = inlineTitleDraft.value.trim();
-  if (!title || title === selectedTask.value?.title) return cancelInlineTitleEdit();
-  inlineTitleSaving.value = true;
-  try {
-    selectedTask.value = await store.update(selectedTask.value, { title });
-    inlineTitleEditing.value = false;
-  } catch (error) {
-    store.error = error?.response?.data?.detail || error?.message || "标题保存失败";
-  } finally {
-    inlineTitleSaving.value = false;
-  }
-}
-function scheduleInlineDescriptionSave(value) {
-  inlineDescriptionError.value = "";
-  inlineDescriptionVersion += 1;
-  if (inlineDescriptionTimer) clearTimeout(inlineDescriptionTimer);
-  const task = selectedTask.value;
-  inlineDescriptionTimer = setTimeout(() => {
-    inlineDescriptionTimer = null;
-    void persistInlineDescription(task, inlineDescriptionDraft.value).catch(() => {});
-  }, 650);
-}
-async function persistInlineDescription(task, value) {
-  if (!task?.publicId) return;
-  inlineDescriptionQueuedMap.set(task.publicId, { taskId: task.publicId, value, version: inlineDescriptionVersion, fallback: task });
-  if (inlineDescriptionSavePromise) return inlineDescriptionSavePromise;
-  const promise = (async () => {
-    while (inlineDescriptionQueuedMap.size) {
-      const [firstKey, queued] = inlineDescriptionQueuedMap.entries().next().value;
-      inlineDescriptionQueuedMap.delete(firstKey);
-      const latest = store.tasks.find(item => item.publicId === queued.taskId) || queued.fallback;
-      if (queued.value === (latest.description || "")) continue;
-      try {
-        const updated = await store.update(latest, { description: queued.value });
-        if (selectedTask.value?.publicId === queued.taskId && inlineDescriptionVersion === queued.version) selectedTask.value = updated;
-        if (selectedTask.value?.publicId === queued.taskId && inlineDescriptionVersion !== queued.version) {
-          inlineDescriptionQueuedMap.set(queued.taskId, { taskId: queued.taskId, value: inlineDescriptionDraft.value, version: inlineDescriptionVersion, fallback: selectedTask.value });
-        }
-      } catch (error) {
-        inlineDescriptionError.value = error?.response?.data?.detail || error?.message || "描述保存失败";
-        throw error;
-      }
-    }
-  })();
-  inlineDescriptionSavePromise = promise;
-  try {
-    await promise;
-    inlineDescriptionError.value = "";
-  } finally {
-    if (inlineDescriptionSavePromise === promise) inlineDescriptionSavePromise = null;
-  }
-}
-function saveInlineDescription() {
-  if (inlineDescriptionTimer) clearTimeout(inlineDescriptionTimer);
-  inlineDescriptionTimer = null;
-  return persistInlineDescription(selectedTask.value, inlineDescriptionDraft.value);
-}
-function holdInlineDescriptionSync() {
-  if (!inlineDescriptionSyncHold) inlineDescriptionSyncHold = store.holdSync();
-}
-async function releaseInlineDescriptionSync() {
-  try {
-    await saveInlineDescription();
-  } catch {
-    return;
-  }
-  if (!inlineDescriptionSyncHold) return;
-  store.releaseSyncHold(inlineDescriptionSyncHold);
-  inlineDescriptionSyncHold = null;
-}
-function handleManualSync(event) {
-  event.preventDefault();
-  void (async () => {
-    try {
-      await saveInlineDescription();
-      await store.syncNow();
-    } catch (error) {
-      inlineDescriptionError.value = error?.response?.data?.detail || error?.message || "描述保存失败，同步已暂停";
-    }
-  })().catch(() => {});
-}
-// 描述区「+」插入菜单：格式项调用编辑器命令，资源项触发附件/子任务/标签/关联任务
-const detailBlockMenuOpen = ref(false);
-const detailDescriptionEditor = ref(null);
-const detailLinkPickerOpen = ref(false);
-const detailLinkQuery = ref("");
-const detailLinkOptions = computed(() => {
-  if (!detailLinkPickerOpen.value) return [];
-  const keyword = detailLinkQuery.value.trim().toLowerCase();
-  const candidates = store.tasks.filter(task => !task.deleted && task.publicId !== selectedTask.value?.publicId);
-  const matched = keyword ? candidates.filter(task => String(task.title || "").toLowerCase().includes(keyword)) : candidates;
-  return matched.slice(0, 20);
-});
-function toggleDetailBlockMenu() {
-  detailBlockMenuOpen.value = !detailBlockMenuOpen.value;
-  if (detailBlockMenuOpen.value) {
-    detailLinkPickerOpen.value = false;
-    detailLinkQuery.value = "";
-  }
-}
-function insertDetailBlock(kind) {
-  detailBlockMenuOpen.value = false;
-  if (["heading1", "heading2", "heading3", "list", "ordered", "check", "quote", "divider"].includes(kind)) {
-    // 先让编辑器获得焦点，否则块级命令在无选区时不生效（描述为空时点「+」插入标题会没反应）
-    detailDescriptionEditor.value?.focusEditor();
-    detailDescriptionEditor.value?.runToolbar(kind);
-    return;
-  }
-  if (kind === "attachment") {
-    detailAttachmentInput.value?.click();
-    return;
-  }
-  if (kind === "subtask") {
-    createSubtask(selectedTask.value);
-    return;
-  }
-  if (kind === "tag") {
-    if (!detailTagPickerOpen.value) toggleDetailTagPicker();
-    return;
-  }
-  if (kind === "linkTask") {
-    detailLinkQuery.value = "";
-    detailLinkPickerOpen.value = true;
-  }
-}
-function chooseDetailLinkTask(task) {
-  const url = new URL("/tasks/all", window.location.origin);
-  url.searchParams.set("task", task.publicId);
-  detailDescriptionEditor.value?.insertLink(task.title || "未命名任务", url.href);
-  detailLinkPickerOpen.value = false;
-}
-
-// 底部清单选择：搜索 + 点击移动
-const detailListPickerOpen = ref(false);
-const detailListQuery = ref("");
-const detailListOptions = computed(() => {
-  const keyword = detailListQuery.value.trim().toLowerCase();
-  const lists = activeLists.value;
-  return keyword ? lists.filter(list => String(list.name || "").toLowerCase().includes(keyword)) : lists;
-});
-function toggleDetailListPicker() {
-  detailListPickerOpen.value = !detailListPickerOpen.value;
-  if (detailListPickerOpen.value) {
-    detailListQuery.value = "";
-    detailTagPickerOpen.value = false;
-    detailBlockMenuOpen.value = false;
-  }
-}
-async function moveDetailTaskToList(list) {
-  const task = selectedTask.value;
-  detailListPickerOpen.value = false;
-  if (!task || list.publicId === task.listId) return;
-  try {
-    const updated = await store.update(task, { listId: list.publicId });
-    if (selectedTask.value?.publicId === task.publicId) selectedTask.value = updated;
-  } catch (error) {
-    store.error = error?.response?.data?.detail || error?.message || "移动清单失败";
-  }
-}
-const detailTagPickerOpen = ref(false);
-const draftDetailTagIds = ref([]);
-const detailTagSaving = ref(false);
-function toggleDetailTagPicker() {
-  detailTagPickerOpen.value = !detailTagPickerOpen.value;
-  draftDetailTagIds.value = [...(selectedTask.value?.tagIds || [])];
-}
-function toggleDraftDetailTag(id, checked) {
-  draftDetailTagIds.value = checked ? [...new Set([...draftDetailTagIds.value, id])] : draftDetailTagIds.value.filter(value => value !== id);
-}
-async function applyDetailTags() {
-  const task = selectedTask.value;
-  if (!task || detailTagSaving.value) return;
-  detailTagSaving.value = true;
-  try {
-    const updated = await store.update(task, { tagIds: draftDetailTagIds.value });
-    if (selectedTask.value?.publicId === task.publicId) selectedTask.value = updated;
-    detailTagPickerOpen.value = false;
-  } catch (error) {
-    store.error = error?.response?.data?.detail || error?.message || "标签保存失败";
-  } finally {
-    detailTagSaving.value = false;
-  }
-}
-async function removeDetailTag(tagId) {
-  const task = selectedTask.value;
-  if (!task) return;
-  try {
-    const updated = await store.update(task, { tagIds: (task.tagIds || []).filter(id => id !== tagId) });
-    if (selectedTask.value?.publicId === task.publicId) selectedTask.value = updated;
-    draftDetailTagIds.value = draftDetailTagIds.value.filter(id => id !== tagId);
-  } catch (error) {
-    store.error = error?.response?.data?.detail || error?.message || "移除标签失败";
-  }
-}
-function beginDetailChecklistEdit(item, index) {
-  detailChecklistEditingIndex.value = index;
-  detailChecklistDraft.value = item.title || "";
-  void nextTick(() => document.querySelector(`[data-checklist-index="${index}"] .clone-detail-checklist-title-input`)?.focus());
-}
-// 检查项：拖动排序 / 回车续建 / 删除
-const detailChecklistDraftOpen = ref(false);
-const detailChecklistNewDraft = ref("");
-const detailChecklistDraftInput = ref(null);
-const detailChecklistDragIndex = ref(null);
-const detailChecklistDropTarget = ref(null);
-let detailChecklistQueue = Promise.resolve();
-function enqueueDetailChecklistMutation(taskId, mutate) {
-  const run = async () => {
-    const current = store.getTaskById(taskId) || (selectedTask.value?.publicId === taskId ? selectedTask.value : null);
-    if (!current) return;
-    const checklist = mutate(current.checklist || []);
-    if (!checklist) return;
-    try {
-      const updated = await store.update(current, { checklist: checklist.map((item, index) => ({ ...item, sortOrder: index })) });
-      if (selectedTask.value?.publicId === taskId) selectedTask.value = updated;
-    } catch (error) {
-      store.error = error?.response?.data?.detail || error?.message || "检查项保存失败";
-    }
-  };
-  detailChecklistQueue = detailChecklistQueue.then(run, run);
-  return detailChecklistQueue;
-}
-async function applyDetailChecklist(checklist) {
-  const task = selectedTask.value;
-  if (!task) return;
-  return enqueueDetailChecklistMutation(task.publicId, () => checklist);
-}
-function startDetailChecklistDrag(index, event) {
-  detailChecklistDragIndex.value = index;
-  event.dataTransfer?.setData("text/plain", String(index));
-  if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
-}
-function dropDetailChecklist(target) {
-  const from = detailChecklistDragIndex.value;
-  detailChecklistDragIndex.value = null;
-  detailChecklistDropTarget.value = null;
-  const task = selectedTask.value;
-  if (from === null || from === target || !task?.checklist) return;
-  const next = [...task.checklist];
-  const [moved] = next.splice(from, 1);
-  next.splice(target, 0, moved);
-  void applyDetailChecklist(next);
-}
-/** 详情检查项的点击式排序：和拖拽走同一条 applyDetailChecklist 写回路径 */
-function moveDetailChecklistItem(index, offset) {
-  const task = selectedTask.value;
-  if (!task?.checklist?.length) return;
-  const next = moveChecklistItemBy(task.checklist, index, offset);
-  if (next === task.checklist) return;
-  void applyDetailChecklist(next);
-}
-async function removeDetailChecklistItem(task, index) {
-  if (!task) return;
-  if (selectedTask.value?.publicId !== task.publicId) return;
-  const targetItem = task.checklist?.[index];
-  await enqueueDetailChecklistMutation(task.publicId, (list) => {
-    if (targetItem?.publicId) {
-      return list.filter(item => item.publicId !== targetItem.publicId);
-    }
-    return list.filter((_, itemIndex) => itemIndex !== index);
-  });
-}
-// 检查项提醒：行内闹钟按钮 → 小面板设置时间（检查项级提醒，后端定时扫描推送站内消息）
-const checklistReminderIndex = ref(-1);
-const checklistReminderDraft = ref("");
-const checklistReminderSaving = ref(false);
-function openChecklistReminder(item, index) {
-  checklistReminderIndex.value = checklistReminderIndex.value === index ? -1 : index;
-  checklistReminderDraft.value = checklistReminderLocalValue(item.remindAt);
-}
-function setChecklistReminderOffset(days) {
-  const date = new Date();
-  if (days === 0) date.setHours(date.getHours() + 1, 0, 0, 0);
-  else { date.setDate(date.getDate() + 1); date.setHours(9, 0, 0, 0); }
-  checklistReminderDraft.value = checklistReminderLocalValue(date.toISOString());
-}
-async function updateChecklistReminder(index, isoValue) {
-  const task = selectedTask.value;
-  if (!task?.checklist) return;
-  checklistReminderSaving.value = true;
-  try {
-    const checklist = task.checklist.map((entry, entryIndex) => entryIndex === index ? { ...entry, remindAt: isoValue } : entry);
-    await applyDetailChecklist(checklist);
-    checklistReminderIndex.value = -1;
-  } finally {
-    checklistReminderSaving.value = false;
-  }
-}
-async function saveChecklistReminder(item, index) {
-  const value = checklistReminderDraft.value ? new Date(checklistReminderDraft.value) : null;
-  if (!value || Number.isNaN(value.getTime())) {
-    store.error = "请选择提醒时间";
-    return;
-  }
-  await updateChecklistReminder(index, value.toISOString());
-}
-async function clearChecklistReminder(item, index) {
-  checklistReminderDraft.value = "";
-  await updateChecklistReminder(index, null);
-}
-function startDetailChecklistDraft() {
-  detailChecklistDraftOpen.value = true;
-  void nextTick(() => detailChecklistDraftInput.value?.focus());
-}
-function cancelDetailChecklistDraft() {
-  detailChecklistNewDraft.value = "";
-  detailChecklistDraftOpen.value = false;
-}
-async function submitDetailChecklistDraft() {
-  const title = detailChecklistNewDraft.value.trim();
-  const task = selectedTask.value;
-  if (!task) return;
-  if (!title) {
-    detailChecklistDraftOpen.value = false;
-    return;
-  }
-  detailChecklistNewDraft.value = "";
-  detailChecklistDraftOpen.value = true;
-  void nextTick(() => detailChecklistDraftInput.value?.focus());
-  await enqueueDetailChecklistMutation(task.publicId, (list) => [
-    ...list,
-    { title, completed: false, sortOrder: list.length }
-  ]);
-}
-// 编辑已有项按回车：保存后聚焦底部输入行，直接录入下一条
-async function saveDetailChecklistTitleAndNext(task, index) {
-  await saveDetailChecklistTitle(task, index);
-  startDetailChecklistDraft();
-}
-function cancelDetailChecklistEdit(item) {
-  detailChecklistDraft.value = item.title || "";
-  detailChecklistEditingIndex.value = -1;
-}
-async function saveDetailChecklistTitle(task, index) {
-  if (detailChecklistEditingIndex.value !== index) return;
-  task = store.tasks.find(item => item.publicId === task?.publicId) || task;
-  const current = task?.checklist?.[index];
-  const title = detailChecklistDraft.value.trim();
-  detailChecklistEditingIndex.value = -1;
-  if (!current || !title || title === current.title) {
-    detailChecklistDraft.value = current?.title || "";
-    return;
-  }
-  const checklist = task.checklist.map((item, itemIndex) => itemIndex === index ? { ...item, title } : item);
-  try {
-    const updated = await store.update(task, { checklist });
-    if (selectedTask.value?.publicId === task.publicId) selectedTask.value = updated;
-  } catch (error) {
-    detailChecklistDraft.value = current.title || "";
-    store.error = error?.response?.data?.detail || error?.message || "检查项保存失败";
-  }
-}
-async function openEdit(task) {
-  if (!task) return;
-  if (selectedTask.value?.publicId === task.publicId && inlineDescriptionDraft.value !== (task.description || "")) {
-    await saveInlineDescription();
-  }
-  reminderLoadSequence += 1;
-  closeAttributePopovers();
-  Object.assign(quickReminder, { enabled: false, kind: "RELATIVE", offsetMinutes: 30, remindLocal: "", dailyUntilDone: false, reminder: null });
-  editing.value = task;
-  selectedTask.value = task;
-  Object.assign(draft, {
-    title: task.title,
-    description: task.description || "",
-    listId: task.listId || store.inbox?.publicId || "",
-    parentId: task.parentId || "",
-    tagIds: [...(task.tagIds || [])],
-    priority: task.priority || "NONE",
-    durationMinutes: task.durationMinutes || 0,
-    allDay: Boolean(task.allDay),
-    startAt: toLocal(task.startAt),
-    dueAt: toLocal(task.dueAt),
-    rrule: [
-      "",
-      "FREQ=DAILY",
-      "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR",
-      "FREQ=WEEKLY",
-      "FREQ=MONTHLY",
-      "FREQ=YEARLY",
-    ].includes(task.rrule || "")
-      ? task.rrule || ""
-      : "CUSTOM",
-    customRrule: [
-      "",
-      "FREQ=DAILY",
-      "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR",
-      "FREQ=WEEKLY",
-      "FREQ=MONTHLY",
-      "FREQ=YEARLY",
-    ].includes(task.rrule || "")
-      ? ""
-      : task.rrule || "",
-    recurrenceAnchor: task.recurrenceAnchor || "DUE_DATE",
-    reminderEnabled: false,
-    reminderKind: "RELATIVE",
-    reminderOffset: 30,
-    remindLocal: "",
-    dailyUntilDone: false,
-    reminder: null,
-    checklistText: (task.checklist || []).map((item) => item.title).join("\n"),
-    checklistItems: (task.checklist || []).map((item, index) => ({ id: item.publicId || `item-${index}`, title: item.title || "", completed: Boolean(item.completed) })),
-  });
-  editorOpen.value = true;
-  detailSecondaryOpen.value = false;
-  commentComposerOpen.value = false;
-  datePopoverOpen.value = false;
-  repeatPopoverOpen.value = false;
-  priorityPopoverOpen.value = false;
-  void loadActivity(task);
-  void loadCollaboration(task);
-  const editLoadSeq = reminderLoadSequence;
-  const editTaskId = task.publicId;
-  if (store.online) {
-    try {
-      const reminders = await apiListTaskReminders(editTaskId);
-      if (editLoadSeq !== reminderLoadSequence || editing.value?.publicId !== editTaskId) return;
-      const reminder = reminders?.[0];
-      if (reminder)
-        Object.assign(draft, {
-          reminderEnabled: true,
-          reminderKind: reminder.kind,
-          reminderOffset: reminder.offsetMinutes ?? 30,
-          remindLocal: reminder.remindAt ? toLocal(reminder.remindAt) : "",
-          dailyUntilDone: Boolean(reminder.dailyUntilDone),
-          reminder,
-        });
-    } catch (error) {
-      if (editLoadSeq === reminderLoadSequence && editing.value?.publicId === editTaskId) {
-        store.error =
-          error?.response?.data?.detail || error?.message || "提醒加载失败";
-      }
-    }
-  }
-}
-function openCreate(parentId = "") {
-  editing.value = null;
-  selectedTask.value = {};
-  resetCollaboration();
-  Object.assign(draft, {
-    title: "",
-    description: "",
-    listId: store.inbox?.publicId || "",
-    parentId,
-    tagIds: [],
-    priority: "NONE",
-    durationMinutes: 0,
-    allDay: false,
-    startAt: "",
-    dueAt: "",
-    rrule: "",
-    customRrule: "",
-    recurrenceAnchor: "DUE_DATE",
-    reminderEnabled: false,
-    reminderKind: "RELATIVE",
-    reminderOffset: 30,
-    remindLocal: "",
-    dailyUntilDone: false,
-    reminder: null,
-    checklistText: "",
-    checklistItems: [],
-  });
-  editorOpen.value = true;
-  datePopoverOpen.value = false;
-  repeatPopoverOpen.value = false;
-  priorityPopoverOpen.value = false;
-}
-// 子任务：拖动排序 / 右键菜单 / 点击进入子任务详情
-const detailSubtaskDragIndex = ref(null);
-const detailSubtaskDropTarget = ref(null);
-const detailSubtaskOpenAfterCreate = ref(false);
-function startDetailSubtaskDrag(index, event) {
-  detailSubtaskDragIndex.value = index;
-  event.dataTransfer?.setData("text/plain", String(index));
-  if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
-}
-async function dropDetailSubtask(target) {
-  const from = detailSubtaskDragIndex.value;
-  detailSubtaskDragIndex.value = null;
-  detailSubtaskDropTarget.value = null;
-  if (from === null || from === target) return;
-  const children = [...detailSubtasks.value];
-  if (!children[from]) return;
-  const [moved] = children.splice(from, 1);
-  children.splice(target, 0, moved);
-  try {
-    // 子任务是独立任务：按新顺序写回各自的 sortOrder（仅对变化的写库）
-    for (let index = 0; index < children.length; index += 1) {
-      if (Number(children[index].sortOrder || 0) !== index) await store.update(children[index], { sortOrder: index });
-    }
-  } catch (error) {
-    store.error = error?.response?.data?.detail || error?.message || "子任务排序失败";
-  }
-}
-function createSubtask(task, options = {}) {
-  if (!task) return;
-  if (selectedTask.value?.publicId !== task.publicId) openDetail(task);
-  detailMoreOpen.value = false;
-  detailMoreSection.value = "";
-  detailSubtaskDraft.value = "";
-  detailSubtaskDraftOpen.value = true;
-  detailSubtaskOpenAfterCreate.value = Boolean(options.openDetail);
-  void nextTick(() => detailSubtaskInput.value?.focus());
-}
-function toggleDetailFields() {
-  if (detailFieldsOpen.value) { detailFieldsOpen.value = false; return; }
-  const task = selectedTask.value;
-  if (!task) return;
-  Object.assign(detailFieldsDraft, { listId: task.listId || store.inbox?.publicId || "", parentId: task.parentId || "", startAt: toLocal(task.startAt), durationMinutes: Number(task.durationMinutes) || 0, allDay: Boolean(task.allDay) });
-  detailFieldsOpen.value = true;
-}
-async function saveDetailFields() {
-  const task = selectedTask.value;
-  if (!task || detailFieldsSaving.value) return;
-  detailFieldsSaving.value = true;
-  try {
-    selectedTask.value = await store.update(task, { listId: detailFieldsDraft.listId, parentId: detailFieldsDraft.parentId || null, startAt: detailFieldsDraft.startAt ? new Date(detailFieldsDraft.startAt).toISOString() : "", durationMinutes: Number(detailFieldsDraft.durationMinutes) || 0, allDay: Boolean(detailFieldsDraft.allDay) });
-    detailFieldsOpen.value = false;
-  } catch (error) { store.error = error?.response?.data?.detail || error?.message || "任务字段保存失败"; }
-  finally { detailFieldsSaving.value = false; }
-}
-function cancelDetailSubtask() { detailSubtaskDraftOpen.value = false; detailSubtaskDraft.value = ""; }
-async function saveDetailSubtask() {
-  const parent = selectedTask.value;
-  const title = detailSubtaskDraft.value.trim();
-  if (!parent || !title || detailSubtaskSaving.value) return;
-  detailSubtaskSaving.value = true;
-  try {
-    const created = await store.create({ title, listId: parent.listId || store.inbox?.publicId || "", parentId: parent.publicId });
-    detailSubtaskDraftOpen.value = false;
-    detailSubtaskDraft.value = "";
-    message.success("子任务已添加");
-    // 从中间栏右键「添加子任务」进入时，创建后直接打开该子任务的详情
-    if (detailSubtaskOpenAfterCreate.value && created?.publicId) {
-      detailSubtaskOpenAfterCreate.value = false;
-      const fresh = store.tasks.find(item => item.publicId === created.publicId) || created;
-      openDetail(fresh);
-    }
-  } catch (error) { store.error = error?.response?.data?.detail || error?.message || "子任务添加失败"; }
-  finally { detailSubtaskSaving.value = false; }
-}
-function closeDetail() {
-  if (selectedTask.value && inlineDescriptionDraft.value !== (selectedTask.value.description || "")) {
-    void saveInlineDescription();
-  }
-  reminderLoadSequence += 1;
-  listActivityOpen.value = false;
-  listActivityRequest += 1;
-  listActivityLoading.value = false;
-  selectedTask.value = null;
-  boardDetailAnchor.value = null;
-  detailParentPickerOpen.value = false;
-  editing.value = null;
-  editorOpen.value = false;
-  inlineTitleEditing.value = false;
-  detailChecklistEditingIndex.value = -1;
-  detailSecondaryOpen.value = false;
-  commentComposerOpen.value = false;
-  commentDraft.value = "";
-  resetCollaboration();
-  datePopoverOpen.value = false;
-  repeatPopoverOpen.value = false;
-  priorityPopoverOpen.value = false;
-  if (isMobileSidebar.value) {
-    inlineRowTitleTaskId.value = "";
-    detailListPickerOpen.value = false;
-    detailTagPickerOpen.value = false;
-    detailBlockMenuOpen.value = false;
-    detailLinkPickerOpen.value = false;
-    closeDetailMore();
-  }
-}
-// 详情栏/工具栏的浮层互斥：日期、表单里的重复下拉、优先级、插入菜单、父任务选择、页面菜单、清单选项
-// 注意：「提醒」「重复」是日期浮层内部的内嵌面板，不能进互斥组——否则一打开就会把宿主日期浮层关掉
-useExclusivePanels("workspace", [
-  ["date", () => datePopoverOpen.value, value => (datePopoverOpen.value = value)],
-  ["repeat", () => repeatPopoverOpen.value, value => (repeatPopoverOpen.value = value)],
-  ["priority", () => priorityPopoverOpen.value, value => (priorityPopoverOpen.value = value)],
-  ["detailBlock", () => detailBlockMenuOpen.value, value => (detailBlockMenuOpen.value = value)],
-  ["detailParent", () => detailParentPickerOpen.value, value => (detailParentPickerOpen.value = value)],
-  ["pageMore", () => moreOpen.value, value => (moreOpen.value = value)],
-  ["listOptions", () => listOptionsOpen.value, value => (listOptionsOpen.value = value)]
-]);
-
-function closeAttributePopovers() {
-  datePopoverOpen.value = false;
-  repeatPopoverOpen.value = false;
-  priorityPopoverOpen.value = false;
-}
-// 换一条任务时把日期/优先级/重复浮层收掉，并 flush 上一条任务尚未落库的行内描述防抖
-watch(() => selectedTask.value?.publicId || "", (_nextId, prevId) => {
-  closeAttributePopovers();
-  if (inlineDescriptionTimer && prevId) {
-    clearTimeout(inlineDescriptionTimer);
-    inlineDescriptionTimer = null;
-    const prevTask = store.tasks.find(item => item.publicId === prevId);
-    if (prevTask) void persistInlineDescription(prevTask, inlineDescriptionDraft.value).catch(() => {});
-  }
-});
-function closeAttributePopoversOnOutsidePointer(event) {
-  // 日期/重复浮层整体（含浮层内的页签、日历、时间输入）都算「里面」，否则一点页签就自己关了。
-  // .clone-quick-flyout 是日期面板里「提醒/重复/结束」的二级菜单，它被 teleport 到 body，
-  // DOM 上已经不在 .clone-date-popover-shell 里，不放行就会「点个提醒选项整块浮层消失」。
-  if (event.target.closest?.(".clone-toolbar-popover, .clone-date-popover-shell, .task-date-time-popover, .clone-quick-flyout, .clone-detail-tool[aria-label='设置日期'], .clone-detail-repeat-tool, .clone-detail-priority-tool")) return;
-  closeAttributePopovers();
-}
-async function uploadAttachment(event) {
-  const file = event.target.files?.[0];
-  event.target.value = "";
-  if (!file || !(editing.value || selectedTask.value)?.publicId) return;
-  pendingAttachment.value = file;
-  await uploadAttachmentFile(file);
-}
-async function uploadAttachmentFile(file) {
-  const task = editing.value || selectedTask.value;
-  if (!task?.publicId || !file) return;
-  if (!store.online) {
-    attachmentError.value = "当前离线，附件未上传；联网后可重试";
-    return;
-  }
-  attachmentError.value = "";
-  attachmentProgress.value = 1;
-  try {
-    await apiUploadTaskAttachment(task.publicId, file, (value) => { attachmentProgress.value = value; });
-    pendingAttachment.value = null;
-    await Promise.all([loadCollaboration(task), loadActivity(task)]);
-  } catch (error) {
-    attachmentError.value = error?.response?.data?.detail || error?.message || "上传附件失败";
-  } finally {
-    attachmentProgress.value = 0;
-  }
-}
-async function retryAttachment() {
-  await uploadAttachmentFile(pendingAttachment.value);
-}
-async function saveDetail() {
-  if ((draft.reminderEnabled || draft.reminder) && !store.online) {
-    store.error = "提醒需要联网保存";
-    return;
-  }
-  const rrule =
-    draft.rrule === "CUSTOM" ? draft.customRrule.trim() : draft.rrule;
-  const payload = {
-    title: draft.title.trim(),
-    description: draft.description,
-    listId: draft.listId,
-    parentId: draft.parentId || "",
-    tagIds: draft.tagIds,
-    priority: draft.priority,
-    startAt: draft.startAt ? new Date(draft.startAt).toISOString() : "",
-    dueAt: draft.dueAt ? new Date(draft.dueAt).toISOString() : "",
-    durationMinutes: Number(draft.durationMinutes) || 0,
-    allDay: draft.allDay,
-    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    rrule,
-    recurrenceAnchor: rrule ? draft.recurrenceAnchor : "",
-    checklist: draft.checklistItems
-      .map((item, index) => ({
-        title: item.title.trim(),
-        completed: Boolean(item.completed),
-        sortOrder: index,
-      }))
-      .filter((item) => item.title),
-  };
-  try {
-    const saved = editing.value
-      ? await store.update(editing.value, payload)
-      : await store.create(payload);
-    if (draft.reminderEnabled || draft.reminder) {
-      await store.syncNow();
-      const serverTask =
-        store.tasks.find((item) => item.publicId === saved.publicId) || saved;
-      const reminder = {
-        kind: draft.reminderKind,
-        offsetMinutes:
-          draft.reminderKind === "RELATIVE" ? draft.reminderOffset : null,
-        remindAt:
-          draft.reminderKind === "ABSOLUTE" && draft.remindLocal
-            ? new Date(draft.remindLocal).toISOString()
-            : null,
-        channel: "IN_APP",
-        dailyUntilDone: draft.dailyUntilDone,
-      };
-      if (draft.reminderEnabled) {
-        if (draft.reminder)
-          await apiUpdateTaskReminder(
-            serverTask.publicId,
-            draft.reminder.publicId,
-            reminder,
-            draft.reminder.revision,
-          );
-        else await apiCreateTaskReminder(serverTask.publicId, reminder);
-      } else if (draft.reminder) {
-        await apiDeleteTaskReminder(
-          serverTask.publicId,
-          draft.reminder.publicId,
-          draft.reminder.revision,
-        );
-      }
-    }
-    selectedTask.value =
-      store.tasks.find((item) => item.publicId === saved.publicId) || saved;
-    editorOpen.value = false;
-  } catch (error) {
-    store.error =
-      error?.response?.data?.detail || error?.message || "任务保存失败";
-  }
 }
 async function toggleComplete(task) {
   if (!task) return;
@@ -5995,7 +3628,7 @@ watch(() => store.online, online => {
   if (online && pendingQuickAttachmentBatches.value.length) void retryQuickAttachments();
 });
 onBeforeUnmount(() => {
-  stopDetailResize();
+  disposeDetailPane();
   stopSidebarResize();
   disposeQuickObservers();
   disposeRowDateObservers();
@@ -6020,18 +3653,420 @@ onBeforeUnmount(() => {
   window.removeEventListener("keydown", onKeydown);
   window.removeEventListener("popstate", onDetailHistoryPopState);
   // 卸载时只清状态，不再动 history：跳转已经把新条目压在详情条目之上，back() 会撤掉用户的跳转
-  detailHistoryArmed = false;
-  detailHistoryReleasing = false;
-  detailHistoryReopen = false;
   window.removeEventListener("task:manual-sync", handleManualSync);
-  if (inlineDescriptionSyncHold) {
-    const token = inlineDescriptionSyncHold;
-    inlineDescriptionSyncHold = null;
-    void saveInlineDescription().catch(() => {}).finally(() => store.releaseSyncHold(token));
-  }
   sidebarMediaQuery?.removeEventListener("change", handleSidebarViewportChange);
   narrowDetailMediaQuery?.removeEventListener("change", handleNarrowDetailChange);
   sidebarMediaQuery = null;
   narrowDetailMediaQuery = null;
+});
+provide(TASK_WORKSPACE_KEY, {
+  abandonDetailTask,
+  abandonedTaskCount,
+  abandonedView,
+  activeLists,
+  activeWorkspaceView,
+  activities,
+  activityLoading,
+  activityPanelOpen,
+  activityPanelTask,
+  addChecklistItem,
+  addComment,
+  addDays,
+  applyDetailDatePanel,
+  archivedLists,
+  archivedTaskCount,
+  archivedView,
+  associateTaskParent,
+  attachmentError,
+  attachmentProgress,
+  attachments,
+  attributePopoverStyle,
+  beginDetailChecklistEdit,
+  beginInlineSubtaskTitleEdit,
+  beginInlineTitleEdit,
+  boardQuickAddAttachments,
+  boardQuickAddError,
+  boardQuickAddGroup,
+  boardQuickAddInput,
+  boardQuickAddOpen,
+  boardQuickAddSaving,
+  boardQuickAddTitle,
+  boardQuickAttachmentInput,
+  cancelCommentEdit,
+  cancelDeleteTasks,
+  cancelDetailChecklistDraft,
+  cancelDetailChecklistEdit,
+  cancelDetailSubtask,
+  cancelInlineSubtaskTitle,
+  cancelInlineTitleEdit,
+  cancelNewListGroup,
+  checklistDropTarget,
+  checklistReminderDraft,
+  checklistReminderIndex,
+  checklistReminderSaving,
+  childTags,
+  chooseDetailAttachment,
+  chooseDetailLinkTask,
+  clearChecklistReminder,
+  clearDetailDatePanel,
+  clearTrashPermanently,
+  closeBoardQuickAdd,
+  closeContext,
+  closeDetail,
+  closeHabitContext,
+  closeOtherFilterSelect,
+  commentComposerOpen,
+  commentDraft,
+  commentEditDraft,
+  commentError,
+  comments,
+  completedTaskCount,
+  completedView,
+  confirmDeleteTasks,
+  confirmEstimatedFocus,
+  confirmListCopy,
+  confirmOrganizationAction,
+  confirmTagMerge,
+  context,
+  contextActivityTask,
+  contextSubmenu,
+  convertDetailNoteToTask,
+  convertDetailTaskToNoteNow,
+  copyContextTaskLink,
+  copyDetailTaskLink,
+  copyExportContent,
+  createChildTag,
+  createFilter,
+  createList,
+  createSubtask,
+  createTag,
+  currentOrganizationIcon,
+  datePopoverAnchor,
+  datePopoverOpen,
+  dateToolbarLabel,
+  deleteDetailTask,
+  deleteHabitFromContext,
+  deleteOrganization,
+  deleteTask,
+  deleteTaskBusy,
+  deleteTaskConfirmOpen,
+  deleteTaskTargets,
+  detailAttachmentInput,
+  detailBlockMenuOpen,
+  detailChecklistDraft,
+  detailChecklistDraftInput,
+  detailChecklistDraftOpen,
+  detailChecklistDragIndex,
+  detailChecklistDropTarget,
+  detailChecklistEditingIndex,
+  detailChecklistNewDraft,
+  detailDateMenu,
+  detailDateOverdue,
+  detailDatePopoverStyle,
+  detailDescriptionEditor,
+  detailFieldListOptions,
+  detailFieldsDraft,
+  detailFieldsOpen,
+  detailFieldsSaving,
+  detailLinkOptions,
+  detailLinkPickerOpen,
+  detailLinkQuery,
+  detailListOptions,
+  detailListPickerOpen,
+  detailListQuery,
+  detailMoreOpen,
+  detailMoreSection,
+  detailPanelAllDay,
+  detailPanelAnchor,
+  detailPanelDueAt,
+  detailPanelReminder,
+  detailPanelRrule,
+  detailPanelStartAt,
+  detailParentPickerOpen,
+  detailParentQuery,
+  detailParentSelectOptions,
+  detailRichToolbarOpen,
+  detailSecondaryOpen,
+  detailSubtaskDraft,
+  detailSubtaskDraftOpen,
+  detailSubtaskDragIndex,
+  detailSubtaskDropTarget,
+  detailSubtaskInput,
+  detailSubtaskSaving,
+  detailSubtasks,
+  displayOptionsFor,
+  downloadAttachment,
+  downloadExportContent,
+  draft,
+  dragChecklistItem,
+  dropChecklistItem,
+  dropDetailChecklist,
+  dropDetailSubtask,
+  dropGroup,
+  dropListOnList,
+  dropOrganization,
+  dropOrganizationRoot,
+  duplicateDetailTask,
+  duplicateFilter,
+  duplicateTask,
+  editInboxFromSystemMenu,
+  editListGroup,
+  editOrganization,
+  editing,
+  editingCommentId,
+  editorOpen,
+  endOrganizationDrag,
+  exportContent,
+  exportDialogOpen,
+  exportFormat,
+  filterDraftValid,
+  filterDueRangeOptions,
+  filterEndDateOptions,
+  filterListAllSelected,
+  filterListSummary,
+  filterPreview,
+  filterPreviewGroups,
+  filterPriorityOptions,
+  filterStartDateOptions,
+  filterTagSummary,
+  filteredOrganizationIcons,
+  focusEstimateMinutes,
+  focusEstimateOpen,
+  folderDialogOpen,
+  formatBytes,
+  formatChecklistReminder,
+  formatCreatedAt,
+  formatDate,
+  formatListActivityTime,
+  getDisplayOption,
+  goMiniCalendarToday,
+  groupCollapsed,
+  groupListSelected,
+  groupOpenCount,
+  groups,
+  habitContext,
+  habitDone,
+  habitLogTarget,
+  handleGroupDragOver,
+  handleListDragLeave,
+  handleListDragOver,
+  handleListFolderChange,
+  handleListRootDragOver,
+  handleOrganizationDragOver,
+  handleSidebarClick,
+  handleSidebarDrop,
+  hideTagFlyoutSoon,
+  holdInlineDescriptionSync,
+  inlineDescriptionDraft,
+  inlineDescriptionError,
+  inlineSubtaskTitleDraft,
+  inlineSubtaskTitleId,
+  inlineTitleDraft,
+  inlineTitleEditing,
+  insertDetailBlock,
+  isActive,
+  isHiddenObject,
+  isInboxColorEditor,
+  isInboxColorList,
+  isMobileSidebar,
+  isNoteListView,
+  isNoteSelected,
+  isNoteTask,
+  isPinnedObject,
+  isSectionDisplayed,
+  isTaskDueToday,
+  isTaskOverdue,
+  itemCount,
+  leaveDetailChecklistRow,
+  leaveEditChecklistRow,
+  listCopy,
+  listCopyOpen,
+  listFolderOptions,
+  listName,
+  listObjectTypeOptions,
+  listOpenCount,
+  listSmartViewOptions,
+  listViewOptions,
+  listsInGroup,
+  markHabitMissedFromContext,
+  mergeTargetOptions,
+  mergeTargets,
+  miniCalendarAriaLabel,
+  miniCalendarError,
+  miniCalendarExpanded,
+  miniMonthLabel,
+  moveChecklistItem,
+  moveContextTask,
+  moveDetailChecklistItem,
+  moveDetailTaskFromMenu,
+  moveDetailTaskToList,
+  moveMiniMonth,
+  navigateToTaskList,
+  openActivityPanel,
+  openBoardQuickAdd,
+  openChecklistReminder,
+  openContext,
+  openDetail,
+  openDetailTaskNote,
+  openEdit,
+  openExportDialog,
+  openHabitLogForContext,
+  openHabitPane,
+  openListCopy,
+  openOrganizationIconPicker,
+  openOrganizationMenu,
+  openRowDateEditor,
+  openTagMerge,
+  openTaskRow,
+  openTaskTemplateDialog,
+  organizationConfirmOpen,
+  organizationConfirmation,
+  organizationDialog,
+  organizationDialogOpen,
+  organizationDialogTitle,
+  organizationDrag,
+  organizationDropTarget,
+  organizationIconCategories,
+  organizationIconCategory,
+  organizationIconPickerOpen,
+  organizationIconSearch,
+  organizationMenu,
+  organizationMenuOpen,
+  parentOptions,
+  parentPickerCandidates,
+  pendingAttachment,
+  pinDetailTask,
+  pinnedBottomViews,
+  pinnedFilters,
+  pinnedListGroups,
+  pinnedLists,
+  pinnedPrimaryViews,
+  pinnedTags,
+  previewFilterDraft,
+  printDetailTask,
+  priorityLabel,
+  priorityOptions,
+  priorityPopoverAnchor,
+  priorityPopoverOpen,
+  quickAction,
+  quickEntry,
+  quickSelectedList,
+  recurrenceLabel,
+  recurrenceOptions,
+  releaseInlineDescriptionSync,
+  removeAttachment,
+  removeChecklistItem,
+  removeComment,
+  removeDetailChecklistItem,
+  removeDetailTag,
+  repeatPopoverOpen,
+  requestArchiveList,
+  requestDeleteOrganization,
+  requestDissolveListGroup,
+  resizeSidebarByKey,
+  restoreAbandoned,
+  retryAttachment,
+  rootTags,
+  route,
+  router,
+  saveBoardQuickAdd,
+  saveChecklistReminder,
+  saveComment,
+  saveDetail,
+  saveDetailChecklistTitle,
+  saveDetailChecklistTitleAndNext,
+  saveDetailFields,
+  saveDetailSubtask,
+  saveHabitLog,
+  saveInlineSubtaskTitle,
+  saveInlineTitle,
+  saveOrganization,
+  saveTaskTemplateFromDialog,
+  scheduleInlineDescriptionSave,
+  sectionDisplayMenu,
+  sectionDisplayModes,
+  sectionDisplayOptions,
+  sections,
+  selectBoardQuickAttachments,
+  selectOrganizationIcon,
+  selectedIds,
+  selectedTask,
+  setChecklistReminderOffset,
+  setContextDue,
+  setContextPriority,
+  setDetailParent,
+  setDisplayOption,
+  setFilterDateEndpoint,
+  setFilterDueRange,
+  setSectionDisplayMode,
+  setTaskPriority,
+  shareOrganization,
+  showListLink,
+  showTagFlyout,
+  showTags,
+  sidebarEditing,
+  sidebarHidden,
+  sidebarWidth,
+  skipHabitFromContext,
+  sortedListGroups,
+  sortedTags,
+  stageNewListGroup,
+  startCommentEdit,
+  startContextFocus,
+  startDetailChecklistDraft,
+  startDetailChecklistDrag,
+  startDetailFocus,
+  startDetailSubtaskDrag,
+  startEstimatedFocus,
+  startOrganizationDrag,
+  startSidebarResize,
+  store,
+  submitDetailChecklistDraft,
+  tagMerge,
+  tagMergeOpen,
+  tagName,
+  tagOpenCount,
+  tagParentOptions,
+  taskDateLabel,
+  taskListColor,
+  taskName,
+  taskTagStyle,
+  taskTagSummary,
+  taskTemplateDialogOpen,
+  taskTemplateName,
+  toLocal,
+  toggleChecklistItem,
+  toggleComplete,
+  toggleContextTag,
+  toggleDatePopover,
+  toggleDescriptionChecklist,
+  toggleDetailBlockMenu,
+  toggleDetailFields,
+  toggleDetailListPicker,
+  toggleDetailTaskTag,
+  toggleFilterGroup,
+  toggleFilterList,
+  toggleFilterPinned,
+  toggleFilterTag,
+  toggleHabitFromContext,
+  toggleListGroupCollapsed,
+  togglePinnedObject,
+  togglePriorityPopover,
+  toggleQuickAction,
+  toggleSection,
+  toggleSectionDisplayMenu,
+  toggleSidebar,
+  trashClearBusy,
+  trashClearOpen,
+  trashView,
+  trashedTaskCount,
+  ungroupedLists,
+  uploadAttachment,
+  visibleFilters,
+  visibleListGroups,
+  visibleMiniCalendarDays,
+  visiblePrimaryViews,
+  visibleTaskTagIds,
+  weekDayLabels,
 });
 </script>

@@ -5,7 +5,10 @@ import { readFile } from 'node:fs/promises'
 const habitRow = await readFile(new URL('../components/habits/HabitRow.vue', import.meta.url), 'utf8')
 const habitPanel = await readFile(new URL('../components/habits/HabitDetailPanel.vue', import.meta.url), 'utf8')
 const habitsView = await readFile(new URL('./TaskHabitsView.vue', import.meta.url), 'utf8')
-const workspace = await readFile(new URL('./TaskWorkspaceView.vue', import.meta.url), 'utf8')
+const workspaceRaw = await readFile(new URL('./TaskWorkspaceView.vue', import.meta.url), 'utf8')
+const workspaceDetail = await readFile(new URL('../composables/tasks/useTaskDetailPane.js', import.meta.url), 'utf8')
+const workspaceDetailCmp = await readFile(new URL('../components/tasks/workspace/TaskWorkspaceDetailPane.vue', import.meta.url), 'utf8')
+const workspace = `${workspaceRaw}\n${workspaceDetail}\n${workspaceDetailCmp}`
 const workspaceCss = await readFile(new URL('../styles/task-workspace.css', import.meta.url), 'utf8')
 const taskRow = await readFile(new URL('../components/tasks/TaskRow.vue', import.meta.url), 'utf8')
 

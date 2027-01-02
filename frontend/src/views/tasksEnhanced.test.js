@@ -13,6 +13,13 @@ const workspaceQuickAdd = await readFile(new URL('../composables/tasks/useTaskQu
 const workspaceRowDate = await readFile(new URL('../composables/tasks/useTaskRowDateEditor.js', import.meta.url), 'utf8')
 const workspaceBatchContext = await readFile(new URL('../composables/tasks/useTaskBatchAndContext.js', import.meta.url), 'utf8')
 const workspaceSidebarOrg = await readFile(new URL('../composables/tasks/useTaskSidebarOrganization.js', import.meta.url), 'utf8')
+const workspaceDetailPane = await readFile(new URL('../composables/tasks/useTaskDetailPane.js', import.meta.url), 'utf8')
+const workspaceSidebarCmp = await readFile(new URL('../components/tasks/workspace/TaskWorkspaceSidebar.vue', import.meta.url), 'utf8')
+const workspaceBoardCmp = await readFile(new URL('../components/tasks/workspace/TaskWorkspaceBoard.vue', import.meta.url), 'utf8')
+const workspaceBatchCmp = await readFile(new URL('../components/tasks/workspace/TaskWorkspaceBatchPane.vue', import.meta.url), 'utf8')
+const workspaceActivityCmp = await readFile(new URL('../components/tasks/workspace/TaskWorkspaceListActivityPane.vue', import.meta.url), 'utf8')
+const workspaceDetailCmp = await readFile(new URL('../components/tasks/workspace/TaskWorkspaceDetailPane.vue', import.meta.url), 'utf8')
+const workspaceDialogsCmp = await readFile(new URL('../components/tasks/workspace/TaskWorkspaceDialogs.vue', import.meta.url), 'utf8')
 const workspaceView = [
   workspaceViewRaw,
   workspaceCss,
@@ -20,7 +27,14 @@ const workspaceView = [
   workspaceQuickAdd,
   workspaceRowDate,
   workspaceBatchContext,
-  workspaceSidebarOrg
+  workspaceSidebarOrg,
+  workspaceDetailPane,
+  workspaceSidebarCmp,
+  workspaceBoardCmp,
+  workspaceBatchCmp,
+  workspaceActivityCmp,
+  workspaceDetailCmp,
+  workspaceDialogsCmp
 ].join('\n')
 // 任务行已经拆成独立组件（为了把更新粒度压到单行），行内结构要去那边找
 const taskRowSource = await readFile(new URL('../components/tasks/TaskRow.vue', import.meta.url), 'utf8')
@@ -269,7 +283,7 @@ test('所有描述入口统一用任务详情页那套 Milkdown 编辑器', asyn
   const inboxView = await readFile(new URL('./TasksInboxView.vue', import.meta.url), 'utf8')
   const summaryView = await readFile(new URL('./TaskSummaryWorkspace.vue', import.meta.url), 'utf8')
   // 详情栏、快加卡片、收集箱表单、摘要报告、评论输入都用同一个组件
-  assert.match(workspaceView, /<TaskMilkdownEditor ref="detailDescriptionEditor" v-model="inlineDescriptionDraft"/)
+  assert.match(workspaceView, /<TaskMilkdownEditor\s+(?::ref="[^"]+"|ref="detailDescriptionEditor")\s+v-model="inlineDescriptionDraft"/)
   assert.match(workspaceView, /TaskMilkdownEditor v-model="commentDraft"/)
   assert.match(quickAdd, /<TaskMilkdownEditor[\s\S]*compact/)
   assert.match(inboxView, /TaskMilkdownEditor v-model="form.description"/)
@@ -303,7 +317,7 @@ test('task detail repeat is a passive marker and is configured from the date pop
 })
 
 test('task detail description uses the isolated Milkdown editor prototype', async () => {
-  assert.match(workspaceView, /<TaskMilkdownEditor ref="detailDescriptionEditor" v-model="inlineDescriptionDraft"/)
+  assert.match(workspaceView, /<TaskMilkdownEditor\s+(?::ref="[^"]+"|ref="detailDescriptionEditor")\s+v-model="inlineDescriptionDraft"/)
   assert.match(workspaceView, /defineAsyncComponent\(\(\) => import\("\.\.\/components\/tasks\/TaskMilkdownEditor\.vue"\)\)/)
   assert.match(workspaceView, /TaskMilkdownEditor v-model="commentDraft"/)
   const editor = await readFile(new URL('../components/tasks/TaskMilkdownEditorSurface.vue', import.meta.url), 'utf8')
@@ -350,14 +364,14 @@ test('selected tasks use the third pane or mobile right drawer for supported bat
   const store = await readFile(new URL('../stores/tasks.js', import.meta.url), 'utf8')
   const service = await readFile(new URL('../../../backend/modules/task/src/main/java/com/salarytracker/task/TaskBatchAndRecurrenceService.java', import.meta.url), 'utf8')
   assert.match(workspaceView, /class="clone-batch-panel"/)
-  assert.match(workspaceView, /已选择 <b>\{\{ selectedIds\.size \}\}<\/b> 项/)
+  assert.match(workspaceView, /已选择 <b>\{\{ selectedCount \}\}<\/b> 项/)
   assert.match(workspaceView, /clone-batch-backdrop/)
   assert.match(workspaceView, /clone-detail-pane\.is-batch[\s\S]*position: fixed[\s\S]*right: 0/)
-  assert.match(workspaceView, /applyBatch\('RESCHEDULE'/)
-  assert.match(workspaceView, /applyBatch\('PRIORITY'/)
-  assert.match(workspaceView, /applyBatch\('MOVE'/)
-  assert.match(workspaceView, /applyBatch\('TAGS'/)
-  assert.match(workspaceView, /applyBatch\('COMPLETE'\)/)
+  assert.match(workspaceView, /(?:applyBatch\(|emit\('apply', )'RESCHEDULE'/)
+  assert.match(workspaceView, /(?:applyBatch\(|emit\('apply', )'PRIORITY'/)
+  assert.match(workspaceView, /(?:applyBatch\(|emit\('apply', )'MOVE'/)
+  assert.match(workspaceView, /(?:applyBatch\(|emit\('apply', )'TAGS'/)
+  assert.match(workspaceView, /(?:applyBatch\(|emit\('apply', )'COMPLETE'\)/)
   assert.match(workspaceView, /applyBatch\(['"]DELETE['"]\)/)
   assert.doesNotMatch(workspaceView, /class="clone-batch-bar"/)
   assert.match(store, /action === 'MOVE'/)
@@ -419,7 +433,7 @@ test('标签 +N 悬浮展开隐藏标签，行内日期弹层支持时间段与�
   assert.match(workspaceView, /clone-inline-board-tag-more" tabindex="0" :aria-label="taskTagSummary\(task\)" @mouseenter="showTagFlyout\(task, \$event\)" @mouseleave="hideTagFlyoutSoon" @focus="showTagFlyout\(task, \$event\)" @blur="hideTagFlyoutSoon">/)
   assert.match(workspaceView, /<teleport to="body">[\s\S]*?class="clone-tag-flyout" :style="tagFlyout\.style" @mouseenter="cancelTagFlyoutHide" @mouseleave="hideTagFlyoutSoon"/)
   assert.match(workspaceView, /function positionTagFlyout\(\)[\s\S]*?window\.innerWidth - el\.offsetWidth - 8/)
-  assert.match(workspaceView, /refreshAttributePopoverLayout\(\) \{\n  popoverViewportRevision\.value \+= 1;\n  positionTagFlyout\(\);\n\}/)
+  assert.match(workspaceView, /refreshAttributePopoverLayout\(\) \{\n\s*popoverViewportRevision\.value \+= 1;\n\s*positionTagFlyout\(\);\n\s*\}/)
   // 原生 title 提示移除（不受控、会超出视口），改用自定义浮层
   assert.doesNotMatch(workspaceView, /class="clone-task-tags" :aria-label="taskTagSummary\(task\)" :title=/)
   assert.doesNotMatch(workspaceView, /clone-task-tag-tooltip/)
@@ -1008,7 +1022,8 @@ test('task filter editor matches the basic and advanced filter workflow', () => 
   assert.match(workspaceView, /aria-label="清单范围"[\s\S]*所有清单[\s\S]*sortedListGroups[\s\S]*activeLists/)
   assert.match(workspaceView, /aria-label="标签范围"[\s\S]*value="ALL"[\s\S]*value="HAS_TAGS"[\s\S]*value="NO_TAGS"[\s\S]*sortedTags/)
   assert.match(workspaceView, /filterDateOptions = computed\(\(\) => Array\.from\(\{ length: 61 \}/)
-  assert.match(workspaceView, /aria-label="开始日期"[\s\S]*aria-label="结束日期"[\s\S]*option\.value <= organizationDialog\.filter\.dueStart/)
+  assert.match(workspaceView, /aria-label="开始日期"[\s\S]*aria-label="结束日期"/)
+  assert.match(workspaceView, /option\.value <= organizationDialog\.filter\.dueStart/)
   assert.match(workspaceView, /filterPriorityOptions = \[[\s\S]*label: "高"[\s\S]*label: "中"[\s\S]*label: "低"[\s\S]*label: "无"/)
   assert.match(workspaceView, /placeholder="输入任务关键词"[\s\S]*value="TASK"[\s\S]*value="NOTE"/)
   assert.match(workspaceView, /function previewFilterDraft\(\)[\s\S]*organizationDialog\.filter\.previewed = true/)
@@ -1236,13 +1251,13 @@ test('task deletion uses an in-app dialog for single and batch actions', () => {
 })
 
 test('task multi-select panel matches the action sheet and exposes supported actions', () => {
-  for (const label of ['已选择 <b>{{ selectedIds.size }}</b> 项', '完成', '置顶', '关联主任务', '合并', '创建副本', '转换为笔记', '打开便签', '复制文本', '删除']) {
+  for (const label of ['已选择 <b>{{ selectedCount }}</b> 项', '完成', '置顶', '关联主任务', '合并', '创建副本', '转换为笔记', '打开便签', '复制文本', '删除']) {
     assert.ok(workspaceView.includes(label), `missing batch action: ${label}`)
   }
   assert.match(workspaceView, /batch-action-merge" disabled title="当前任务 API 没有安全合并任务的契约"/)
   assert.match(workspaceView, /batch-action-note" disabled title="不能在多选模式下转换为笔记"/)
   assert.doesNotMatch(workspaceView, /clone-batch-field[^\n]*批量关联主任务/)
-  assert.match(workspaceView, /batch-action-parent" :disabled="!batchParentCandidates\.length" @click="openBatchParentPicker"/)
+  assert.match(workspaceView, /batch-action-parent"[\s\S]{0,80}:disabled="!canSetParent"[\s\S]{0,80}@click="emit\('open-parent-picker'\)"/)
   assert.match(workspaceView, /const parentPickerCandidates = computed\(\(\) => \{[\s\S]*selectedIds\.size \? batchParentCandidates\.value : detailParentCandidates\.value/)
   assert.match(workspaceView, /async function batchPin\(\)[\s\S]*store\.sortTask\(task, 0\)/)
   assert.match(workspaceView, /async function setDetailParent\(parent\)[\s\S]*if \(selectedIds\.size\)[\s\S]*store\.update\(task, \{ parentId: parent\.publicId \}\)/)
@@ -1357,7 +1372,7 @@ test('任务详情栏第一批改造：检查项、描述插入菜单、标签�
   for (const label of ['一级标题', '二级标题', '三级标题', '无序列表', '有序列表', '检查项', '引用', '水平分割线', '附件', '子任务', '标签', '关联任务/笔记']) {
     assert.ok(workspaceView.includes(label), `missing block menu item ${label}`)
   }
-  assert.match(workspaceView, /detailDescriptionEditor\.value\?\.focusEditor\(\);\n    detailDescriptionEditor\.value\?\.runToolbar\(kind\)/)
+  assert.match(workspaceView, /detailDescriptionEditor\.value\?\.focusEditor\(\);\n\s+detailDescriptionEditor\.value\?\.runToolbar\(kind\)/)
   assert.match(workspaceView, /function insertDetailBlock\(kind\)[\s\S]*kind === "attachment"[\s\S]*kind === "subtask"[\s\S]*kind === "tag"[\s\S]*kind === "linkTask"/)
   assert.match(workspaceView, /function chooseDetailLinkTask\(task\)[\s\S]*url\.searchParams\.set\("task", task\.publicId\)[\s\S]*insertLink\(/)
   // 标签：胶囊不带 #、右上角小 × 删除、点击跳转；添加走更多菜单（不再有 + 与选择器）
@@ -1439,7 +1454,7 @@ test('检查项级提醒与正计时（P2-FE126）', async () => {
   // 检查项行内闹钟 + 提醒面板
   assert.match(workspaceView, /class="clone-checklist-remind"[\s\S]{0,240}@click\.stop="openChecklistReminder\(item, index\)"/)
   assert.match(workspaceView, /class="clone-checklist-reminder-popover"[\s\S]{0,400}setChecklistReminderOffset\(0\)[\s\S]{0,200}setChecklistReminderOffset\(1\)/)
-  assert.match(workspaceView, /async function saveChecklistReminder\(item, index\)[\s\S]{0,260}new Date\(checklistReminderDraft\.value\)[\s\S]{0,120}updateChecklistReminder\(index, value\.toISOString\(\)\)/)
+  assert.match(workspaceView, /async function saveChecklistReminder\(item, index\)[\s\S]{0,260}new Date\(checklistReminderDraft\.value\)[\s\S]{0,220}updateChecklistReminder\(index, value\.toISOString\(\)\)/)
   assert.match(workspaceView, /async function clearChecklistReminder\(item, index\)[\s\S]{0,160}updateChecklistReminder\(index, null\)/)
   assert.match(workspaceView, /async function updateChecklistReminder\(index, isoValue\)[\s\S]{0,260}remindAt: isoValue[\s\S]{0,120}applyDetailChecklist\(checklist\)/)
   // 正计时：菜单可直接开始，payload 传 plannedMinutes=0
