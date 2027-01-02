@@ -52,11 +52,13 @@ class TaskSettingsIntegrationTest extends MySqlIntegrationTestSupport {
         TaskService tasks = new TaskService(jdbc, resolver,
                 new TaskChangeLog(jdbc, new ObjectMapper().findAndRegisterModules()));
         var before = tasks.settings();
+        assertTrue(!before.feedIncludeLedger(), "feedIncludeLedger 应默认关闭");
         var saved = tasks.updateSettings(new TaskModels.SettingsCommand(before.defaultListId(), "TODAY", 30,
                 "NONE", "18:30", 1, true, true, true, true, true, true, true,
-                "08:30", "22:00", "07:00", true, "Asia/Shanghai"), Long.toString(before.revision()));
+                "08:30", "22:00", "07:00", true, true, "Asia/Shanghai"), Long.toString(before.revision()));
         assertEquals("NONE", saved.defaultDueDate());
         assertEquals("18:30", saved.defaultDueTime());
+        assertTrue(saved.feedIncludeLedger());
     }
 
     private TaskModels.SettingsCommand command(String defaultListId) {

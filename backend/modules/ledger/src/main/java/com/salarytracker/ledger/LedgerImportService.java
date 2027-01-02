@@ -1,22 +1,12 @@
 package com.salarytracker.ledger;
 
-import com.alibaba.excel.EasyExcel;
-import com.alibaba.excel.ExcelReader;
-import com.alibaba.excel.read.metadata.ReadSheet;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.apache.poi.ss.usermodel.Cell;
-import org.apache.poi.ss.usermodel.DataFormatter;
-import org.apache.poi.ss.usermodel.Row;
-import org.apache.poi.ss.usermodel.Sheet;
-import org.apache.poi.ss.usermodel.Workbook;
-import org.apache.poi.ss.usermodel.WorkbookFactory;
+import com.salarytracker.platform.SafeExcelIo;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
@@ -80,7 +70,7 @@ public class LedgerImportService {
         }
         List<RawRow> rawRows = lower.endsWith(".csv")
                 ? csvRows(file.getBytes())
-                : excelRows(file.getBytes(), lower.endsWith(".xls") && !lower.endsWith(".xlsx"));
+                : excelRows(file.getBytes());
         if (rawRows.isEmpty()) throw new IllegalArgumentException("文件中没有可导入的数据");
         if (rawRows.size() > MAX_IMPORT_ROWS) throw new IllegalArgumentException("单次导入最多解析 10000 行");
 
@@ -196,10 +186,7 @@ public class LedgerImportService {
         }
         List<List<String>> rows = all.stream().map(this::exportRow).toList();
         if ("xlsx".equalsIgnoreCase(format) || "excel".equalsIgnoreCase(format)) {
-            ByteArrayOutputStream output = new ByteArrayOutputStream();
-            List<List<String>> head = EXPORT_HEADERS.stream().map(List::of).toList();
-            EasyExcel.write(output).head(head).sheet("流水").doWrite(rows);
-            return output.toByteArray();
+            return SafeExcelIo.writeXlsx("流水", EXPORT_HEADERS, rows);
         }
         StringBuilder csv = new StringBuilder("\ufeff");
         csv.append(EXPORT_HEADERS.stream().map(this::csvCell).reduce((a, b) -> a + "," + b).orElse("")).append('\n');
@@ -209,74 +196,28 @@ public class LedgerImportService {
         return csv.toString().getBytes(StandardCharsets.UTF_8);
     }
 
-    private List<RawRow> excelRows(byte[] bytes, boolean legacyXls) {
-        if (legacyXls) return poiRows(bytes);
+    private List<RawRow> excelRows(byte[] bytes) {
         List<RawRow> result = new ArrayList<>();
-        try (ExcelReader reader = EasyExcel.read(new ByteArrayInputStream(bytes)).build()) {
-            List<ReadSheet> sheets = reader.excelExecutor().sheetList();
-            for (ReadSheet sheet : sheets) {
-                Map<Integer, String>[] headerHolder = new Map[1];
-                int[] rowCounter = new int[1];
-                ReadSheet readSheet = EasyExcel.readSheet(sheet.getSheetNo()).headRowNumber(0)
-                        .registerReadListener(new com.alibaba.excel.read.listener.ReadListener<Map<Integer, String>>() {
-                            @Override
-                            public void invoke(Map<Integer, String> rowData, com.alibaba.excel.context.AnalysisContext context) {
-                                int currentIndex = rowCounter[0]++;
-                                if (currentIndex == 0) {
-                                    headerHolder[0] = rowData;
-                                    return;
-                                }
-                                Map<Integer, String> header = headerHolder[0];
-                                if (header == null) return;
-                                Map<String, String> values = new LinkedHashMap<>();
-                                for (Map.Entry<Integer, String> cell : rowData.entrySet()) {
-                                    String name = clean(header.get(cell.getKey()));
-                                    if (!name.isBlank()) values.put(name, clean(cell.getValue()));
-                                }
-                                if (values.values().stream().anyMatch(value -> !value.isBlank())) {
-                                    if (result.size() >= MAX_IMPORT_ROWS) {
-                                        throw new IllegalArgumentException("单次导入最多解析 10000 行");
-                                    }
-                                    result.add(new RawRow(sheet.getSheetName(), currentIndex + 1, values));
-                                }
-                            }
-
-                            @Override
-                            public void doAfterAllAnalysed(com.alibaba.excel.context.AnalysisContext context) {
-                            }
-                        }).build();
-                reader.read(readSheet);
+        Map<String, Map<Integer, String>> headersBySheet = new LinkedHashMap<>();
+        SafeExcelIo.readSheets(bytes, 20, 0, sheetRow -> {
+            String sheetName = sheetRow.sheetName();
+            Map<Integer, String> header = headersBySheet.get(sheetName);
+            if (header == null) {
+                headersBySheet.put(sheetName, sheetRow.cells());
+                return;
             }
-        }
-        return result;
-    }
-
-    private List<RawRow> poiRows(byte[] bytes) {
-        List<RawRow> result = new ArrayList<>();
-        DataFormatter formatter = new DataFormatter(Locale.ROOT);
-        try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(bytes))) {
-            for (Sheet sheet : workbook) {
-                Row header = sheet.getRow(sheet.getFirstRowNum());
-                if (header == null) continue;
-                Map<Integer, String> names = new LinkedHashMap<>();
-                for (Cell cell : header) names.put(cell.getColumnIndex(), clean(formatter.formatCellValue(cell)));
-                for (int rowIndex = header.getRowNum() + 1; rowIndex <= sheet.getLastRowNum(); rowIndex++) {
-                    Row row = sheet.getRow(rowIndex);
-                    if (row == null) continue;
-                    Map<String, String> values = new LinkedHashMap<>();
-                    for (Map.Entry<Integer, String> entry : names.entrySet()) {
-                        Cell cell = row.getCell(entry.getKey());
-                        String value = cell == null ? "" : clean(formatter.formatCellValue(cell));
-                        if (!entry.getValue().isBlank()) values.put(entry.getValue(), value);
-                    }
-                    if (values.values().stream().anyMatch(value -> !value.isBlank())) {
-                        result.add(new RawRow(sheet.getSheetName(), rowIndex + 1, values));
-                    }
+            Map<String, String> values = new LinkedHashMap<>();
+            for (Map.Entry<Integer, String> cell : sheetRow.cells().entrySet()) {
+                String name = clean(header.get(cell.getKey()));
+                if (!name.isBlank()) values.put(name, clean(cell.getValue()));
+            }
+            if (values.values().stream().anyMatch(value -> !value.isBlank())) {
+                if (result.size() >= MAX_IMPORT_ROWS) {
+                    throw new IllegalArgumentException("单次导入最多解析 10000 行");
                 }
+                result.add(new RawRow(sheetName, sheetRow.rowNumber(), values));
             }
-        } catch (Exception exception) {
-            throw new IllegalArgumentException("无法读取 XLS 文件", exception);
-        }
+        });
         return result;
     }
 

@@ -2,13 +2,16 @@ package com.salarytracker.push;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.salarytracker.platform.SafeOutboundHttp;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.web.client.RestClient;
 
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,7 +27,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class NtfySenderTest {
     private final ObjectMapper mapper = new ObjectMapper();
-    private final NtfySender sender = new NtfySender(mapper);
+    private final NtfySender sender = new NtfySender(mapper,
+            SafeOutboundHttp.buildRestClient(RestClient.builder(), Duration.ofSeconds(5), Duration.ofSeconds(10), true));
     private HttpServer server;
     private final AtomicReference<String> path = new AtomicReference<>();
     private final AtomicReference<String> body = new AtomicReference<>();
@@ -93,5 +97,15 @@ class NtfySenderTest {
         JsonNode json = mapper.readTree(body.get());
         assertEquals(3, json.path("priority").asInt(), "汇总类不该半夜弹横幅");
         assertTrue(authorization.get() == null, "没填令牌时不应带 Authorization 头");
+    }
+
+    @Test
+    void defaultSenderBlocksLoopbackTarget() {
+        NtfySender strictSender = new NtfySender(mapper);
+        Map<String, String> config = Map.of(
+                "server", "http://127.0.0.1:" + server.getAddress().getPort(),
+                "topic", "workboard-test");
+        org.junit.jupiter.api.Assertions.assertThrows(Exception.class,
+                () -> strictSender.send(config, new PushModels.Message("测试", "内容", null), "TEST"));
     }
 }

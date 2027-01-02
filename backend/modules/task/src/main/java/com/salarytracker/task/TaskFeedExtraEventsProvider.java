@@ -8,4 +8,8 @@ import java.time.ZoneId;
  */
 public interface TaskFeedExtraEventsProvider {
     void appendEvents(StringBuilder out, long userId, ZoneId zone);
+
+    default void appendEvents(StringBuilder out, long userId, ZoneId zone, boolean includeLedger) {
+        appendEvents(out, userId, zone);
+    }
 }

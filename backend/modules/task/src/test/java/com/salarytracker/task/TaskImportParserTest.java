@@ -1,9 +1,8 @@
 package com.salarytracker.task;
 
-import com.alibaba.excel.EasyExcel;
+import com.salarytracker.platform.SafeExcelIo;
 import org.junit.jupiter.api.Test;
 
-import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
@@ -93,29 +92,15 @@ class TaskImportParserTest {
     }
 
     private byte[] workbook() {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        com.alibaba.excel.ExcelWriter writer = EasyExcel.write(out).build();
-        try {
-            writer.write(List.of(List.of("时间", "时长"), List.of("2026-11-01 10:00", "25")), EasyExcel.writerSheet(0, "专注").head(head("时间", "时长")).build());
-            writer.write(List.of(List.of("写周报", "OPEN"), List.of("已办完的事", "已完成")),
-                    EasyExcel.writerSheet(1, "待办").head(head("标题", "状态")).build());
-        } finally {
-            writer.finish();
-        }
-        return out.toByteArray();
+        return SafeExcelIo.writeXlsxSheets(List.of(
+                new SafeExcelIo.SheetData("专注", List.of("时间", "时长"),
+                        List.of(List.of("2026-11-01 10:00", "25"))),
+                new SafeExcelIo.SheetData("待办", List.of("标题", "状态"),
+                        List.of(List.of("写周报", "OPEN"), List.of("已办完的事", "已完成")))
+        ));
     }
 
     private byte[] sheet(String name, List<String> head, List<List<String>> data) {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        EasyExcel.write(out).sheet(name).head(headOf(head)).doWrite(data);
-        return out.toByteArray();
-    }
-
-    private List<List<String>> head(String... names) {
-        return java.util.Arrays.stream(names).map(List::of).toList();
-    }
-
-    private List<List<String>> headOf(List<String> names) {
-        return names.stream().map(List::of).toList();
+        return SafeExcelIo.writeXlsx(name, head, data);
     }
 }

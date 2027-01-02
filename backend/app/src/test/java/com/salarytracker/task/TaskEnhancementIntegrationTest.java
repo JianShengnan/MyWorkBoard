@@ -1,6 +1,6 @@
 package com.salarytracker.task;
 
-import com.alibaba.excel.EasyExcel;
+import com.salarytracker.platform.SafeExcelIo;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.salarytracker.identity.CurrentUserResolver;
 import com.salarytracker.integration.MySqlIntegrationTestSupport;
@@ -213,19 +213,15 @@ class TaskEnhancementIntegrationTest extends MySqlIntegrationTestSupport {
         assertEquals("FREQ=WEEKLY", parsed.rrule());
         assertTrue(parsed.dueAt() != null && !parsed.dueAt().isBlank());
 
-        ByteArrayOutputStream output = new ByteArrayOutputStream();
-        EasyExcel.write(output)
-                .head(List.of(List.of("任务ID"), List.of("类型"), List.of("标题"), List.of("清单ID"),
-                        List.of("清单名称"), List.of("状态"), List.of("优先级"), List.of("开始时间"),
-                        List.of("截止时间"), List.of("标签"), List.of("进度"), List.of("创建时间"),
-                        List.of("修改时间"), List.of("完成时间"), List.of("备注内容")))
-                .sheet("任务")
-                .doWrite(List.of(List.of("source-1", "任务", "Excel 导入任务", "list-1", "工作",
+        byte[] xlsx = SafeExcelIo.writeXlsx("任务",
+                List.of("任务ID", "类型", "标题", "清单ID", "清单名称", "状态", "优先级",
+                        "开始时间", "截止时间", "标签", "进度", "创建时间", "修改时间", "完成时间", "备注内容"),
+                List.of(List.of("source-1", "任务", "Excel 导入任务", "list-1", "工作",
                         "已完成", "高", "2026-10-12 08:00:00", "2026-10-12 18:30:00", "发布",
-                        100, "2026-10-01 09:00:00", "2026-10-12 19:00:00",
+                        "100", "2026-10-01 09:00:00", "2026-10-12 19:00:00",
                         "2026-10-12 19:00:00", "真实导出结构备注")));
         var file = new MockMultipartFile("file", "tasks.xlsx",
-                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", output.toByteArray());
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", xlsx);
         var preview = service.enhancements.preview(file);
         assertEquals(1, preview.valid());
         assertEquals(0, preview.errors());

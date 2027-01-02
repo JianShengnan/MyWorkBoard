@@ -123,6 +123,17 @@ class TaskFeedIntegrationTest extends MySqlIntegrationTestSupport {
         String raw = feeds.create("https://work.example").feedUrl();
         raw = raw.substring(raw.lastIndexOf('/') + 1).replace(".ics", "");
 
+        // 1. 默认关闭 feed_include_ledger，不导出账本流水
+        String defaultCalendar = feeds.feed(raw, "127.0.0.1");
+        assertFalse(defaultCalendar.contains(expense + "@ledger"), "默认应不导出账本流水");
+
+        // 2. 开启开关但账号无 ledger:read 权限，仍不得越权导出
+        jdbc.update("UPDATE task_setting SET feed_include_ledger=TRUE WHERE user_id=?", userId);
+        String noPermCalendar = feeds.feed(raw, "127.0.0.1");
+        assertFalse(noPermCalendar.contains(expense + "@ledger"), "缺少 ledger:read 权限时应跳过账本流水");
+
+        // 3. 授予包含 ledger:read 的角色（role_id=2）后正常导出，且仍跳过转账
+        jdbc.update("INSERT IGNORE INTO user_role(user_id, role_id) VALUES(?, 2)", userId);
         String calendar = feeds.feed(raw, "127.0.0.1");
         assertTrue(calendar.contains("UID:" + expense + "@ledger"));
         assertTrue(calendar.contains("SUMMARY:午饭 ¥35.00"));

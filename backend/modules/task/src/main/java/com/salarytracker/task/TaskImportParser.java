@@ -1,12 +1,7 @@
 package com.salarytracker.task;
 
-import com.alibaba.excel.EasyExcel;
-import com.alibaba.excel.ExcelReader;
-import com.alibaba.excel.context.AnalysisContext;
-import com.alibaba.excel.event.AnalysisEventListener;
-import com.alibaba.excel.read.metadata.ReadSheet;
+import com.salarytracker.platform.SafeExcelIo;
 
-import java.io.ByteArrayInputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
@@ -62,52 +57,31 @@ final class TaskImportParser {
     static List<RawRow> excel(byte[] bytes) {
         List<RawRow> out = new ArrayList<>();
         boolean[] matched = {false};
-        try (ExcelReader reader = EasyExcel.read(new ByteArrayInputStream(bytes)).build()) {
-            List<ReadSheet> sheets = reader.excelExecutor().sheetList();
-            if (sheets.size() > MAX_SHEETS) throw new IllegalArgumentException("Sheet 数不能超过 20");
-            for (ReadSheet sheet : sheets) {
-                String sheetName = sheet.getSheetName();
-                AnalysisEventListener<Map<Integer, String>> listener = new AnalysisEventListener<>() {
-                    private Map<Integer, String> head;
-                    private boolean validSheet;
-                    private int rowIndex = 0;
-
-                    @Override
-                    public void invoke(Map<Integer, String> data, AnalysisContext context) {
-                        rowIndex++;
-                        if (rowIndex == 1) {
-                            head = data == null ? Map.of() : data;
-                            validSheet = hasTitleHeader(head);
-                            if (validSheet) matched[0] = true;
-                            return;
-                        }
-                        if (!validSheet || data == null) return;
-                        Map<String, String> values = new LinkedHashMap<>();
-                        for (Map.Entry<Integer, String> cell : data.entrySet()) {
-                            values.put(text(head.get(cell.getKey())).trim(), text(cell.getValue()).trim());
-                        }
-                        if (values.values().stream().anyMatch(v -> !v.isBlank())) {
-                            if (out.size() >= MAX_ROWS) {
-                                throw new IllegalArgumentException("单次导入最多 " + MAX_ROWS + " 行");
-                            }
-                            out.add(new RawRow(sheetName, rowIndex, values));
-                        }
-                    }
-
-                    @Override
-                    public void doAfterAllAnalysed(AnalysisContext context) {
-                    }
-                };
-                ReadSheet readSheet = EasyExcel.readSheet(sheet.getSheetNo())
-                        .headRowNumber(0)
-                        .registerReadListener(listener)
-                        .build();
-                reader.read(readSheet);
+        Map<String, Map<Integer, String>> headersBySheet = new LinkedHashMap<>();
+        Map<String, Boolean> validBySheet = new LinkedHashMap<>();
+        SafeExcelIo.readSheets(bytes, MAX_SHEETS, 0, sheetRow -> {
+            String sheetName = sheetRow.sheetName();
+            if (!headersBySheet.containsKey(sheetName)) {
+                Map<Integer, String> head = sheetRow.cells() == null ? Map.of() : sheetRow.cells();
+                headersBySheet.put(sheetName, head);
+                boolean valid = hasTitleHeader(head);
+                validBySheet.put(sheetName, valid);
+                if (valid) matched[0] = true;
+                return;
             }
-        } catch (com.alibaba.excel.exception.ExcelAnalysisException exception) {
-            if (exception.getCause() instanceof IllegalArgumentException iae) throw iae;
-            throw exception;
-        }
+            if (!Boolean.TRUE.equals(validBySheet.get(sheetName)) || sheetRow.cells() == null) return;
+            Map<Integer, String> head = headersBySheet.get(sheetName);
+            Map<String, String> values = new LinkedHashMap<>();
+            for (Map.Entry<Integer, String> cell : sheetRow.cells().entrySet()) {
+                values.put(text(head.get(cell.getKey())).trim(), text(cell.getValue()).trim());
+            }
+            if (values.values().stream().anyMatch(v -> !v.isBlank())) {
+                if (out.size() >= MAX_ROWS) {
+                    throw new IllegalArgumentException("单次导入最多 " + MAX_ROWS + " 行");
+                }
+                out.add(new RawRow(sheetName, sheetRow.rowNumber(), values));
+            }
+        });
         if (!matched[0]) throw new IllegalArgumentException(NO_TITLE_HEADER);
         return out;
     }

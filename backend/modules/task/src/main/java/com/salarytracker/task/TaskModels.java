@@ -245,10 +245,22 @@ public final class TaskModels {
                            int weekStart, boolean showLunar, boolean overlayWorktime, boolean overlayLedger,
                            boolean overlayHoliday, boolean overlayHabit, boolean notificationReminders,
                            boolean notificationOverdue, String dailySummaryTime, String quietStart, String quietEnd,
-                           boolean feedIncludeDescription, String timezone, long revision) {
+                           boolean feedIncludeDescription, boolean feedIncludeLedger,
+                           String timezone, long revision) {
+        public Settings(String defaultListId, String defaultView, Integer defaultReminderMinutes,
+                        String defaultDueDate, String defaultDueTime, int weekStart, boolean showLunar,
+                        boolean overlayWorktime, boolean overlayLedger, boolean overlayHoliday,
+                        boolean overlayHabit, boolean notificationReminders, boolean notificationOverdue,
+                        String dailySummaryTime, String quietStart, String quietEnd,
+                        boolean feedIncludeDescription, String timezone, long revision) {
+            this(defaultListId, defaultView, defaultReminderMinutes, defaultDueDate, defaultDueTime,
+                    weekStart, showLunar, overlayWorktime, overlayLedger, overlayHoliday, overlayHabit,
+                    notificationReminders, notificationOverdue, dailySummaryTime, quietStart, quietEnd,
+                    feedIncludeDescription, false, timezone, revision);
+        }
         public Settings(String defaultListId, String defaultView, int weekStart, String timezone, long revision) {
             this(defaultListId, defaultView, null, "TODAY", "NEXT_HOUR", weekStart, true, true, true, true, true,
-                    true, true, null, null, null, false, timezone, revision);
+                    true, true, null, null, null, false, false, timezone, revision);
         }
     }
 
@@ -260,7 +272,19 @@ public final class TaskModels {
                                   Boolean overlayLedger, Boolean overlayHoliday, Boolean overlayHabit,
                                   Boolean notificationReminders, Boolean notificationOverdue,
                                   String dailySummaryTime, String quietStart, String quietEnd,
-                                  Boolean feedIncludeDescription, String timezone) {
+                                  Boolean feedIncludeDescription, Boolean feedIncludeLedger,
+                                  String timezone) {
+        public SettingsCommand(String defaultListId, String defaultView, Integer defaultReminderMinutes,
+                               String defaultDueDate, String defaultDueTime, Integer weekStart,
+                               Boolean showLunar, Boolean overlayWorktime, Boolean overlayLedger,
+                               Boolean overlayHoliday, Boolean overlayHabit, Boolean notificationReminders,
+                               Boolean notificationOverdue, String dailySummaryTime, String quietStart,
+                               String quietEnd, Boolean feedIncludeDescription, String timezone) {
+            this(defaultListId, defaultView, defaultReminderMinutes, defaultDueDate, defaultDueTime,
+                    weekStart, showLunar, overlayWorktime, overlayLedger, overlayHoliday, overlayHabit,
+                    notificationReminders, notificationOverdue, dailySummaryTime, quietStart, quietEnd,
+                    feedIncludeDescription, null, timezone);
+        }
         public SettingsCommand(String defaultListId, String defaultView, Integer defaultReminderMinutes,
                                Integer weekStart, Boolean showLunar, Boolean overlayWorktime,
                                Boolean overlayLedger, Boolean overlayHoliday, Boolean overlayHabit,
@@ -269,7 +293,7 @@ public final class TaskModels {
                                Boolean feedIncludeDescription, String timezone) {
             this(defaultListId, defaultView, defaultReminderMinutes, null, null, weekStart, showLunar,
                     overlayWorktime, overlayLedger, overlayHoliday, overlayHabit, notificationReminders,
-                    notificationOverdue, dailySummaryTime, quietStart, quietEnd, feedIncludeDescription, timezone);
+                    notificationOverdue, dailySummaryTime, quietStart, quietEnd, feedIncludeDescription, null, timezone);
         }
     }
 

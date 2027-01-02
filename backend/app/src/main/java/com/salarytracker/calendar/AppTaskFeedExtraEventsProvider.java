@@ -32,8 +32,25 @@ public class AppTaskFeedExtraEventsProvider implements TaskFeedExtraEventsProvid
 
     @Override
     public void appendEvents(StringBuilder out, long userId, ZoneId zone) {
+        appendEvents(out, userId, zone, false);
+    }
+
+    @Override
+    public void appendEvents(StringBuilder out, long userId, ZoneId zone, boolean includeLedger) {
         appendWorkRecords(out, userId, zone);
-        appendLedger(out, userId, zone);
+        if (includeLedger && hasLedgerReadPermission(userId)) {
+            appendLedger(out, userId, zone);
+        }
+    }
+
+    private boolean hasLedgerReadPermission(long userId) {
+        Integer count = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM user_role ur " +
+                        "JOIN role_permission rp ON rp.role_id = ur.role_id " +
+                        "JOIN permission p ON p.id = rp.permission_id " +
+                        "WHERE ur.user_id = ? AND p.code = 'ledger:read'",
+                Integer.class, userId);
+        return count != null && count > 0;
     }
 
     private void appendWorkRecords(StringBuilder out, long userId, ZoneId zone) {

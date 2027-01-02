@@ -110,14 +110,16 @@ public class McpExternalActionService {
             PendingAction latestAction = actions.getForUser(actionId, token.user().id());
             CommitResult latestReplay = replayedCommit(latest, latestAction);
             if (latestReplay != null) return latestReplay;
-            if ("EXECUTING".equals(latest.commitStatus()) && latestAction.status() == ActionStatus.APPROVED
-                    && latest.commitStartedAt() != null
-                    && latest.commitStartedAt().isBefore(Instant.now().minusSeconds(120))) {
-                jdbc.update("""
+            if ("EXECUTING".equals(latest.commitStatus()) && latestAction.status() == ActionStatus.APPROVED) {
+                int reset = jdbc.update("""
                         UPDATE mcp_external_action SET commit_status=NULL,commit_started_at=NULL
-                        WHERE action_id=? AND commit_status='EXECUTING' AND commit_started_at<?
-                        """, actionId, Timestamp.from(Instant.now().minusSeconds(120)));
-                return commitForToken(token, actionId, registry, tokens);
+                        WHERE action_id=? AND commit_status='EXECUTING'
+                          AND commit_started_at IS NOT NULL
+                          AND commit_started_at < CURRENT_TIMESTAMP(6) - INTERVAL 120 SECOND
+                        """, actionId);
+                if (reset == 1) {
+                    return commitForToken(token, actionId, registry, tokens);
+                }
             }
             throw new IllegalStateException("action 正在提交，请稍后查询状态");
         }

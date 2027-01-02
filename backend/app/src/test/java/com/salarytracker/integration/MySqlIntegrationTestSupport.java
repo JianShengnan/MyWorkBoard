@@ -2,13 +2,15 @@ package com.salarytracker.integration;
 
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
-@Testcontainers(disabledWithoutDocker = true)
+@ExtendWith(DockerAvailabilityExtension.class)
+@Testcontainers
 public abstract class MySqlIntegrationTestSupport {
     @Container
     protected static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0.36")

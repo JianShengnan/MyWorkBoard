@@ -1355,7 +1355,8 @@ public class TaskService {
                         result.getBoolean("overlay_habit"), result.getBoolean("notification_reminders"),
                         result.getBoolean("notification_overdue"), result.getString("summary_time"),
                         result.getString("quiet_start_text"), result.getString("quiet_end_text"),
-                        result.getBoolean("feed_include_description"), result.getString("timezone"),
+                        result.getBoolean("feed_include_description"),
+                        result.getBoolean("feed_include_ledger"), result.getString("timezone"),
                         result.getLong("revision")), userId);
     }
 
@@ -1385,13 +1386,15 @@ public class TaskService {
         String quietEnd = time(command.quietEnd(), before.quietEnd(), "免打扰结束时间");
         int changed = jdbcTemplate.update("UPDATE task_setting SET default_list_id=?,default_view=?,default_reminder_minutes=?,default_due_date=?,default_due_time=?,week_start=?," +
                         "show_lunar=?,overlay_worktime=?,overlay_ledger=?,overlay_holiday=?,overlay_habit=?,notification_reminders=?," +
-                        "notification_overdue=?,daily_summary_time=?,quiet_start=?,quiet_end=?,feed_include_description=?,timezone=?,revision=revision+1 " +
+                        "notification_overdue=?,daily_summary_time=?,quiet_start=?,quiet_end=?,feed_include_description=?,feed_include_ledger=?,timezone=?,revision=revision+1 " +
                 "WHERE user_id=? AND revision=?", listId, view, reminder, defaultDueDate, defaultDueTime, weekStart,
                 value(command.showLunar(), before.showLunar()), value(command.overlayWorktime(), before.overlayWorktime()),
                 value(command.overlayLedger(), before.overlayLedger()), value(command.overlayHoliday(), before.overlayHoliday()),
                 value(command.overlayHabit(), before.overlayHabit()), value(command.notificationReminders(), before.notificationReminders()),
                 value(command.notificationOverdue(), before.notificationOverdue()), summary, quietStart, quietEnd,
-                value(command.feedIncludeDescription(), before.feedIncludeDescription()), timezone, currentUser.id(), expected);
+                value(command.feedIncludeDescription(), before.feedIncludeDescription()),
+                value(command.feedIncludeLedger(), before.feedIncludeLedger()),
+                timezone, currentUser.id(), expected);
         if (changed != 1) throw new ConflictException("任务设置版本已变化", before.revision());
         zoneCache.remove(currentUser.id());
         return settings();

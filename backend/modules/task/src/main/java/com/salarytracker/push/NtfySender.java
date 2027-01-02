@@ -1,6 +1,7 @@
 package com.salarytracker.push;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -20,11 +21,17 @@ import java.util.Map;
 public class NtfySender implements PushSender {
     private static final String DEFAULT_SERVER = "https://ntfy.sh";
 
-    private final RestClient client = PushHttp.client();
+    private final RestClient client;
     private final ObjectMapper mapper;
 
+    @Autowired
     public NtfySender(ObjectMapper mapper) {
+        this(mapper, PushHttp.client());
+    }
+
+    NtfySender(ObjectMapper mapper, RestClient client) {
         this.mapper = mapper;
+        this.client = client;
     }
 
     @Override

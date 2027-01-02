@@ -15,7 +15,7 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: maven
-      - run: mvn -q test
+      - run: mvn -q test -Drequire.docker=true
         working-directory: backend
 
   frontend:

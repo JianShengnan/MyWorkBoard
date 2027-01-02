@@ -116,11 +116,12 @@ public class TaskFeedService {
         if (rawToken == null || !rawToken.matches("[A-Za-z0-9_-]{43}")) throw new NotFoundException("订阅不存在");
         String tokenHash = hash(rawToken);
         limit(remoteAddress, tokenHash);
-        List<Owner> owners = jdbc.query("SELECT f.id,f.user_id,s.feed_include_description,s.timezone " +
+        List<Owner> owners = jdbc.query("SELECT f.id,f.user_id,s.feed_include_description," +
+                        "COALESCE(s.feed_include_ledger,FALSE),s.timezone " +
                         "FROM task_feed_token f JOIN task_setting s ON s.user_id=f.user_id " +
                         "WHERE f.token_hash=? AND f.revoked_at IS NULL",
                 (result, row) -> new Owner(result.getLong(1), result.getLong(2), result.getBoolean(3),
-                        result.getString(4)), tokenHash);
+                        result.getBoolean(4), result.getString(5)), tokenHash);
         if (owners.isEmpty()) throw new NotFoundException("订阅不存在");
         Owner owner = owners.get(0);
         ZoneId zone = zone(owner.timezone());
@@ -172,7 +173,7 @@ public class TaskFeedService {
         appendCountdowns(out, owner.userId(), zone);
         appendHabits(out, owner.userId(), zone);
         for (TaskFeedExtraEventsProvider provider : extraProviders) {
-            provider.appendEvents(out, owner.userId(), zone);
+            provider.appendEvents(out, owner.userId(), zone, owner.includeLedger());
         }
         return out.append("END:VCALENDAR\r\n").toString();
     }
@@ -433,7 +434,7 @@ public class TaskFeedService {
     private String escape(String value) { return value.replace("\\", "\\\\").replace("\r", "")
             .replace("\n", "\\n").replace(",", "\\,").replace(";", "\\;"); }
     private String instant(Timestamp value) { return value == null ? null : value.toInstant().toString(); }
-    private record Owner(long id, long userId, boolean includeDescription, String timezone) { }
+    private record Owner(long id, long userId, boolean includeDescription, boolean includeLedger, String timezone) { }
     private record FeedTask(long id, String publicId, String title, String description, Instant dueAt,
                             Instant startAt, boolean allDay, String priority, String listName,
                             int checklistTotal, int checklistDone) { }

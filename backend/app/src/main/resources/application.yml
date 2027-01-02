@@ -1,6 +1,10 @@
 server:
   port: ${PORT:8080}
   forward-headers-strategy: native
+  tomcat:
+    threads:
+      max: ${TOMCAT_MAX_THREADS:64}
+    accept-count: ${TOMCAT_ACCEPT_COUNT:64}
   compression:
     enabled: true
     mime-types: application/json,text/calendar,text/plain,text/csv

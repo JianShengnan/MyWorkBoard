@@ -1,11 +1,13 @@
 package com.salarytracker.migration;
 
+import com.salarytracker.integration.DockerAvailabilityExtension;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.MigrationVersion;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -13,11 +15,14 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@Testcontainers(disabledWithoutDocker = true)
+@ExtendWith(DockerAvailabilityExtension.class)
+@Testcontainers
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class FlywayMigrationIntegrationTest {
     @Container
@@ -34,7 +39,7 @@ class FlywayMigrationIntegrationTest {
         flyway.migrate();
         flyway.validate();
 
-        assertEquals("77", flyway.info().current().getVersion().getVersion());
+        assertEquals("79", flyway.info().current().getVersion().getVersion());
         try (Connection connection = DriverManager.getConnection(
                 MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
              var statement = connection.createStatement()) {
@@ -108,6 +113,15 @@ class FlywayMigrationIntegrationTest {
             assertTrue(indexExists(connection, "holiday", "idx_holiday_year_date"));
             assertTrue(indexExists(connection, "work_record", "idx_work_record_user_del_date"));
             assertTrue(!indexExists(connection, "work_record", "idx_work_record_user_date"));
+            assertTrue(columnExists(connection, "task_setting", "feed_include_ledger"));
+            assertEquals(List.of("status", "queue_position", "created_at", "session_id", "user_id"),
+                    indexColumns(connection, "agent_turn", "idx_agent_turn_status_created"));
+            assertEquals(List.of("book_id", "deleted", "parent_id"),
+                    indexColumns(connection, "ledger_category", "idx_ledger_category_book_parent"));
+            assertTrue(!indexExists(connection, "ledger_transaction", "idx_ledger_transaction_user_date"));
+            assertTrue(!indexExists(connection, "ledger_transaction", "idx_ledger_transaction_book_active_date"));
+            assertTrue(!indexExists(connection, "task", "idx_task_user_updated"));
+            assertTrue(!indexExists(connection, "task", "idx_task_user_order"));
             assertEquals(0L, scalar(statement, "SELECT COUNT(*) FROM work_record WHERE lunch_min IS NULL"));
         }
     }
@@ -137,7 +151,7 @@ class FlywayMigrationIntegrationTest {
         flyway.migrate();
         flyway.validate();
 
-        assertEquals("77", flyway.info().current().getVersion().getVersion());
+        assertEquals("79", flyway.info().current().getVersion().getVersion());
         try (Connection connection = DriverManager.getConnection(
                 MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
              var statement = connection.createStatement()) {
@@ -192,7 +206,7 @@ class FlywayMigrationIntegrationTest {
         latest.migrate();
         latest.validate();
 
-        assertEquals("77", latest.info().current().getVersion().getVersion());
+        assertEquals("79", latest.info().current().getVersion().getVersion());
         try (Connection connection = DriverManager.getConnection(
                 MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
              var statement = connection.createStatement()) {
@@ -259,5 +273,22 @@ class FlywayMigrationIntegrationTest {
             }
             return false;
         }
+    }
+
+    private List<String> indexColumns(Connection connection, String table, String index) throws Exception {
+        List<String> columns = new ArrayList<>();
+        try (var ps = connection.prepareStatement(
+                "SELECT COLUMN_NAME FROM information_schema.STATISTICS " +
+                        "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ? " +
+                        "ORDER BY SEQ_IN_INDEX")) {
+            ps.setString(1, table);
+            ps.setString(2, index);
+            try (ResultSet result = ps.executeQuery()) {
+                while (result.next()) {
+                    columns.add(result.getString(1));
+                }
+            }
+        }
+        return columns;
     }
 }

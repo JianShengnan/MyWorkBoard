@@ -1,6 +1,6 @@
 package com.salarytracker.task;
 
-import com.alibaba.excel.EasyExcel;
+import com.salarytracker.platform.SafeExcelIo;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -281,7 +281,7 @@ public class TaskEnhancementService {
         Map<String, String> listNames = new LinkedHashMap<>();
         tasks.listLists().forEach(l -> listNames.put(l.publicId(), l.name()));
         List<List<String>> data=rows.stream().map(v->List.of(safe(v.title()),safe(v.description()),safe(listNames.getOrDefault(v.listId(), "")),safe(v.dueAt()),v.priority(),v.status(),safe(String.join(";",v.tagIds())),safe(v.rrule()))).toList();
-        List<String> head=List.of("标题","描述","清单","到期时间","优先级","状态","标签","重复规则"); if("XLSX".equals(format)){ByteArrayOutputStream out=new ByteArrayOutputStream();EasyExcel.write(out).head(head.stream().map(List::of).toList()).sheet("任务").doWrite(data);return out.toByteArray();}
+        List<String> head=List.of("标题","描述","清单","到期时间","优先级","状态","标签","重复规则"); if("XLSX".equals(format)){return SafeExcelIo.writeXlsx("任务",head,data);}
         StringBuilder out=new StringBuilder("\ufeff").append(String.join(",",head)).append('\n'); data.forEach(row->out.append(row.stream().map(this::csvCell).reduce((a,b)->a+","+b).orElse("")).append('\n'));return out.toString().getBytes(StandardCharsets.UTF_8);
     }
 
