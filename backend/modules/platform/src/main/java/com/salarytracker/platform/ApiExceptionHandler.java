@@ -12,6 +12,7 @@ import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -85,6 +86,16 @@ public class ApiExceptionHandler {
     public ResponseEntity<ApiProblem> payloadTooLarge(MaxUploadSizeExceededException exception,
                                                       HttpServletRequest request) {
         return problem(HttpStatus.PAYLOAD_TOO_LARGE, "PAYLOAD_TOO_LARGE", "上传文件超过大小限制", request, null);
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<ApiProblem> responseStatus(ResponseStatusException exception, HttpServletRequest request) {
+        HttpStatus status = HttpStatus.resolve(exception.getStatusCode().value());
+        if (status == null) status = HttpStatus.INTERNAL_SERVER_ERROR;
+        String detail = exception.getReason() != null && !exception.getReason().isBlank()
+                ? exception.getReason()
+                : (status == HttpStatus.NOT_FOUND ? "请求的资源不存在" : status.getReasonPhrase());
+        return problem(status, status.name(), detail, request, null);
     }
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)

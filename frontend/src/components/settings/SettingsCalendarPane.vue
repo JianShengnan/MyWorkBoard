@@ -1,4 +1,5 @@
 <template>
+  <div class="calendar-pane-stack">
   <div class="card set-group calendar-feed">
     <h2>日历订阅</h2>
     <p class="hint">
@@ -106,6 +107,7 @@
         双向同步：在客户端改**标题或日期**会回写到任务（每 5 分钟检查一次）；完成状态、优先级等字段仍以网站为准。
       </p>
     </div>
+  </div>
   </div>
 </template>
 
@@ -299,6 +301,7 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.calendar-pane-stack { display: flex; flex-direction: column; gap: 16px; }
 .calendar-feed .hint { margin: 0 0 12px; color: var(--muted); font-size: 12px; line-height: 1.7; }
 .feed-url {
   display: flex;
