@@ -6,6 +6,7 @@ const habitRow = await readFile(new URL('../components/habits/HabitRow.vue', imp
 const habitPanel = await readFile(new URL('../components/habits/HabitDetailPanel.vue', import.meta.url), 'utf8')
 const habitsView = await readFile(new URL('./TaskHabitsView.vue', import.meta.url), 'utf8')
 const workspace = await readFile(new URL('./TaskWorkspaceView.vue', import.meta.url), 'utf8')
+const workspaceCss = await readFile(new URL('../styles/task-workspace.css', import.meta.url), 'utf8')
 const taskRow = await readFile(new URL('../components/tasks/TaskRow.vue', import.meta.url), 'utf8')
 
 test('习惯行有常显的更多按钮，点击不再冒泡成打开详情', () => {
@@ -47,16 +48,16 @@ test('拖拽手柄可聚焦并用方向键排序', () => {
 })
 
 test('触摸命中区扩大但视觉尺寸不变', () => {
-  const moveRule = workspace.match(/\.clone-checklist-move \{[\s\S]*?\n\}/)?.[0]
+  const moveRule = workspaceCss.match(/\.clone-checklist-move \{[\s\S]*?\n\}/)?.[0]
   assert.match(moveRule, /width: 32px; height: 32px/)
-  assert.match(workspace, /\.clone-checklist-hit \{[\s\S]*?width: 36px; height: 36px;[\s\S]*?margin: -1px 0;/)
+  assert.match(workspaceCss, /\.clone-checklist-hit \{[\s\S]*?width: 36px; height: 36px;[\s\S]*?margin: -1px 0;/)
   // 列宽必须留够 36px，否则命中区又会外溢到标题上
-  assert.match(workspace, /\.clone-checklist-read \.clone-checklist-row \{ grid-template-columns: 16px 36px minmax\(0, 1fr\)/)
-  assert.match(workspace, /\.clone-efficiency-check::before \{ position: absolute; inset: -8px; content: ""; \}/)
+  assert.match(workspaceCss, /\.clone-checklist-read \.clone-checklist-row \{ grid-template-columns: 16px 36px minmax\(0, 1fr\)/)
+  assert.match(workspaceCss, /\.clone-efficiency-check::before \{ position: absolute; inset: -8px; content: ""; \}/)
   assert.match(taskRow, /\.clone-check::after \{ position: absolute; inset: -6px -4px -6px -8px; content: ""; \}/)
 })
 
 test('检查项拖拽落点仍只用 box-shadow', () => {
-  const rule = workspace.match(/\.clone-checklist-row\.drop-target \{[\s\S]*?\}/)?.[0]
+  const rule = workspaceCss.match(/\.clone-checklist-row\.drop-target \{[\s\S]*?\}/)?.[0]
   assert.equal(rule, '.clone-checklist-row.drop-target { box-shadow: inset 0 2px 0 var(--accent); }')
 })

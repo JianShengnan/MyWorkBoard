@@ -5,6 +5,7 @@ import { TASK_DETAIL_HISTORY_MARK, taskDetailHistoryAction, taskDetailPresentati
 
 const base = { mobile: true, workspaceView: "LIST", hasTask: false, editorOpen: false, batchCount: 0, listActivityOpen: false, hasHabit: false };
 const view = await readFile(new URL("./TaskWorkspaceView.vue", import.meta.url), "utf8");
+const viewCss = await readFile(new URL("../styles/task-workspace.css", import.meta.url), "utf8");
 
 test("手机列表选中任务和新建表单都显示完整详情且可被辅助技术访问", () => {
   for (const patch of [{ hasTask: true }, { editorOpen: true }]) {
@@ -39,12 +40,12 @@ test("手机完整详情包含关闭入口、安全区、独立滚动和可达�
   assert.match(view, /v-if="isMobileSidebar"[^\n]*aria-label="关闭任务详情，返回列表" @click="closeDetail"/);
   assert.match(view, /:aria-hidden="detailPresentation\.hidden \? 'true' : undefined"/);
   assert.match(view, /'is-mobile-task-detail': detailPresentation\.mobileTaskDetail/);
-  assert.match(view, /\.clone-detail-pane\.is-mobile-task-detail \{[^}]*position: fixed;[^}]*display: flex !important;[^}]*height: 100dvh;[^}]*safe-area-inset-top/s);
-  assert.match(view, /\.clone-detail-pane\.is-mobile-task-detail \.clone-detail-form \{[^}]*overflow: auto;[^}]*overscroll-behavior: contain;/);
-  assert.match(view, /\.clone-detail-pane\.is-mobile-task-detail \.clone-detail-footer \{[^}]*safe-area-inset-bottom/);
-  assert.match(view, /\.clone-task-shell > \.clone-detail-pane\.is-mobile-task-detail \{ animation: none; \}/);
-  assert.match(view, /:global\(body:has\(\.clone-detail-pane\.is-mobile-task-detail\) \.ui-dialog-backdrop\) \{ z-index: 340; \}/);
-  assert.match(view, /:global\(body:has\(\.clone-detail-pane\.is-mobile-task-detail\) \.ui-dialog\) \{ z-index: 341; \}/);
+  assert.match(viewCss, /\.clone-detail-pane\.is-mobile-task-detail \{[^}]*position: fixed;[^}]*display: flex !important;[^}]*height: 100dvh;[^}]*safe-area-inset-top/s);
+  assert.match(viewCss, /\.clone-detail-pane\.is-mobile-task-detail \.clone-detail-form \{[^}]*overflow: auto;[^}]*overscroll-behavior: contain;/);
+  assert.match(viewCss, /\.clone-detail-pane\.is-mobile-task-detail \.clone-detail-footer \{[^}]*safe-area-inset-bottom/);
+  assert.match(viewCss, /\.clone-task-shell > \.clone-detail-pane\.is-mobile-task-detail \{ animation: none; \}/);
+  assert.match(viewCss, /body:has\(\.clone-detail-pane\.is-mobile-task-detail\) \.ui-dialog-backdrop \{ z-index: 340; \}/);
+  assert.match(viewCss, /body:has\(\.clone-detail-pane\.is-mobile-task-detail\) \.ui-dialog \{ z-index: 341; \}/);
   assert.match(view, /\(\(isMobileSidebar\.value \|\| activeWorkspaceView\.value !== "LIST"\) && selectedTask\.value\)\) closeDetail\(\)/);
 });
 
@@ -63,7 +64,7 @@ test("手机关闭清理详情菜单，缓存工作区切路由清理批量与�
 });
 
 test("所有习惯Teleport子弹层层级统一且高于手机习惯详情", async () => {
-  const detailLayer = Number(view.match(/\.clone-detail-pane\.is-habit \{[^}]*z-index: (\d+)/s)?.[1]);
+  const detailLayer = Number(viewCss.match(/\.clone-detail-pane\.is-habit \{[^}]*z-index: (\d+)/s)?.[1]);
   assert.equal(detailLayer, 302);
   for (const component of ["HabitFormDialog", "HabitLogDialog", "HabitCheckDialog", "HabitSkipDialog", "HabitCheckSettingDialog"]) {
     const source = await readFile(new URL(`../components/habits/${component}.vue`, import.meta.url), "utf8");

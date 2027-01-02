@@ -6,7 +6,10 @@ const view = await readFile(new URL('./TasksEnhancedView.vue', import.meta.url),
 const dataPanel = await readFile(new URL('../components/tasks/TaskDataPanel.vue', import.meta.url), 'utf8')
 const dataPane = await readFile(new URL('../components/settings/SettingsDataPanes.vue', import.meta.url), 'utf8')
 const inboxView = await readFile(new URL('./TasksInboxView.vue', import.meta.url), 'utf8')
-const workspaceView = await readFile(new URL('./TaskWorkspaceView.vue', import.meta.url), 'utf8')
+const workspaceViewRaw = await readFile(new URL('./TaskWorkspaceView.vue', import.meta.url), 'utf8')
+const workspaceCss = await readFile(new URL('../styles/task-workspace.css', import.meta.url), 'utf8')
+const workspaceUtils = await readFile(new URL('../composables/tasks/taskWorkspaceUtils.js', import.meta.url), 'utf8')
+const workspaceView = `${workspaceViewRaw}\n${workspaceCss}\n${workspaceUtils}`
 // 任务行已经拆成独立组件（为了把更新粒度压到单行），行内结构要去那边找
 const taskRowSource = await readFile(new URL('../components/tasks/TaskRow.vue', import.meta.url), 'utf8')
 const workspaceRowMarkup = `${workspaceView}\n${taskRowSource}`
@@ -106,7 +109,7 @@ test('task import remains preview then explicit commit', () => {
 })
 
 test('completed tasks append on both workspace and document scrolling', async () => {
-  const workspace = await readFile(new URL('./TaskWorkspaceView.vue', import.meta.url), 'utf8')
+  const workspace = workspaceView
   assert.match(workspace, /@scroll\.passive="loadMoreCompletedOnScroll"/)
   assert.match(workspace, /eventTarget === window \|\| eventTarget === document/)
   assert.match(workspace, /document\.scrollingElement \|\| document\.documentElement/)
@@ -421,7 +424,7 @@ test('标签 +N 悬浮展开隐藏标签，行内日期弹层支持时间段与�
   assert.match(workspaceView, /rowDateMenu === 'reminder'[\s\S]{0,200}clone-quick-reminder-menu clone-quick-flyout/)
   assert.match(workspaceView, /rowDateMenu === 'repeat'[\s\S]{0,200}clone-quick-repeat-menu clone-quick-flyout/)
   assert.match(workspaceView, /rowDateMenu === 'end'[\s\S]{0,200}clone-quick-end-menu clone-quick-flyout/)
-  assert.match(workspaceView, /function syncQuickRepeatFromRule\(target, rule = "", anchor = "DUE_DATE"\)/)
+  assert.match(workspaceView, /function syncQuickRepeatFromRule\(target, rule = ['"]{2}, anchor = ['"]DUE_DATE['"]\)/)
   assert.match(workspaceView, /syncQuickRepeatFromRule\(rowRepeat, task\.rrule \|\| "", task\.recurrenceAnchor \|\| "DUE_DATE"\)/)
   assert.match(workspaceView, /async function syncRowReminders\(taskPublicId, dueAt, allDay\)[\s\S]*apiDeleteTaskReminder[\s\S]*apiCreateTaskReminder/)
   assert.match(workspaceView, /function reminderPresetFromTask\(reminder, dueAt\)/)
@@ -499,7 +502,7 @@ test('quick add more menu supports native attachments, draft templates, note mod
   assert.match(workspaceView, /checklist: quickDraft\.value\.checklist\?\.map/)
   assert.match(workspaceView, /function convertQuickAddToNote\(\)[\s\S]*quickEntry\.priority = "NONE"[\s\S]*createQuickRepeatState\(\)/)
   assert.match(workspaceView, /clone-task-template-dialog \{ width: 100%; height: min\(78dvh, 620px\)/)
-  assert.match(workspaceView, /:global\(body:has\(\.clone-task-template-backdrop\) \.floating-agent\) \{ visibility: hidden/)
+  assert.match(workspaceView, /body:has\(\.clone-task-template-backdrop\) \.floating-agent \{ visibility: hidden/)
   assert.match(workspaceView, /clone-task-template-grid \{ grid-template-columns: minmax\(0, 1fr\)/)
   assert.match(workspaceView, /clone-quick-more-menu/)
   assert.doesNotMatch(workspaceView, /输入框设置/)
@@ -784,8 +787,8 @@ test('task detail edits title, description, and checklist in place without an ed
   assert.match(workspaceView, /@click\.stop\.prevent="beginDetailChecklistEdit\(item, index\)"/)
   assert.match(workspaceView, /@keydown\.esc\.prevent="cancelDetailChecklistEdit\(item\)"/)
   assert.match(workspaceView, /@blur="saveDetailChecklistTitle\(selectedTask, index\)"/)
-  assert.match(workspaceView, /\.clone-detail-description-block\.toolbar-open :deep\(\.task-rich-toolbar\)/)
-  assert.match(workspaceView, /\.clone-detail-description-block :deep\(\.task-rich-toolbar\) \{ position: absolute; right: clamp\(88px, calc\(var\(--clone-detail-width\) \* \.2\), 112px\); bottom: 56px;/)
+  assert.match(workspaceView, /\.clone-detail-description-block\.toolbar-open \.task-rich-toolbar/)
+  assert.match(workspaceView, /\.clone-detail-description-block \.task-rich-toolbar \{ position: absolute; right: clamp\(88px, calc\(var\(--clone-detail-width\) \* \.2\), 112px\); bottom: 56px;/)
   assert.match(workspaceView, /max-width: calc\(100% - 112px\); max-height: 0; gap: 3px; overflow-x: auto/)
   assert.match(workspaceView, /:toolbar-visible="detailRichToolbarOpen"/)
   assert.match(workspaceView, /aria-label="打开评论"[^>]*if \(commentComposerOpen\) detailRichToolbarOpen = false/)
@@ -873,7 +876,7 @@ test('task sidebar has a lunar mini calendar, mobile controls, and no fake aband
   assert.match(workspaceView, /matchesTimeScope\(task, tomorrow, addDays\(tomorrow, 1\), today\)/)
   assert.match(workspaceView, /matchesTimeScope\(task, today, end, today\)/)
   // 已完成任务在时间型清单里只认完成时刻，否则逾期规则会把历史已完成任务天天留在「今天」
-  assert.match(workspaceView, /function matchesTimeScope\(task, dayStart, dayEnd, overdueBefore\) \{\s*if \(task\.status === "COMPLETED"\) return taskCompletedWithin\(task, dayStart, dayEnd\);/)
+  assert.match(workspaceView, /function matchesTimeScope\(task, dayStart, dayEnd, overdueBefore\) \{\s*if \(task\.status === ['"]COMPLETED['"]\) return taskCompletedWithin\(task, dayStart, dayEnd\)/)
   assert.match(workspaceView, /import \{ taskCompletedWithin, taskHitsDay, taskMatchesTimeWindow, taskOverlapsKeys, taskRange \} from "\.\.\/utils\/taskDates\.js";/)
   // 已完成清单按完成日分组：同一个任务只出现在它完成的那一天
   assert.match(workspaceView, /groupTasksByCompletionDay\(list, \{ field, today: dayNow\.value \}\)/)
@@ -1011,7 +1014,7 @@ test('task filter editor matches the basic and advanced filter workflow', () => 
   assert.match(taskFilterRuleEditor, /document\.addEventListener\('pointerdown', handleOutsidePointer\)/)
   assert.match(taskFilterRuleEditor, /document\.querySelector\('\.task-filter-dialog'\)\?\.getBoundingClientRect\(\)/)
   assert.match(taskFilterRuleEditor, /advanced-filter-picker \{ position: absolute; z-index: 202;/)
-  assert.match(workspaceView, /\.task-filter-dialog\) \{ width: min\(540px, calc\(100vw - 32px\)\); max-width: 540px; overflow: visible; \}/)
+  assert.match(workspaceView, /\.task-filter-dialog \{ width: min\(540px, calc\(100vw - 32px\)\); max-width: 540px; overflow: visible; \}/)
   assert.match(workspaceView, /\.clone-organization-form select \{ font-size: 12px; \}/)
   assert.match(workspaceView, /\.clone-filter-select > summary[\s\S]*font-size: 12px/)
   assert.match(workspaceView, /\.clone-filter-select-menu label[\s\S]*font-size: 12px/)
