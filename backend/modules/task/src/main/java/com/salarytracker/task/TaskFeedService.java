@@ -1,7 +1,10 @@
 package com.salarytracker.task;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.salarytracker.identity.CurrentUserResolver;
 import com.salarytracker.platform.NotFoundException;
+import com.salarytracker.platform.TooManyRequestsException;
 import com.salarytracker.task.TaskModels.FeedToken;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -29,12 +32,21 @@ public class TaskFeedService {
     private static final DateTimeFormatter ICS_TIME = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC);
     private static final DateTimeFormatter ICS_DATE = DateTimeFormatter.BASIC_ISO_DATE;
     private static final long LAST_ACCESSED_THROTTLE_MS = 5 * 60_000L;
+    private static final int MAX_REQUESTS_PER_IP_PER_HOUR = 120;
+    private static final int MAX_REQUESTS_PER_TOKEN_PER_HOUR = 60;
     private final JdbcTemplate jdbc;
     private final CurrentUserResolver currentUser;
     private final TaskSecretCipher cipher;
     private final List<TaskFeedExtraEventsProvider> extraProviders;
     private final SecureRandom random = new SecureRandom();
-    private final Map<String, Window> limits = new ConcurrentHashMap<>();
+    private final Cache<String, java.util.concurrent.atomic.AtomicInteger> ipLimits = Caffeine.newBuilder()
+            .maximumSize(20_000)
+            .expireAfterWrite(java.time.Duration.ofHours(1))
+            .build();
+    private final Cache<String, java.util.concurrent.atomic.AtomicInteger> tokenLimits = Caffeine.newBuilder()
+            .maximumSize(10_000)
+            .expireAfterWrite(java.time.Duration.ofHours(1))
+            .build();
     private final Map<Long, Long> lastAccessTouchMs = new ConcurrentHashMap<>();
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -381,12 +393,15 @@ public class TaskFeedService {
     }
 
     private void limit(String address, String hash) {
-        long hour = Instant.now().getEpochSecond() / 3600;
-        String key = (address == null ? "unknown" : address) + '|' + hash;
-        Window window = limits.compute(key, (ignored, existing) -> existing == null || existing.hour() != hour
-                ? new Window(hour, 1) : new Window(hour, existing.count() + 1));
-        if (window.count() > 60) throw new IllegalStateException("订阅访问过于频繁，请稍后重试");
-        if (limits.size() > 10000) limits.entrySet().removeIf(entry -> entry.getValue().hour() < hour - 1);
+        String ipKey = address == null || address.isBlank() ? "unknown" : address.trim();
+        var ipCounter = ipLimits.get(ipKey, ignored -> new java.util.concurrent.atomic.AtomicInteger());
+        if (ipCounter != null && ipCounter.incrementAndGet() > MAX_REQUESTS_PER_IP_PER_HOUR) {
+            throw new TooManyRequestsException("订阅访问过于频繁，请稍后重试");
+        }
+        var tokenCounter = tokenLimits.get(hash, ignored -> new java.util.concurrent.atomic.AtomicInteger());
+        if (tokenCounter != null && tokenCounter.incrementAndGet() > MAX_REQUESTS_PER_TOKEN_PER_HOUR) {
+            throw new TooManyRequestsException("订阅访问过于频繁，请稍后重试");
+        }
     }
 
     private String hash(String value) {

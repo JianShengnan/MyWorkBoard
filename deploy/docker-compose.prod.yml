@@ -5,18 +5,19 @@ services:
     container_name: salary-mysql
     restart: always
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-SalaryRoot@2026}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请在 .env 中配置强随机 MYSQL_ROOT_PASSWORD}
       MYSQL_DATABASE: salary
       MYSQL_USER: salary
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-SalaryApp@2026}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?请在 .env 中配置强随机 MYSQL_PASSWORD}
       TZ: Asia/Shanghai
     command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci --innodb-buffer-pool-size=${MYSQL_BUFFER_POOL_SIZE:-256M}
+    mem_limit: 512m
     volumes:
       - mysql-data:/var/lib/mysql
       # 首次创建容器时自动建表 + 导入旧版 SQLite 迁移数据
       - ./mysql-init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_ROOT_PASSWORD mysqladmin ping -h 127.0.0.1 -uroot --silent"]
       interval: 5s
       timeout: 5s
       retries: 30
@@ -29,13 +30,24 @@ services:
     image: salary-backend:latest
     container_name: salary-backend
     restart: always
+    mem_limit: 768m
+    volumes:
+      - attachments-data:/data/salary-tracker/attachments
     environment:
       PORT: 8080
       JAVA_OPTS: ${JAVA_OPTS:--Xms128m -Xmx512m -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError}
       DB_URL: jdbc:mysql://mysql:3306/salary?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true&rewriteBatchedStatements=true&cachePrepStmts=true&prepStmtCacheSize=250&prepStmtCacheSqlLimit=2048&useServerPrepStmts=true
       DB_USER: salary
-      DB_PASSWORD: ${MYSQL_PASSWORD:-SalaryApp@2026}
-      JWT_SECRET: ${JWT_SECRET:-please-change-this-jwt-secret-in-production}
+      DB_PASSWORD: ${MYSQL_PASSWORD:?请在 .env 中配置强随机 MYSQL_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?请在 .env 中配置强随机 JWT_SECRET（至少 32 字节）}
+      APP_SECURITY_SECRET_KEY: ${APP_SECURITY_SECRET_KEY:?请在 .env 中配置独立的强随机 APP_SECURITY_SECRET_KEY（至少 32 字节）}
+      APP_SECURITY_STRICT_SECRETS: "true"
+      APP_AUTH_REGISTRATION_ENABLED: ${APP_AUTH_REGISTRATION_ENABLED:-false}
+      APP_AUTH_RATE_LIMIT_ENABLED: ${APP_AUTH_RATE_LIMIT_ENABLED:-true}
+      APP_DOCS_PUBLIC_ENABLED: "false"
+      SPRINGDOC_ENABLED: "false"
+      APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS:-https://jsn1024.cn}
+      TASK_ATTACHMENTS_DIR: ${TASK_ATTACHMENTS_DIR:-/data/salary-tracker/attachments}
       JWT_ACCESS_TTL: ${JWT_ACCESS_TTL:-7200}
       JWT_REFRESH_TTL: ${JWT_REFRESH_TTL:-2592000}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
@@ -48,10 +60,11 @@ services:
       APP_MCP_WRITE_ENABLED: ${APP_MCP_WRITE_ENABLED:-false}
       APP_MCP_OAUTH_ENABLED: ${APP_MCP_OAUTH_ENABLED:-false}
       APP_PUBLIC_BASE_URL: ${APP_PUBLIC_BASE_URL:-}
-      # 推送正文里的跳转链接用这个；不传的话 PushService 会退回到硬编码的 http 地址。
+      # 推送正文里的跳转链接用这个；不传的话 PushService 会退回到默认地址。
       APP_PUBLIC_URL: ${APP_PUBLIC_URL:-https://jsn1024.cn}
       # CalDAV（Radicale）：后端走容器内网，客户端走 https://jsn1024.cn/dav/
       CALDAV_URL: ${CALDAV_URL:-}
+      APP_CALDAV_PUBLIC_URL: ${APP_CALDAV_PUBLIC_URL:-}
       CALDAV_USERNAME: ${CALDAV_USERNAME:-}
       CALDAV_PASSWORD: ${CALDAV_PASSWORD:-}
       LLM_ENDPOINT: ${LLM_ENDPOINT:-https://api.deepseek.com/chat/completions}
@@ -63,13 +76,18 @@ services:
     networks:
       - salary-net
 
-  # ---------- 前端：nginx（暴露 80 端口） ----------
+  # ---------- 前端：nginx（暴露 80/443 端口） ----------
   frontend:
     image: salary-frontend:latest
     container_name: salary-frontend
     restart: always
+    mem_limit: 128m
     ports:
       - "80:80"
+      - "443:443"
+    volumes:
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - /var/www/certbot:/var/www/certbot:ro
     depends_on:
       - backend
     networks:
@@ -81,3 +99,4 @@ networks:
 
 volumes:
   mysql-data:
+  attachments-data:

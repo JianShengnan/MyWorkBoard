@@ -8,6 +8,7 @@ import java.util.Base64;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class JwtServiceTest {
     @Test
@@ -21,5 +22,15 @@ class JwtServiceTest {
         String payload = new String(Base64.getUrlDecoder().decode(token.split("\\.")[1]), StandardCharsets.UTF_8);
         var claims = new ObjectMapper().readTree(payload);
         assertThat(claims.path("exp").asLong() - claims.path("iat").asLong()).isEqualTo(7200);
+    }
+
+    @Test
+    void rejectsKnownPlaceholderSecretInStrictMode() {
+        assertThatThrownBy(() -> new JwtService(
+                new ObjectMapper(),
+                "please-change-this-jwt-secret-in-production",
+                7200,
+                true))
+                .isInstanceOf(IllegalStateException.class);
     }
 }

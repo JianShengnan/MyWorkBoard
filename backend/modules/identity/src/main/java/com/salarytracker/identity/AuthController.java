@@ -33,9 +33,9 @@ public class AuthController {
     @PostMapping("/register")
     @Audit(module = "identity", action = "register", targetType = "app_user")
     @Operation(operationId = "register")
-    public ApiResponse<AuthResponse> register(@RequestBody Credentials body, HttpServletResponse response) {
+    public ApiResponse<AuthResponse> register(@RequestBody Credentials body, HttpServletRequest request, HttpServletResponse response) {
         if (body == null) throw new IllegalArgumentException("请求体不能为空");
-        AuthService.AuthTokens tokens = authService.register(body.username(), body.password(), body.nickname(), body.email());
+        AuthService.AuthTokens tokens = authService.register(body.username(), body.password(), body.nickname(), body.email(), request.getRemoteAddr());
         setRefreshCookie(response, tokens.refreshToken());
         return ApiResponse.ok(new AuthResponse(tokens.accessToken(), tokens.user()));
     }
@@ -45,7 +45,7 @@ public class AuthController {
     @Operation(operationId = "login")
     public ApiResponse<AuthResponse> login(@RequestBody Credentials body, HttpServletRequest request, HttpServletResponse response) {
         if (body == null) throw new IllegalArgumentException("请求体不能为空");
-        AuthService.AuthTokens tokens = authService.login(body.username(), body.password(), request.getHeader("User-Agent"));
+        AuthService.AuthTokens tokens = authService.login(body.username(), body.password(), request.getHeader("User-Agent"), request.getRemoteAddr());
         setRefreshCookie(response, tokens.refreshToken());
         return ApiResponse.ok(new AuthResponse(tokens.accessToken(), tokens.user()));
     }

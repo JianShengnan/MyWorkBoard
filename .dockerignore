@@ -4,8 +4,17 @@
 .DS_Store
 .env
 deploy/.env
+deploy/radicale/users
+backups/
+tmp/
+.playwright-cli/
+.impeccable/
+frontend/android/
 workboard.pem
 *.pem
+*.tar.gz
+*.sql
+*.sql.gz
 *.xlsx
 *.xls
 *.pdf

@@ -16,7 +16,7 @@ services:
       # 首次创建容器时自动建表 + 导入旧版 SQLite 迁移数据
       - ./mysql-init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_ROOT_PASSWORD mysqladmin ping -h 127.0.0.1 -uroot --silent"]
       interval: 5s
       timeout: 5s
       retries: 30
@@ -31,8 +31,11 @@ services:
       dockerfile: deploy/Dockerfile.backend
     container_name: salary-backend
     restart: always
+    volumes:
+      - attachments-data:/data/salary-tracker/attachments
     environment:
       PORT: 8080
+      TASK_ATTACHMENTS_DIR: ${TASK_ATTACHMENTS_DIR:-/data/salary-tracker/attachments}
       JAVA_OPTS: ${JAVA_OPTS:--Xms128m -Xmx512m -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError}
       DB_URL: jdbc:mysql://mysql:3306/salary?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true&rewriteBatchedStatements=true&cachePrepStmts=true&prepStmtCacheSize=250&prepStmtCacheSqlLimit=2048&useServerPrepStmts=true
       DB_USER: salary
@@ -80,3 +83,4 @@ networks:
 
 volumes:
   mysql-data:
+  attachments-data:

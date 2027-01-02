@@ -2,6 +2,7 @@ package com.salarytracker.identity;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.salarytracker.platform.ApiProblem;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
@@ -25,7 +26,8 @@ public class SecurityConfig {
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, JwtAuthenticationFilter jwtAuthenticationFilter,
-                                            ObjectMapper objectMapper) throws Exception {
+                                            ObjectMapper objectMapper,
+                                            @Value("${app.docs.public-enabled:true}") boolean docsPublicEnabled) throws Exception {
         return http
                 .csrf(csrf -> csrf.disable())
                 .cors(cors -> {})
@@ -43,13 +45,16 @@ public class SecurityConfig {
                             objectMapper.writeValue(response.getOutputStream(),
                                     ApiProblem.of(HttpStatus.FORBIDDEN, "FORBIDDEN", "没有执行此操作的权限", request, null));
                         }))
-                .authorizeHttpRequests(auth -> auth
-                        .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
-                        .requestMatchers("/api/health", "/api/v1/auth/**", "/api/v1/holidays", "/api/v1/tasks/feed/*.ics", "/mcp", "/mcp/**",
-                                "/.well-known/**", "/oauth/authorize", "/oauth/token", "/oauth/register", "/oauth/revoke",
-                                "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
-                        .requestMatchers("/api/data", "/api/auth/**", "/api/worktime/**", "/api/ledger/**", "/api/holidays").permitAll()
-                        .anyRequest().authenticated())
+                .authorizeHttpRequests(auth -> {
+                    auth.dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
+                            .requestMatchers("/api/health", "/api/v1/auth/**", "/api/v1/holidays", "/api/v1/tasks/feed/*.ics", "/mcp", "/mcp/**",
+                                    "/.well-known/**", "/oauth/authorize", "/oauth/token", "/oauth/register", "/oauth/revoke").permitAll();
+                    if (docsPublicEnabled) {
+                        auth.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll();
+                    }
+                    auth.requestMatchers("/api/data", "/api/auth/**", "/api/worktime/**", "/api/ledger/**", "/api/holidays").permitAll()
+                            .anyRequest().authenticated();
+                })
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                 .build();
     }

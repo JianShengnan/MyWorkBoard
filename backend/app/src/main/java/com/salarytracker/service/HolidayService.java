@@ -12,6 +12,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.io.InputStream;
 import java.net.URI;
@@ -73,13 +74,53 @@ public class HolidayService {
      * @return {days: {"2026-01-01": {name, off}}, source: cache|remote|builtin|none}
      */
     public HolidayResponse getHolidays(int year) {
-        HolidayResponse cachedResponse = memoryCache.getIfPresent(year);
-        if (cachedResponse != null) return cachedResponse;
-        HolidayResponse loaded = loadHolidays(year);
-        if (loaded.source() != HolidaySource.NONE) {
-            memoryCache.put(year, loaded);
+        HolidayResponse loaded = memoryCache.get(year, y -> {
+            HolidayResponse res = loadHolidays(y);
+            return res.source() == HolidaySource.NONE ? null : res;
+        });
+        return loaded != null ? loaded : new HolidayResponse(true, year, Map.of(), HolidaySource.NONE);
+    }
+
+    @Transactional
+    public HolidayResponse refreshHolidays(int year) {
+        String remote = fetchRemote(year);
+        Map<String, HolidayDay> next = null;
+        HolidaySource source = HolidaySource.NONE;
+        String compact = null;
+        if (remote != null) {
+            try {
+                JsonNode days = objectMapper.readTree(remote);
+                Map<String, HolidayDay> parsed = normalize(days);
+                if (!parsed.isEmpty()) {
+                    next = parsed;
+                    source = HolidaySource.REMOTE;
+                    compact = objectMapper.writeValueAsString(days);
+                }
+            } catch (Exception e) {
+                log.warn("解析远程节假日数据失败 year={}: {}", year, e.getMessage());
+            }
         }
-        return loaded;
+        if (next == null) {
+            JsonNode builtin = loadBuiltin(year);
+            if (builtin != null) {
+                Map<String, HolidayDay> parsed = normalize(builtin);
+                if (!parsed.isEmpty()) {
+                    next = parsed;
+                    source = HolidaySource.BUILTIN;
+                }
+            }
+        }
+        if (next == null || next.isEmpty()) {
+            // 拉取失败不清空存量数据，避免空数据污染缓存
+            return getHolidays(year);
+        }
+        replaceDatabaseAtomically(year, next);
+        if (compact != null) {
+            upsertKv("holidays:" + year, compact);
+        }
+        HolidayResponse refreshed = new HolidayResponse(true, year, next, source);
+        memoryCache.put(year, refreshed);
+        return refreshed;
     }
 
     private HolidayResponse loadHolidays(int year) {
@@ -216,6 +257,26 @@ public class HolidayService {
             try { jdbcTemplate.update("DELETE FROM holiday WHERE year_key = ?", year); }
             catch (Exception e) { log.debug("清除节假日表失败 year={}: {}", year, e.getMessage()); }
         }
+    }
+
+    private void upsertKv(String cacheKey, String compact) {
+        try {
+            KvEntry entry = new KvEntry();
+            entry.setKey(cacheKey);
+            entry.setValue(compact);
+            kvEntryMapper.insert(entry);
+        } catch (Exception dup) {
+            KvEntry entry = new KvEntry();
+            entry.setKey(cacheKey);
+            entry.setValue(compact);
+            kvEntryMapper.updateById(entry);
+        }
+    }
+
+    private void replaceDatabaseAtomically(int year, Map<String, HolidayDay> days) {
+        if (jdbcTemplate == null || days == null || days.isEmpty()) return;
+        jdbcTemplate.update("DELETE FROM holiday WHERE year_key = ?", year);
+        persistDatabase(year, days);
     }
 
     private void persistDatabase(int year, Map<String, HolidayDay> days) {

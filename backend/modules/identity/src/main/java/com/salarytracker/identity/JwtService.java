@@ -2,6 +2,7 @@ package com.salarytracker.identity;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -15,17 +16,34 @@ import java.util.Set;
 
 @Service
 public class JwtService {
+    private static final Set<String> KNOWN_PLACEHOLDER_SECRETS = Set.of(
+            "salary-tracker-phase0-change-this-secret-at-least-32-bytes",
+            "please-change-this-jwt-secret-in-production",
+            "salary-tracker-dev-secret-key-change-me",
+            "local-development-secret-change-me-32-bytes"
+    );
+
     private final ObjectMapper objectMapper;
     private final byte[] secret;
     private final long accessTtlSeconds;
 
+    public JwtService(ObjectMapper objectMapper, String secret, long accessTtlSeconds) {
+        this(objectMapper, secret, accessTtlSeconds, false);
+    }
+
+    @Autowired
     public JwtService(ObjectMapper objectMapper,
                       @Value("${app.jwt.secret}") String secret,
-                      @Value("${app.jwt.access-ttl:7200}") long accessTtlSeconds) {
+                      @Value("${app.jwt.access-ttl:7200}") long accessTtlSeconds,
+                      @Value("${app.security.strict-secrets:false}") boolean strictSecrets) {
         this.objectMapper = objectMapper;
-        this.secret = secret.getBytes(StandardCharsets.UTF_8);
+        String value = secret == null ? "" : secret.trim();
+        this.secret = value.getBytes(StandardCharsets.UTF_8);
         if (this.secret.length < 32) {
             throw new IllegalArgumentException("JWT secret 至少需要 32 字节");
+        }
+        if (strictSecrets && KNOWN_PLACEHOLDER_SECRETS.contains(value)) {
+            throw new IllegalStateException("生产环境禁止使用默认占位 JWT_SECRET，请配置强随机密钥");
         }
         this.accessTtlSeconds = accessTtlSeconds;
     }

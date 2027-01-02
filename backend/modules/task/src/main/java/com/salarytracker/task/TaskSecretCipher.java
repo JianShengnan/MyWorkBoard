@@ -1,5 +1,6 @@
 package com.salarytracker.task;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -11,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.Set;
 
 /**
  * 应用层 AES-256-GCM 密文工具，用于保护静态落库的订阅令牌与推送通道密钥。
@@ -21,14 +23,30 @@ public class TaskSecretCipher {
     private static final String PREFIX = "enc:v1:";
     private static final int IV_BYTES = 12;
     private static final int TAG_BITS = 128;
+    private static final Set<String> KNOWN_PLACEHOLDER_SECRETS = Set.of(
+            "salary-tracker-phase0-change-this-secret-at-least-32-bytes",
+            "please-change-this-jwt-secret-in-production",
+            "salary-tracker-dev-secret-key-change-me",
+            "local-development-secret-change-me-32-bytes"
+    );
 
     private final SecretKeySpec keySpec;
     private final SecureRandom random = new SecureRandom();
 
+    public TaskSecretCipher(String secret) {
+        this(secret, false);
+    }
+
+    @Autowired
     public TaskSecretCipher(
-            @Value("${app.security.secret-key:${app.jwt.secret:salary-tracker-dev-secret-key-change-me}}") String secret) {
-        this.keySpec = new SecretKeySpec(sha256(secret == null || secret.isBlank()
-                ? "salary-tracker-dev-secret-key-change-me" : secret), "AES");
+            @Value("${app.security.secret-key:${app.jwt.secret:salary-tracker-dev-secret-key-change-me}}") String secret,
+            @Value("${app.security.strict-secrets:false}") boolean strictSecrets) {
+        String resolved = secret == null || secret.isBlank()
+                ? "salary-tracker-dev-secret-key-change-me" : secret.trim();
+        if (strictSecrets && (resolved.length() < 32 || KNOWN_PLACEHOLDER_SECRETS.contains(resolved))) {
+            throw new IllegalStateException("生产环境必须配置独立的强随机 APP_SECURITY_SECRET_KEY（至少 32 字节）");
+        }
+        this.keySpec = new SecretKeySpec(sha256(resolved), "AES");
     }
 
     public String encrypt(String plaintext) {

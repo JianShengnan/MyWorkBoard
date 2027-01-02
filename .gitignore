@@ -3,7 +3,9 @@ deploy/.env
 /workboard.pem
 .local/
 .docs/
-/.github/
+/backups/
+*.tar.gz
+deploy/radicale/users
 /docs/
 !/docs/
 /docs/*

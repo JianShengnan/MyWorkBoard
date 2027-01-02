@@ -1,8 +1,5 @@
--- 由旧版 SQLite 数据迁移生成（sqlite_to_mysql.py）
--- 源文件: data/salary-latest.db
-
-INSERT INTO settings (id, data) VALUES (1, '{"workStart": "08:30", "workEnd": "17:30", "lunchMin": 120, "daysPerMonth": 20, "salaryPre": 11650, "salaryPost": 8750, "basis": "pre"}') ON DUPLICATE KEY UPDATE data = VALUES(data);
-INSERT INTO records (date, start, end, rest) VALUES ('2026-08-24', '08:30', '19:00', 0) ON DUPLICATE KEY UPDATE start = VALUES(start), end = VALUES(end), rest = VALUES(rest);
-INSERT INTO records (date, start, end, rest) VALUES ('2026-08-25', '08:30', '19:00', 60) ON DUPLICATE KEY UPDATE start = VALUES(start), end = VALUES(end), rest = VALUES(rest);
-INSERT INTO records (date, start, end, rest) VALUES ('2026-08-26', '08:30', '19:30', 60) ON DUPLICATE KEY UPDATE start = VALUES(start), end = VALUES(end), rest = VALUES(rest);
-INSERT INTO records (date, start, end, rest) VALUES ('2026-08-27', '08:30', '', 0) ON DUPLICATE KEY UPDATE start = VALUES(start), end = VALUES(end), rest = VALUES(rest);
+-- 首次初始化占位数据（已脱敏，不含任何真实个人薪资或打卡记录）。
+-- 生产环境请勿在此文件存放真实个人数据；实际数据请通过应用导入或私有备份恢复。
+INSERT INTO settings (id, data)
+VALUES (1, '{"workStart": "09:00", "workEnd": "18:00", "lunchMin": 60, "daysPerMonth": 21.75, "salaryPre": 0, "salaryPost": 0, "basis": "pre"}')
+ON DUPLICATE KEY UPDATE data = data;

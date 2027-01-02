@@ -1,5 +1,6 @@
 server:
   port: ${PORT:8080}
+  forward-headers-strategy: native
   compression:
     enabled: true
     mime-types: application/json,text/calendar,text/plain,text/csv
@@ -8,6 +9,10 @@ server:
 spring:
   application:
     name: salary-tracker-backend
+  servlet:
+    multipart:
+      max-file-size: 25MB
+      max-request-size: 30MB
   task:
     scheduling:
       pool:
@@ -52,6 +57,11 @@ app:
     password: ${CALDAV_PASSWORD:}
   security:
     secret-key: ${APP_SECURITY_SECRET_KEY:${JWT_SECRET:salary-tracker-phase0-change-this-secret-at-least-32-bytes}}
+    strict-secrets: ${APP_SECURITY_STRICT_SECRETS:false}
+  docs:
+    public-enabled: ${APP_DOCS_PUBLIC_ENABLED:true}
+  cors:
+    allowed-origin-patterns: ${APP_CORS_ALLOWED_ORIGINS:*}
   mcp:
     enabled: ${APP_MCP_ENABLED:true}
     write-enabled: ${APP_MCP_WRITE_ENABLED:false}
@@ -64,6 +74,8 @@ app:
     # 请求期身份（用户+角色+权限）进程内缓存。这个 TTL 就是「改角色/禁用账号」最晚多久生效；
     # 需要立即生效时调用 AuthService.invalidateUser(userId)。设为 1 秒以下等于关闭缓存。
     user-cache-ttl-seconds: ${APP_AUTH_USER_CACHE_TTL_SECONDS:30}
+    registration-enabled: ${APP_AUTH_REGISTRATION_ENABLED:true}
+    rate-limit-enabled: ${APP_AUTH_RATE_LIMIT_ENABLED:true}
   legacy-open: ${LEGACY_API_OPEN:false}
   legacy-admin-password: ${LEGACY_ADMIN_PASSWORD:}
   cookie-secure: ${COOKIE_SECURE:false}
@@ -77,3 +89,9 @@ app:
 task:
   lunar-enabled: ${TASK_LUNAR_ENABLED:true}
   attachments-dir: ${TASK_ATTACHMENTS_DIR:${java.io.tmpdir}/salary-tracker-attachments}
+
+springdoc:
+  api-docs:
+    enabled: ${SPRINGDOC_ENABLED:true}
+  swagger-ui:
+    enabled: ${SPRINGDOC_ENABLED:true}
