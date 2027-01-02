@@ -7,6 +7,13 @@
 
 ## 0. 当前实施快照（2026-09-28）
 
+2027-01-02 全量代码审查 C 档后端重构（阶段 1–4，本地提交 `cf24126`、`b534a23`、`449a1ce`、`2f51849`，未推送/部署）：
+- `F094`（`cf24126`）：将 `TaskSecretCipher` 下沉为 `modules/platform` 下的 `SecretCipher`（同步更新 `PushService`、`TaskFeedService` 及测试）；将 `ReportService`、`ReportSummaryService`、`ReportPeriodStartTest` 与 `ReportToolsConfiguration` 收口迁入 `backend/app/.../report/` 彻底消除 `com.salarytracker.report` 拆包；扩充 `ArchitectureBoundaryTest`（新增 4 条规则覆盖 `platform`/`tools`/`push`/`core -> app`，并断言旧 `report` 目录无 Java 源码）；新增 `SqlTableOwnershipTest` 校验各业务模块 SQL 表归属。
+- `F070`（`b534a23`）：在 `com.salarytracker.ai.tool.task` 内将 `TaskToolsConfiguration`（2,114 行）拆分为 `TaskToolsConfiguration`（737 行）、`TaskToolSupport`（508 行）、`FocusCountdownToolsConfiguration`（462 行）、`HabitToolsConfiguration`（310 行）与 `TaskReadToolsConfiguration`（254 行），同步更新 4 个直接实例化测试类。
+- `F035`（`449a1ce`）：采用 Strangler Facade 在 `com.salarytracker.ledger` 内将 `LedgerBookService`（1,699 行）拆分为门面 `LedgerBookService`（519 行）与 5 个包私有协作类：`LedgerBookSupport`（365 行）、`LedgerDictionaryService`（329 行）、`LedgerMemberRoleService`（317 行）、`LedgerBudgetService`（200 行）、`LedgerRecycleService`（190 行），零外部调用方改动。
+- `F052`（`2f51849`）：采用 Strangler Facade 在 `com.salarytracker.task` 内将 `TaskService`（2,208 行）拆分为门面与核心写入 `TaskService`（865 行，保留全部 3 个构造器、包私有同步桥与 `@Scheduled`/`@SchedulerLock`）与 6 个包私有协作类：`TaskServiceSupport`（468 行）、`TaskQueryService`（363 行）、`TaskBatchAndRecurrenceService`（269 行）、`TaskListService`（251 行）、`TaskTagService`（197 行）、`TaskSettingsService`（168 行），零外部调用方改动。
+- 验证：阶段 4 完成后全量 `mvn test -Drequire.docker=true -B` 9 模块总计 **474 run / 0 failures / 0 errors / 2 skipped**（仅既有可选 Excel fixture 与实模评估用例），`mvn -DskipTests package -B` 构建成功。
+
 2027-01-02 全量代码审查 B 档尾项清理（已推送并部署至生产 `24f3a9f`）：
 - `F028`：从 `backend/pom.xml` 移除 `com.alibaba:easyexcel:3.3.4`（及其传递的旧版 `poi 4.1.2`），升级为 `org.apache.poi:poi`/`poi-ooxml:5.2.5`；在 `modules/platform` 新增 `SafeExcelIo`（OOXML/OLE2 魔数校验、`ZipSecureFile` 膨胀比与条目上限加固、SAX 流式读取与 `SXSSFWorkbook` 流式写出），迁移 `LedgerImportService`、`TaskImportParser`、`TaskEnhancementService` 及相关测试。
 - `F057` / `F047`：引入 `org.apache.httpcomponents.client5:httpclient5` 并在 `modules/platform` 新增 `SafeOutboundHttp`（自定义单次解析 `DnsResolver` 实现 IP Pinning，拦截私网/CGNAT/链路本地/元数据/IPv6 ULA/`::ffff:0:0/96` IPv4 映射/`64:ff9b::/96` NAT64，默认禁用重定向）；接入 `LlmGateway`（RestClient 与流式 `CloseableHttpClient`，受 `app.ai.allow-private-network` 控制）及 `PushHttp`。`NtfySender` 保留默认严格阻断回环，新增包级构造器供单测注入本地客户端。
@@ -123,7 +130,7 @@
 2. **前端聚合口径仍需继续收敛**：已保存工时使用服务端字段，`utils/calc.js` 保留未保存预览和页面周期聚合；后续跨域报表必须只使用服务端事实。
 3. **local-first 尚未扩展到后续领域**：账本已验证该模型，任务等未来领域仍需复用并重新验证同步契约。
 4. **生产运维需要持续证据**：恢复脚本已通过本地旧 schema 演练，仍需按季度在生产备份副本上执行并保存记录。
-5. **大型文件积累维护成本**：账本报表页面和账本服务已明显超出单文件易维护规模，需要在不改变业务契约的前提下按职责拆分。
+5. **大型文件积累维护成本**：后端 `LedgerBookService`（`F035`）、`TaskService`（`F052`）及 `TaskToolsConfiguration`（`F070`）已完成拆分，`F094` 边界与 SQL 表归属守护已收口；剩余大型文件债为前端 `LedgerReportsView.vue`（`F149`）和 `TaskWorkspaceView.vue`（`F137`），将在前端阶段 5–6 按职责渐进拆分。
 
 ---
 
