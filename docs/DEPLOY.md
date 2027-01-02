@@ -1,5 +1,16 @@
 # 部署说明
 
+## 2027-01-02 待发布变更说明（CR B 档清理：V78/V79 与 2C2G 精细内存参数）
+
+> 以下改动目前仅在本地 `main` 提交验证，**尚未推送或部署至生产**：
+
+- **数据库迁移**：
+  - `V78__task_feed_include_ledger.sql`：为 `task_setting` 新增 `feed_include_ledger BOOLEAN NOT NULL DEFAULT FALSE`（线上毫秒级元数据操作，默认关闭避免存量订阅突然暴露账本流水）。
+  - `V79__optimize_indexes_and_drop_redundant.sql`：均使用 `ALGORITHM=INPLACE, LOCK=NONE` 在线 DDL——重建 `agent_turn.idx_agent_turn_status_created`（覆盖 `pendingQueues()`）与 `ledger_category.idx_ledger_category_book_parent`（含 `deleted`），并清理 4 条经线上 `sys.schema_unused_indexes` 确认未命中且非外键支撑的冗余索引（`ledger_transaction.idx_ledger_transaction_user_date`、`idx_ledger_transaction_book_active_date`、`task.idx_task_user_updated`、`idx_task_user_order`）。
+- **2C2G 内存与线程调优（`F161`）**：
+  - 后端 `JAVA_OPTS`（`Dockerfile.backend`、`Dockerfile.backend.runtime`、`docker-compose.prod.yml`）收紧为：`-Xms128m -Xmx512m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=96m -XX:MaxDirectMemorySize=64m -Xss256k -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError`，`application.yml` 增加 `server.tomcat.threads.max: ${TOMCAT_MAX_THREADS:64}`、`accept-count: ${TOMCAT_ACCEPT_COUNT:64}`（随下次后端镜像发布生效）。
+  - `docker-compose.prod.yml` 中 `mysql` 命令追加 `--performance-schema=OFF --temptable-max-ram=67108864 --max-connections=80`（**注意**：为避免生产中断，线上 MySQL 未强行重启，该参数待下次计划维护窗口重建 MySQL 容器时生效）。
+
 ## 2027-01-02 移除飞书接入、全量代码审查修复与 P1/P2/P3 收口生产发布（af2d1e1）
 
 - 对应提交：`0bc5f25`、`d59a96a`、`7e980fc`、`2b954ee`、`c4f092e`、`c690a40`、`4a1d8a2`、`548279b`、`4f00e0e`、`3d5ddf2`、`fda214b`、`9348cd2`、`af2d1e1`（已推送至 `origin/main`），本轮为前后端 + 数据库（Flyway `V77`）+ 宿主机 Nginx/Compose 联合发布：
