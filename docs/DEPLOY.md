@@ -1,5 +1,16 @@
 # 部署说明
 
+## 2027-01-02 移除飞书接入与全量代码审查修复（变更准备，尚未推送/尚未部署）
+
+- 对应本地提交：`0bc5f25`、`d59a96a`、`7e980fc`、`2b954ee`、`c4f092e`、`c690a40`（无新增 Flyway DDL 迁移，保留历史 `V1`–`V76` 校验和兼容）。**本轮改动仅在本地提交，尚未推送远程仓库，也未在生产环境执行构建或重启。**
+- 后续发布到生产前须核对以下配置变化：
+  - **移除飞书配置依赖**：应用不再注册飞书 Webhook/日历/推送通道，生产 `.env` 中旧 `FEISHU_*` 变量可保留待确认后清理，历史数据库表保留不删。
+  - **附件持久化卷**：`deploy/docker-compose.yml` 与 `deploy/docker-compose.prod.yml` 新增 `attachments-data` 命名卷并注入 `TASK_ATTACHMENTS_DIR`，防止重建后端容器丢失附件。
+  - **生产必填项与端口/内存约束**：`deploy/docker-compose.prod.yml` 对密钥与数据库密码等变量启用 `:?` 必填校验，显式挂载 `443:443` 与证书目录，并设置容器 `mem_limit`；后端严格模式（`strict-secrets`）拒绝已知占位密钥，发布前确认 `.env` 中 `JWT_SECRET`、`TASK_SECRET_KEY` 等均为随机强密钥。
+  - **上传上限与转发头**：Spring Boot `multipart` 与 Nginx `client_max_body_size` 统一放宽至 `30MB`（单文件 `25MB`），后端开启 `server.forward-headers-strategy: native`。
+  - **Nginx 安全基线**：新增 `deploy/nginx-security-headers.conf` 并在所有包含 `add_header` 的 `location` 中引入以保留 HSTS 与安全响应头；开启 `server_tokens off`；`/api/v1/auth/` 与 `/oauth/register` 配置 `auth_limit` 限流；Agent SSE 路由关闭 `proxy_buffering`；Swagger/OpenAPI 公网路径默认 `return 404`；ntfy 80 端口跳转 HTTPS。`Dockerfile.frontend` 与 `Dockerfile.frontend.runtime` 已同步拷贝 `nginx-security-headers.conf`。
+  - **打包与健康检查**：`deploy/package.sh` 改用 `git archive` 避免混入未跟踪文件/密钥；5 份 Compose 文件的 MySQL 健康检查改为 `MYSQL_PWD=$$MYSQL_ROOT_PASSWORD` 避免密码进入进程参数；`.gitignore` 取消忽略 `/.github/` 并补充 `/backups/`、`*.tar.gz`、`deploy/radicale/users`；CI（`.github/workflows/phase0.yml`）补充前端 `npm test`、`typecheck`、`api:check`。
+
 ## 2027-01-01 全栈性能优化（一期–四期）与 2C2G 配置调优前后端联合发布（09673bb）
 
 - 提交 `cde03d2`、`7d58a75`、`ce7c3cc`、`ff1863e`、`012d53a`、`8378a82`、`09673bb` 已推送至远程 `origin/main`，本轮为前后端 + 数据库（Flyway `V76`）+ 宿主机 Nginx/Compose 联合发布：
