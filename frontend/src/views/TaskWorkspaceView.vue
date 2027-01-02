@@ -1635,6 +1635,10 @@ import { uuid } from "../utils/uuid.js";
 import { copyText } from "../utils/clipboard.js";
 import { useTaskFocusStore } from "../stores/taskFocus.js";
 import { useTaskDetailCollaboration } from "../composables/tasks/useTaskDetailCollaboration.js";
+import { useTaskQuickAdd } from "../composables/tasks/useTaskQuickAdd.js";
+import { useTaskRowDateEditor } from "../composables/tasks/useTaskRowDateEditor.js";
+import { useTaskBatchAndContext } from "../composables/tasks/useTaskBatchAndContext.js";
+import { useTaskSidebarOrganization } from "../composables/tasks/useTaskSidebarOrganization.js";
 import "../styles/task-workspace.css";
 import {
   DETAIL_REMINDER_PRESET_MINUTES,
@@ -1959,18 +1963,6 @@ const reminderOffsetModel = computed({ get: () => editorOpen.value ? draft.remin
 const remindLocalModel = computed({ get: () => editorOpen.value ? draft.remindLocal : quickReminder.remindLocal, set: (value) => { if (editorOpen.value) draft.remindLocal = value; else quickReminder.remindLocal = value; } });
 const dailyUntilDoneModel = computed({ get: () => editorOpen.value ? draft.dailyUntilDone : quickReminder.dailyUntilDone, set: (value) => { if (editorOpen.value) draft.dailyUntilDone = value; else quickReminder.dailyUntilDone = value; } });
 const priorityPopoverOpen = ref(false);
-const selectedIds = reactive(new Set());
-const deleteTaskConfirmOpen = ref(false);
-const deleteTaskBusy = ref(false);
-const deleteTaskTargets = ref([]);
-const deleteTaskMode = ref("single");
-const batchMode = computed(() => selectedIds.size > 0);
-const batchPriority = ref("NONE");
-const batchDueAt = ref("");
-const batchDueClear = ref(false);
-const batchListId = ref("");
-const batchTagIds = ref([]);
-const selectedTasks = computed(() => [...selectedIds].map(id => store.getTaskById(id)).filter(Boolean));
 const batchParentCandidates = computed(() => {
   const targets = selectedTasks.value;
   if (!targets.length || targets.some(task => task.parentId) || new Set(targets.map(task => task.listId)).size !== 1) return [];
@@ -2002,7 +1994,6 @@ const sections = reactive({ lists: true, filters: true, tags: true });
 const sectionDisplayModes = reactive({ filters: "SHOW", tags: "SHOW" });
 const sectionDisplayMenu = ref("");
 const groupCollapsed = reactive({});
-const organizationDrag = ref(null);
 const resolvingTaskConflict = ref(false);
 async function resolveTaskConflict(conflict, strategy) {
   resolvingTaskConflict.value = true;
@@ -2015,17 +2006,7 @@ async function resolveTaskConflict(conflict, strategy) {
     resolvingTaskConflict.value = false;
   }
 }
-const organizationDropTarget = ref("");
-const organizationDropPlacement = ref("");
-const organizationMenuOpen = ref(false);
-const organizationDialogOpen = ref(false);
-const organizationMenu = reactive({ open: false, kind: "", item: null, x: 0, y: 0 });
-const organizationDialog = reactive({ open: false, kind: "", item: null, name: "", color: "#2563eb", icon: "", parentId: "", groupId: "", newGroupName: "", newGroupIcon: "📁", newGroupColor: "#64748b", groupListIds: [], showInSmartLists: true, filter: {} });
 const folderDialogOpen = ref(false);
-const organizationIconPickerOpen = ref(false);
-const organizationIconTarget = ref("list");
-const organizationIconSearch = ref("");
-const organizationIconCategory = ref("all");
 const listViewOptions = [
   { value: "LIST", label: "列表", icon: List },
   { value: "KANBAN", label: "看板", icon: Columns3 },
@@ -2033,18 +2014,8 @@ const listViewOptions = [
 ];
 const filteredOrganizationIcons = computed(() => searchOrganizationIcons(organizationIconSearch.value, organizationIconCategory.value));
 const currentOrganizationIcon = computed(() => organizationIconTarget.value === "new-group" ? organizationDialog.newGroupIcon : organizationDialog.icon);
-const sidebarObjectPrefs = reactive({ pinnedSystem: [], hiddenSystem: [], conditionalSystem: [], pinnedLists: [], hiddenLists: [], pinnedTags: [], hiddenTags: [], pinnedFilters: [], hiddenFilters: [], displayModes: {} });
-const sidebarPrefsRevision = ref(0);
-let sidebarPrefsSave = Promise.resolve();
-let sidebarPrefsSaveTimer;
-let sidebarPrefsScope = "";
-let sidebarPrefsLoading = false;
-let sidebarPrefsPendingSave = false;
-let sidebarPrefsMutationVersion = 0;
 const listCopyOpen = ref(false);
 const listCopy = reactive({ source: null, name: "", mode: "ALL_PRESERVE", busy: false });
-const organizationConfirmOpen = ref(false);
-const organizationConfirmation = reactive({ action: "", item: null, title: "", message: "", confirmLabel: "确认", busy: false });
 const tagMergeOpen = ref(false);
 const tagMerge = reactive({ source: null, targetId: "", busy: false });
 const filterPreview = ref([]);
@@ -2178,13 +2149,6 @@ const inlineTitleDraft = ref("");
 const inlineTitleSaving = ref(false);
 const inlineRowTitleTaskId = ref("");
 const inlineRowTitleDraft = ref("");
-const rowDateTaskId = ref("");
-const rowDatePanel = reactive({ mode: "DATE", selectedDate: "", time: "", allDay: false, rangeStart: "", rangeEnd: "", rangeStartTime: "09:00", rangeEndTime: "10:00" });
-const rowDateAnchor = ref(null);
-const rowDateStyle = ref({});
-const rowDatePanelRef = ref(null);
-const rowTimeListOpen = ref(false);
-let rowDateObserver = null;
 const inlineDescriptionDraft = ref("");
 const inlineDescriptionError = ref("");
 const detailRichToolbarOpen = ref(false);
@@ -2405,10 +2369,6 @@ watch(() => store.accountScope, (scope) => {
 watch(() => currentViewScope(), () => {
   if (viewPreferencesScope.value === store.accountScope) loadViewPreferences();
 });
-const context = reactive({ open: false, x: 0, y: 0, task: null });
-const contextSubmenu = ref("");
-/** 习惯行右键菜单：任务页没有习惯专属的编辑面板，菜单只做今天这一天的动作 + 打开详情 */
-const habitContext = reactive({ open: false, x: 0, y: 0, habit: null });
 const habitLogTarget = ref(null);
 const {
   activities,
@@ -3066,6 +3026,490 @@ function showMoreGroupRows(key) {
 }
 const taskRowCache = new Map();
 const listGroups = computed(() => buildTaskListGroups(groups.value, openTasks.value, collapsedSubtaskIds.value, taskRowCache));
+const {
+  quickFlyoutAnchor,
+  quickDateToggleRef,
+  quickPanelMenuRef,
+  quickPanelStyle,
+  quickDateMenu,
+  quickTimeToggleRef,
+  quickReminderToggleRef,
+  quickReminderMenuRef,
+  quickReminderMenuStyle,
+  quickRepeatToggleRef,
+  quickRepeatMenuRef,
+  quickRepeatMenuStyle,
+  quickEndToggleRef,
+  quickEndMenuRef,
+  quickEndMenuStyle,
+  quickRepeatGroupOpen,
+  quickRepeatSnapshot,
+  quickEndPanel,
+  quickEndCountDraft,
+  quickEndCalendarMonth,
+  quickReminderRecent,
+  quickDefaultTime,
+  quickShowEndRow,
+  quickEndLabel,
+  quickEndCalendarTitle,
+  quickEndCalendarDays,
+  quickTimeOptions,
+  quickRepeatAnchorDate,
+  quickRepeatMenuOptions,
+  configuredQuickTime,
+  quickDefaultListId,
+  quickDefaultTaskFields,
+  applyQuickAddDefaults,
+  openBoardQuickAdd,
+  closeBoardQuickAdd,
+  openBoardAttachmentPicker,
+  selectBoardQuickAttachments,
+  closeBoardQuickAddOnOutsidePointer,
+  saveBoardQuickAdd,
+  quickReminderRecentStorageKey,
+  loadQuickReminderRecent,
+  rememberQuickReminderPreset,
+  quickFlyoutStyle,
+  positionQuickPanel,
+  stopQuickPanelObserver,
+  positionQuickBarFlyout,
+  stopQuickBarObserver,
+  stopQuickFlyoutObserver,
+  toggleQuickAction,
+  openQuickAttachmentPicker,
+  selectQuickPriority,
+  selectQuickList,
+  toggleQuickTagsDraft,
+  cancelQuickTags,
+  applyQuickTags,
+  updateQuickSuggestion,
+  handleQuickSuggestionKeydown,
+  selectQuickSuggestion,
+  convertQuickAddToNote,
+  openTaskTemplates,
+  applyQuickTaskTemplate,
+  selectQuickAttachments,
+  removeQuickAttachment,
+  removePendingQuickAttachment,
+  retryQuickAttachments,
+  moveQuickMonth,
+  isQuickDateSelected,
+  isQuickRangeEndpoint,
+  selectQuickCalendarDate,
+  applyQuickRangeStart,
+  applyQuickRangeEnd,
+  chooseQuickDatePreset,
+  setQuickAllDay,
+  setQuickDateMode,
+  selectQuickTime,
+  clearQuickTime,
+  applyQuickDateTime,
+  defaultQuickTime,
+  applyQuickDate,
+  applyQuickRepeat,
+  setQuickRepeatFrequency,
+  cancelQuickRepeat,
+  toggleQuickRepeatWeekday,
+  clearQuickDate,
+  applyQuickDatePanel,
+  clearQuickDatePanel,
+  onQuickReminderUpdate,
+  onQuickRepeatUpdate,
+  toggleQuickDateMenu,
+  toggleQuickRepeatGroup,
+  onQuickRepeatMenuSelect,
+  toggleQuickRepeatMonthDay,
+  selectQuickEndMode,
+  toggleQuickEndPanel,
+  moveQuickEndMonth,
+  pickQuickEndDate,
+  applyQuickEndCount,
+  cancelQuickEndCount,
+  applyQuickReminderDefaults,
+  selectQuickReminder,
+  applyQuickReminderCustom,
+  cancelQuickReminderCustom,
+  clearQuickReminders,
+  cancelQuickDraft,
+  createQuickAddTask,
+  quickAdd,
+  expandQuickAdd,
+  disposeQuickObservers
+} = useTaskQuickAdd({
+  store,
+  route,
+  localSettings,
+  groupBy,
+  noteLists,
+  quickTitle,
+  quickTitleInput,
+  quickSuggestion,
+  quickSuggestionIndex,
+  quickSuggestionOptions,
+  quickAttachmentInput,
+  quickAttachments,
+  quickAttachmentError,
+  quickAttachmentSelectionError,
+  pendingQuickAttachmentBatches,
+  quickAttachmentUploading,
+  quickAttachmentProgress,
+  quickDraft,
+  quickDraftDue,
+  quickDraftStart,
+  quickDraftAllDay,
+  quickDraftReminder,
+  quickParseError,
+  quickParsing,
+  quickSaving,
+  quickAddExpanded,
+  quickAction,
+  taskTemplatesOpen,
+  taskTemplateQuery,
+  quickTemplateDraft,
+  boardQuickAddOpen,
+  boardQuickAddInput,
+  boardQuickAddGroup,
+  boardQuickAddTitle,
+  boardQuickAttachmentInput,
+  boardQuickAddAttachments,
+  boardQuickAddError,
+  boardQuickAddSaving,
+  quickPriorityToggleRef,
+  quickPriorityMenuRef,
+  quickPriorityMenuStyle,
+  quickListToggleRef,
+  quickListMenuRef,
+  quickListMenuStyle,
+  quickMoreToggleRef,
+  quickMoreMenuRef,
+  quickMoreMenuStyle,
+  quickTagsMenuRef,
+  quickTagsMenuStyle,
+  quickListQuery,
+  quickTagsQuery,
+  quickTagsDraft,
+  quickEntry,
+  quickRepeat,
+  quickAddSettings,
+  quickRepeatError,
+  quickDateMode,
+  quickCalendarMonth,
+  quickRangeStart,
+  quickRangeEnd,
+  quickSelectedDate,
+  quickRangeStartTime,
+  quickRangeEndTime,
+  quickDateTime,
+  quickAddReminder,
+  quickDateContext,
+});
+const {
+  rowDateTaskId,
+  rowDatePanel,
+  rowDateAnchor,
+  rowDateStyle,
+  rowDatePanelRef,
+  rowTimeListOpen,
+  rowDateTarget,
+  rowDateMenu,
+  rowReminderToggleRef,
+  rowReminderMenuRef,
+  rowReminderMenuStyle,
+  rowRepeatToggleRef,
+  rowRepeatMenuRef,
+  rowRepeatMenuStyle,
+  rowEndToggleRef,
+  rowEndMenuRef,
+  rowEndMenuStyle,
+  rowRepeatGroupOpen,
+  rowEndPanel,
+  rowEndCountDraft,
+  rowEndCalendarMonth,
+  rowRepeatEditorOpen,
+  rowRepeatError,
+  rowRepeat,
+  rowReminderLoading,
+  rowReminderDirty,
+  rowReminderExisting,
+  rowReminderConfig,
+  rowReminderMenuOptions,
+  rowReminderSummary,
+  rowReminderRecentOptions,
+  rowReminderCustomPreview,
+  rowRepeatAnchorDate,
+  rowRepeatMenuOptions,
+  rowRepeatCalendarDays,
+  rowShowEndRow,
+  rowEndLabel,
+  rowEndCalendarTitle,
+  rowEndCalendarDays,
+  resetRowDateMenu,
+  openRowDateEditor,
+  closeRowDateEditor,
+  positionRowDatePanel,
+  setRowDateMode,
+  pickRowRangeStart,
+  pickRowRangeEnd,
+  chooseRowDatePreset,
+  selectRowDate,
+  selectRowTime,
+  clearRowTime,
+  clearRowDateFromPanel,
+  saveRowDate,
+  applyRowDatePanel,
+  closeRowDatePanelOnOutsidePointer,
+  closeRowDateMenuOnOutsidePointer,
+  loadRowReminders,
+  syncRowReminders,
+  selectRowReminder,
+  clearRowReminders,
+  applyRowReminderCustom,
+  cancelRowReminderCustom,
+  onRowRepeatMenuSelect,
+  applyRowRepeat,
+  cancelRowRepeat,
+  setRowRepeatFrequency,
+  toggleRowRepeatWeekday,
+  toggleRowRepeatMonthDay,
+  moveRowEndMonth,
+  toggleRowEndPanel,
+  selectRowEndMode,
+  applyRowEndCount,
+  cancelRowEndCount,
+  pickRowEndDate,
+  toggleRowDateMenu,
+  positionRowDateMenu,
+  stopRowFlyoutObserver,
+  disposeRowDateObservers
+} = useTaskRowDateEditor({
+  store,
+  quickCalendarMonth,
+  quickReminderRecent,
+  rememberQuickReminderPreset,
+  quickFlyoutStyle,
+});
+const {
+  context,
+  contextSubmenu,
+  habitContext,
+  habitPaneId,
+  habitPaneHabit,
+  selectedIds,
+  selectedTasks,
+  deleteTaskConfirmOpen,
+  deleteTaskBusy,
+  deleteTaskTargets,
+  deleteTaskMode,
+  batchMode,
+  batchPriority,
+  batchDueAt,
+  batchDueClear,
+  batchListId,
+  batchTagIds,
+  closeContext,
+  openContext,
+  setContextPriority,
+  moveContextTask,
+  toggleContextTag,
+  startContextFocus,
+  copyContextTaskLink,
+  openHabitPane,
+  closeHabitPane,
+  deleteTask,
+  cancelDeleteTasks,
+  confirmDeleteTasks,
+  resetBatchFields,
+  clearBatchSelection,
+  toggleSelected,
+  handleTaskContentClick,
+  handleTaskCheckClick,
+  habitDone,
+  habitStateToday,
+  habitSettled,
+  habitMissed,
+  habitStateLabel,
+  todayCheckinOf,
+  openHabitLog,
+  toggleHabitToday,
+  openHabitContext,
+  closeHabitContext,
+  toggleHabitFromContext,
+  skipHabitFromContext,
+  markHabitMissedFromContext,
+  openHabitLogForContext,
+  saveHabitLog,
+  deleteHabitFromContext,
+  applyBatch,
+  batchComplete,
+  batchDelete,
+  batchPin,
+  batchDuplicate,
+  openBatchStickyNote,
+  copyBatchTaskText,
+  startTaskDrag,
+  setTaskDragTarget,
+  setTaskGroupDragTarget,
+  manualTaskSortIndex,
+  dropTaskIntoGroup,
+  dropTask,
+  dropRowTask,
+  endTaskDrag
+} = useTaskBatchAndContext({
+  store,
+  focusStore,
+  router,
+  localSettings,
+  selectedTask,
+  closeDetail,
+  closeWorkspaceMenus,
+  detailMoreOpen,
+  detailMoreSection,
+  openTaskRow,
+  toggleComplete,
+  groups,
+  listGroups,
+  groupBy,
+  sort,
+  dragged,
+  dragOverTask,
+  dragOverGroupKey,
+  dragOverPlacement,
+  habitLogTarget,
+  closeListActivity,
+});
+const {
+  organizationDrag,
+  organizationDropTarget,
+  organizationDropPlacement,
+  organizationMenuOpen,
+  organizationDialogOpen,
+  organizationMenu,
+  organizationDialog,
+  organizationIconPickerOpen,
+  organizationIconTarget,
+  organizationIconSearch,
+  organizationIconCategory,
+  sidebarObjectPrefs,
+  sidebarPrefsRevision,
+  organizationConfirmOpen,
+  organizationConfirmation,
+  previewListItems,
+  listsInGroup,
+  persistSidebarSections,
+  loadSidebarSections,
+  loadSectionDisplayModes,
+  sectionDisplayOptions,
+  isSectionDisplayed,
+  toggleSectionDisplayMenu,
+  setSectionDisplayMode,
+  sidebarObjectPrefsKey,
+  persistSidebarObjectPrefs,
+  loadSidebarObjectPrefs,
+  sidebarPreferencesPayload,
+  persistLocalSidebarPreferences,
+  applySidebarPreferences,
+  scheduleSidebarPreferencesSave,
+  loadSidebarPreferences,
+  objectPreferenceKey,
+  objectIdentity,
+  displayOptionKey,
+  displayOptionsFor,
+  getDisplayOption,
+  setDisplayOption,
+  isPinnedObject,
+  isHiddenObject,
+  setObjectVisibility,
+  toggleHiddenObject,
+  updateFilterPinned,
+  setFilterPinned,
+  togglePinnedObject,
+  openOrganizationDialog,
+  createList,
+  createTag,
+  handleListFolderChange,
+  stageNewListGroup,
+  cancelNewListGroup,
+  openOrganizationIconPicker,
+  selectOrganizationIcon,
+  openOrganizationMenu,
+  isInboxColorList,
+  editInboxFromSystemMenu,
+  editOrganization,
+  organizationPath,
+  shareOrganization,
+  editListGroup,
+  createChildTag,
+  createFilter,
+  openListCopy,
+  confirmListCopy,
+  openTagMerge,
+  confirmTagMerge,
+  filterPayload,
+  groupListSelected,
+  closeOtherFilterSelect,
+  toggleFilterGroup,
+  toggleFilterList,
+  toggleFilterTag,
+  setFilterDueRange,
+  setFilterDateEndpoint,
+  toggleFilterPinned,
+  duplicateFilter,
+  matchesFilterDraft,
+  previewFilterDraft,
+  saveOrganization,
+  requestOrganizationConfirmation,
+  requestArchiveList,
+  requestDeleteOrganization,
+  requestDissolveListGroup,
+  confirmOrganizationAction,
+  deleteOrganization,
+  updateDropMarker,
+  clearDropMarker,
+  endOrganizationDrag,
+  startOrganizationDrag,
+  setOrganizationDropPosition,
+  isDropBefore,
+  isDropAfter,
+  handleSortableDragOver,
+  handleGroupDragOver,
+  handleListRootDragOver,
+  handleListDragOver,
+  handleOrganizationDragOver,
+  handleListDragLeave,
+  dropListOnList,
+  handleSidebarDrop,
+  commitListDrop,
+  mergeTagPair,
+  dropOrganization,
+  dropOrganizationRoot,
+  dropGroup,
+  loadFilters,
+  clearSidebarPrefsTimer
+} = useTaskSidebarOrganization({
+  store,
+  route,
+  router,
+  filters,
+  sections,
+  sectionDisplayModes,
+  sectionDisplayMenu,
+  activeLists,
+  sidebarLists,
+  sortedListGroups,
+  listCopy,
+  listCopyOpen,
+  tagMerge,
+  tagMergeOpen,
+  mergeTargets,
+  folderDialogOpen,
+  filterPreview,
+  filterListAllSelected,
+  filterDateOptions,
+  tagOpenCount,
+  itemCount,
+  persistListGroupState,
+});
+watch(() => store.accountScope, () => { loadSidebarObjectPrefs(); loadSidebarSections(); loadSectionDisplayModes(); void loadSidebarPreferences(); });
 provide("taskRowHelpers", {
   isNoteTask,
   printDescription,
@@ -3124,8 +3568,6 @@ const searchCountdowns = computed(() => (isSearchRoute.value
   ? (store.countdowns || []).filter((item) => matchCountdown(item, searchCriteria.value, {}))
   : []));
 /** 任务页/搜索页右栏当前查看的习惯（点习惯行进入，和习惯页右侧详情一致） */
-const habitPaneId = ref("");
-const habitPaneHabit = computed(() => (habitPaneId.value ? store.habits.find((item) => item.publicId === habitPaneId.value) || null : null));
 const detailPresentation = computed(() => taskDetailPresentation({
   mobile: isMobileSidebar.value,
   workspaceView: activeWorkspaceView.value,
@@ -3225,16 +3667,6 @@ watch(
   },
   { immediate: true },
 );
-function openHabitPane(habit) {
-  if (!habit) return;
-  selectedTask.value = null;
-  editorOpen.value = false;
-  closeListActivity();
-  habitPaneId.value = habit.publicId;
-}
-function closeHabitPane() {
-  habitPaneId.value = "";
-}
 const completedLimit = ref(5);
 function showMoreCompleted() { completedLimit.value = Math.min(completedTasks.value.length, completedLimit.value + 5); }
 function loadMoreCompletedOnScroll(event) {
@@ -3384,143 +3816,6 @@ function saveSearchAsFilter() {
 function listName(id) {
   const list = store.lists.find((item) => item.publicId === id);
   return list?.systemKey === "INBOX" ? "收集箱" : list?.name || "收集箱";
-}
-
-function configuredQuickTime() {
-  const configured = quickAddSettings.value.defaultDueTime;
-  if (!configured || configured === "NONE") return "";
-  if (configured === "NEXT_HOUR") return nextWholeHour().slice(11, 16);
-  return /^\d{2}:\d{2}$/.test(configured) ? configured : "";
-}
-
-function quickDefaultListId() {
-  if (route.name === "tasks-list") return route.params.publicId || store.inbox?.publicId || "";
-  if (quickAddSettings.value.defaultListId && store.lists.some(item => item.publicId === quickAddSettings.value.defaultListId && !item.archived)) return quickAddSettings.value.defaultListId;
-  return store.inbox?.publicId || "";
-}
-
-function quickDefaultTaskFields(dateOverride = null) {
-  const contextDate = dateOverride || quickDateContext.value || (quickAddSettings.value.defaultDueDate === "TODAY" ? new Date() : null);
-  if (!contextDate) return { dueAt: "", allDay: false };
-  return { dueAt: `${localDateKey(contextDate)}T00:00`, allDay: true };
-}
-
-function applyQuickAddDefaults() {
-  const defaults = quickDefaultTaskFields();
-  Object.assign(quickEntry, {
-    dueAt: defaults.dueAt,
-    startAt: "",
-    allDay: defaults.allDay,
-    dateSelected: Boolean(defaults.dueAt),
-    priority: localSettings.defaultPriority !== "NONE" ? localSettings.defaultPriority : "NONE",
-    prioritySelected: localSettings.defaultPriority !== "NONE",
-    listId: quickDefaultListId(),
-    listSelected: Boolean(quickDefaultListId()),
-    tagIds: [],
-  });
-  if (localSettings.defaultDate === "NONE") {
-    quickEntry.dueAt = "";
-    quickEntry.allDay = false;
-    quickEntry.dateSelected = false;
-  }
-  quickSelectedDate.value = quickEntry.dueAt ? quickEntry.dueAt.slice(0, 10) : "";
-  quickDateTime.value = "";
-}
-
-function openBoardQuickAdd(group) {
-  quickAddExpanded.value = false;
-  quickAction.value = "";
-  quickFlyoutAnchor.value = null;
-  boardQuickAddGroup.value = group;
-  boardQuickAddTitle.value = "";
-  applyQuickAddDefaults();
-  Object.assign(quickAddReminder, { enabled: false, presets: [], amount: 1, unit: "DAY", time: "09:00", dailyUntilDone: false });
-  Object.assign(quickRepeat, createQuickRepeatState());
-  quickRepeatError.value = "";
-  quickRangeStart.value = "";
-  quickRangeEnd.value = "";
-  if (groupBy.value === "list" && String(group.key).startsWith("list:")) {
-    const listId = String(group.key).slice("list:".length);
-    quickEntry.listId = listId === "no-list" ? store.inbox?.publicId || "" : listId;
-    quickEntry.listSelected = true;
-  } else if (groupBy.value === "priority") {
-    quickEntry.priority = String(group.key).slice("priority:".length) || "NONE";
-    quickEntry.prioritySelected = true;
-  } else if (groupBy.value === "tag") {
-    const tagId = String(group.key).slice("tag:".length);
-    if (tagId && tagId !== "no-tag") quickEntry.tagIds = [tagId];
-  } else if (groupBy.value === "time") {
-    const dayOffset = { overdue: -1, today: 0, later: 1 }[group.key];
-    if (dayOffset !== undefined) {
-      const groupDate = addDays(new Date(), dayOffset);
-      const groupDefaults = quickDefaultTaskFields(groupDate);
-      quickEntry.dueAt = groupDefaults.dueAt;
-      quickEntry.allDay = groupDefaults.allDay;
-      quickEntry.dateSelected = Boolean(groupDefaults.dueAt);
-      quickSelectedDate.value = groupDefaults.dueAt ? groupDefaults.dueAt.slice(0, 10) : "";
-    }
-  }
-  boardQuickAddOpen.value = true;
-  nextTick(() => {
-    const input = Array.isArray(boardQuickAddInput.value) ? boardQuickAddInput.value[0] : boardQuickAddInput.value;
-    input?.focus();
-  });
-}
-
-function closeBoardQuickAdd() {
-  boardQuickAddOpen.value = false;
-  boardQuickAddError.value = "";
-  boardQuickAddAttachments.value = [];
-  quickFlyoutAnchor.value = null;
-  cancelQuickDraft();
-}
-
-function openBoardAttachmentPicker() {
-  boardQuickAttachmentInput.value?.click();
-}
-
-function selectBoardQuickAttachments(event) {
-  const files = Array.from(event.target.files || []);
-  event.target.value = "";
-  const { accepted } = validateQuickAttachmentFiles(files);
-  boardQuickAddAttachments.value.push(...accepted.map(file => ({ id: uuid(), file, name: file.name, size: file.size })));
-}
-
-function closeBoardQuickAddOnOutsidePointer(event) {
-  if (boardQuickAddOpen.value && !event.target.closest?.(".clone-board-quick-inline, .clone-inline-board-column-head, .clone-quick-action-panel, .clone-quick-flyout")) closeBoardQuickAdd();
-}
-
-async function saveBoardQuickAdd() {
-  const titleText = boardQuickAddTitle.value.trim();
-  if (!titleText || boardQuickAddSaving.value) return;
-  boardQuickAddSaving.value = true;
-  boardQuickAddError.value = "";
-  try {
-    const dueAt = quickEntry.dueAt ? new Date(quickEntry.dueAt).toISOString() : "";
-    const reminderConfig = { ...quickAddReminder, presets: [...quickAddReminder.presets] };
-    const reminderPayloads = quickReminderPayloads({ dueAt, allDay: quickEntry.allDay, config: reminderConfig });
-    if (quickAddReminder.enabled && !dueAt) throw new Error("提醒需要先设置任务日期");
-    const saved = await store.create({
-      title: titleText,
-      listId: quickEntry.listId || store.inbox?.publicId || "",
-      priority: quickEntry.prioritySelected ? quickEntry.priority : "NONE",
-      dueAt,
-      allDay: quickEntry.allDay,
-      tagIds: [...quickEntry.tagIds],
-      rrule: buildQuickRepeatRule(quickRepeat) || "",
-    });
-    if (saved?.publicId && boardQuickAddAttachments.value.length) {
-      const result = await uploadQuickAttachments(saved.publicId, boardQuickAddAttachments.value, apiUploadTaskAttachment);
-      if (result.error) message.warning("任务已添加，但部分附件上传失败");
-    }
-    for (const reminderPayload of reminderPayloads) await apiCreateTaskReminder(saved.publicId, reminderPayload);
-    closeBoardQuickAdd();
-    message.success("任务已添加");
-  } catch (error) {
-    boardQuickAddError.value = error?.response?.data?.detail || error?.message || "任务新增失败";
-  } finally {
-    boardQuickAddSaving.value = false;
-  }
 }
 
 function tagName(id) {
@@ -4119,13 +4414,6 @@ function toggleSection(key) {
   sections[key] = !sections[key];
   persistSidebarSections();
 }
-function closeContext() {
-  context.open = false;
-  context.task = null;
-  contextSubmenu.value = "";
-  organizationMenuOpen.value = false;
-  sectionDisplayMenu.value = "";
-}
 function closeWorkspaceMenus() {
   moreOpen.value = false;
   listOptionsOpen.value = false;
@@ -4267,64 +4555,6 @@ async function toggleChecklistItem(task, item) {
   const updated = await store.update(task, { checklist });
   if (!wasCompleted) playCompleteSound(localSettings.completeSound);
   if (selectedTask.value?.publicId === task.publicId) selectedTask.value = updated;
-}
-function openContext(task, event) {
-  if (!task) return;
-  context.task = task;
-  contextSubmenu.value = "";
-  context.x = Math.max(8, Math.min(event.clientX, window.innerWidth - 290));
-  const menuHeight = Math.min(window.innerHeight * 0.8, 680);
-  context.y = Math.max(8, Math.min(event.clientY, window.innerHeight - menuHeight - 8));
-  context.open = true;
-}
-async function setContextPriority(priority) {
-  const task = context.task;
-  closeContext();
-  if (task) await store.update(task, { priority });
-}
-async function moveContextTask(list) {
-  const task = context.task;
-  closeContext();
-  if (task && list.publicId !== task.listId) await store.update(task, { listId: list.publicId });
-}
-async function toggleContextTag(tag) {
-  const task = context.task;
-  if (!task) return;
-  const current = task.tagIds || [];
-  const tagIds = current.includes(tag.publicId)
-    ? current.filter((id) => id !== tag.publicId)
-    : [...current, tag.publicId];
-  try {
-    const updated = await store.update(task, { tagIds });
-    context.task = updated;
-    message.success(current.includes(tag.publicId) ? `已移除标签 ${tag.name}` : `已添加标签 ${tag.name}`);
-  } catch (error) {
-    message.error(error?.response?.data?.detail || error?.message || "标签更新失败");
-  }
-}
-async function startContextFocus() {
-  const task = context.task;
-  closeContext();
-  if (!task) return;
-  try {
-    await focusStore.start({ taskId: task.publicId });
-    await router.push("/tasks/focus");
-  } catch (error) {
-    message.error(error?.response?.data?.detail || error?.message || "无法开始专注");
-  }
-}
-async function copyContextTaskLink() {
-  const task = context.task;
-  if (!task) return;
-  const url = new URL("/tasks/all", window.location.origin);
-  url.searchParams.set("task", task.publicId);
-  try {
-    await copyText(url.href);
-    closeContext();
-    message.success("任务链接已复制");
-  } catch {
-    message.warning("复制失败，请检查浏览器剪贴板权限");
-  }
 }
 function closeDetailMoreOnOutsidePointer(event) {
   if (detailMoreOpen.value && !event.target.closest?.(".clone-detail-footer")) {
@@ -4848,473 +5078,6 @@ async function saveInlineRowTitle(task) {
   } catch (error) {
     store.error = error?.response?.data?.detail || error?.message || "标题保存失败";
   }
-}
-function openRowDateEditor(task, anchorEl = null) {
-  if (rowDateTaskId.value === task.publicId) {
-    closeRowDateEditor();
-    return;
-  }
-  rowDateTaskId.value = task.publicId;
-  rowDateAnchor.value = anchorEl;
-  rowTimeListOpen.value = false;
-  const due = task.dueAt ? new Date(task.dueAt) : null;
-  const allDay = Boolean(task.allDay);
-  rowDatePanel.mode = isRangeValue(task.startAt, task.dueAt) ? "RANGE" : "DATE";
-  rowDatePanel.selectedDate = due ? localDateKey(due) : "";
-  rowDatePanel.time = due && !allDay ? toLocal(task.dueAt).slice(11, 16) : "";
-  rowDatePanel.allDay = allDay || !due;
-  rowDatePanel.rangeStart = task.startAt ? localDateKey(new Date(task.startAt)) : "";
-  rowDatePanel.rangeEnd = due ? localDateKey(due) : "";
-  if (task.startAt && due) {
-    rowDatePanel.rangeStartTime = toLocal(task.startAt).slice(11, 16);
-    rowDatePanel.rangeEndTime = toLocal(task.dueAt).slice(11, 16);
-  }
-  const monthBase = due || new Date();
-  quickCalendarMonth.value = new Date(monthBase.getFullYear(), monthBase.getMonth(), 1);
-  syncQuickRepeatFromRule(rowRepeat, task.rrule || "", task.recurrenceAnchor || "DUE_DATE");
-  rowRepeatEditorOpen.value = false;
-  resetRowDateMenu();
-  void loadRowReminders(task);
-  nextTick(positionRowDatePanel);
-}
-function closeRowDateEditor() {
-  rowDateTaskId.value = "";
-  rowDateAnchor.value = null;
-  rowDateObserver?.disconnect();
-  rowDateObserver = null;
-  resetRowDateMenu();
-}
-function positionRowDatePanel() {
-  rowDateObserver?.disconnect();
-  rowDateObserver = null;
-  const panel = rowDatePanelRef.value;
-  if (!panel) return;
-  const width = 378;
-  const height = panel.offsetHeight || 560;
-  const rect = rowDateAnchor.value?.getBoundingClientRect();
-  const left = rect ? Math.max(12, Math.min(rect.left, window.innerWidth - width - 12)) : Math.max(12, (window.innerWidth - width) / 2);
-  const below = rect ? rect.bottom + 6 : 120;
-  const top = below + height <= window.innerHeight - 12 ? below : Math.max(12, Math.min((rect?.top || below) - height - 6, window.innerHeight - height - 12));
-  rowDateStyle.value = { position: "fixed", top: `${top}px`, left: `${left}px`, width: `${width}px` };
-  rowDateObserver = new ResizeObserver(positionRowDatePanel);
-  rowDateObserver.observe(panel);
-}
-function setRowDateMode(mode) {
-  rowDatePanel.mode = mode;
-  if (mode === "RANGE") {
-    rowDatePanel.allDay = false;
-    // 切到时间段时用当前到期日兜底开始日，结束留给用户点
-    if (!rowDatePanel.rangeStart) rowDatePanel.rangeStart = rowDatePanel.rangeEnd || rowDatePanel.selectedDate;
-    return;
-  }
-  rowDatePanel.rangeStart = "";
-  rowDatePanel.rangeEnd = "";
-}
-function pickRowRangeStart(key) {
-  rowDatePanel.rangeStart = key;
-  if (!rowDatePanel.rangeEnd || rowDatePanel.rangeEnd < key) rowDatePanel.rangeEnd = key;
-}
-function pickRowRangeEnd(key) {
-  if (rowDatePanel.rangeStart && key < rowDatePanel.rangeStart) {
-    rowDatePanel.rangeEnd = rowDatePanel.rangeStart;
-    rowDatePanel.rangeStart = key;
-    return;
-  }
-  rowDatePanel.rangeEnd = key;
-}
-function chooseRowDatePreset(preset) {
-  const now = new Date();
-  const date = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  if (preset === "TOMORROW") date.setDate(date.getDate() + 1);
-  if (preset === "NEXT_WEEK") {
-    const daysUntilNextMonday = ((8 - date.getDay()) % 7) || 7;
-    date.setDate(date.getDate() + daysUntilNextMonday);
-  }
-  if (preset === "NEXT_MONTH") date.setMonth(date.getMonth() + 1, 1);
-  const key = localDateKey(date);
-  quickCalendarMonth.value = new Date(date.getFullYear(), date.getMonth(), 1);
-  if (rowDatePanel.mode === "RANGE") {
-    rowDatePanel.rangeStart = key;
-    rowDatePanel.rangeEnd = "";
-  } else rowDatePanel.selectedDate = key;
-}
-function selectRowDate(key) {
-  if (rowDatePanel.mode !== "RANGE") {
-    rowDatePanel.selectedDate = key;
-    return;
-  }
-  if (!rowDatePanel.rangeStart || rowDatePanel.rangeEnd) {
-    rowDatePanel.rangeStart = key;
-    rowDatePanel.rangeEnd = "";
-    return;
-  }
-  if (key < rowDatePanel.rangeStart) {
-    rowDatePanel.rangeStart = key;
-    rowDatePanel.rangeEnd = "";
-  } else rowDatePanel.rangeEnd = key;
-}
-function selectRowTime(time) {
-  rowDatePanel.time = time;
-  rowDatePanel.allDay = false;
-  rowTimeListOpen.value = false;
-}
-function clearRowTime() {
-  rowDatePanel.time = "";
-  rowDatePanel.allDay = true;
-}
-function clearRowDateFromPanel() {
-  const task = store.tasks.find(item => item.publicId === rowDateTaskId.value);
-  closeRowDateEditor();
-  if (task) void saveRowDate(task, "", { startAt: "", allDay: false });
-}
-async function applyRowDatePanel() {
-  const task = store.tasks.find(item => item.publicId === rowDateTaskId.value);
-  if (!task) {
-    closeRowDateEditor();
-    return;
-  }
-  const rule = buildQuickRepeatRule(rowRepeat);
-  const anchor = rule ? (rowRepeat.mode === "COMPLETION_DATE" ? "COMPLETION_DATE" : "DUE_DATE") : "";
-  let newDueAt = "";
-  if (rowDatePanel.mode === "RANGE") {
-    if (!rowDatePanel.rangeStart || !rowDatePanel.rangeEnd) {
-      store.error = "请选择有效的开始和结束日期";
-      return;
-    }
-    const startAt = new Date(`${rowDatePanel.rangeStart}T${rowDatePanel.allDay ? "00:00" : (rowDatePanel.rangeStartTime || "09:00")}`).toISOString();
-    newDueAt = new Date(`${rowDatePanel.rangeEnd}T${rowDatePanel.allDay ? "00:00" : (rowDatePanel.rangeEndTime || "10:00")}`).toISOString();
-    if (newDueAt <= startAt) {
-      store.error = "请选择有效的开始和结束日期";
-      return;
-    }
-    await saveRowDate(task, newDueAt, { startAt, allDay: rowDatePanel.allDay, rrule: rule, recurrenceAnchor: anchor });
-  } else {
-    if (!rowDatePanel.selectedDate) {
-      store.error = "请选择日期";
-      return;
-    }
-    newDueAt = new Date(`${rowDatePanel.selectedDate}T${rowDatePanel.time || "00:00"}`).toISOString();
-    await saveRowDate(task, newDueAt, { startAt: "", allDay: !rowDatePanel.time, rrule: rule, recurrenceAnchor: anchor });
-  }
-  await syncRowReminders(task.publicId, newDueAt, rowDatePanel.mode === "RANGE" ? rowDatePanel.allDay : !rowDatePanel.time);
-  closeRowDateEditor();
-}
-async function saveRowDate(task, dueAt = "", extra = {}) {
-  try {
-    await store.update(task, { dueAt, allDay: extra.allDay ?? false, ...extra });
-    rowDateTaskId.value = "";
-  } catch (error) {
-    store.error = error?.response?.data?.detail || error?.message || "日期更新失败";
-  }
-}
-function closeRowDatePanelOnOutsidePointer(event) {
-  if (!rowDateTaskId.value) return;
-  if (event.target.closest?.(".clone-row-date-panel, .clone-quick-flyout, [data-row-date-trigger]")) return;
-  closeRowDateEditor();
-}
-function closeRowDateMenuOnOutsidePointer(event) {
-  if (!rowDateMenu.value) return;
-  if (event.target.closest?.(".clone-quick-flyout, .clone-date-prop-trigger, .clone-date-prop-clear, .clone-date-time-list")) return;
-  resetRowDateMenu();
-}
-
-/* ---- 行内日期弹层：提醒（复用快添预设浮层与任务提醒 API） ---- */
-const rowDateMenu = ref("");
-const rowReminderToggleRef = ref(null);
-const rowReminderMenuRef = ref(null);
-const rowReminderMenuStyle = ref({});
-const rowRepeatToggleRef = ref(null);
-const rowRepeatMenuRef = ref(null);
-const rowRepeatMenuStyle = ref({});
-const rowEndToggleRef = ref(null);
-const rowEndMenuRef = ref(null);
-const rowEndMenuStyle = ref({});
-const rowRepeatGroupOpen = ref("");
-const rowEndPanel = ref("");
-const rowEndCountDraft = ref(10);
-const rowEndCalendarMonth = ref(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
-const rowRepeatEditorOpen = ref(false);
-const rowRepeatError = ref("");
-const rowRepeat = reactive(createQuickRepeatState());
-const rowReminderLoading = ref(false);
-const rowReminderDirty = ref(false);
-const rowReminderExisting = ref([]);
-const rowReminderConfig = reactive({ presets: [], amount: 1, unit: "DAY", time: "09:00" });
-let rowFlyoutObserver = null;
-function resetRowDateMenu() {
-  rowDateMenu.value = "";
-  rowTimeListOpen.value = false;
-  rowEndPanel.value = "";
-  stopRowFlyoutObserver();
-}
-let rowReminderLoadSeq = 0;
-async function loadRowReminders(task) {
-  rowReminderExisting.value = [];
-  rowReminderConfig.presets = [];
-  rowReminderDirty.value = false;
-  if (!store.online || !task?.publicId) return;
-  const seq = ++rowReminderLoadSeq;
-  const taskId = task.publicId;
-  rowReminderLoading.value = true;
-  try {
-    const reminders = await apiListTaskReminders(taskId);
-    if (seq !== rowReminderLoadSeq || rowDateTarget.value?.publicId !== taskId) return;
-    rowReminderExisting.value = reminders || [];
-    rowReminderConfig.presets = (reminders || []).map(reminder => reminderPresetFromTask(reminder, task.dueAt)).filter(Boolean);
-  } catch { /* 读取失败时按无提醒展示，保存日期不受影响 */ }
-  finally { if (seq === rowReminderLoadSeq) rowReminderLoading.value = false; }
-}
-async function syncRowReminders(taskPublicId, dueAt, allDay) {
-  if (!rowReminderDirty.value) return;
-  if (!store.online) { store.error = "提醒需要联网保存"; return; }
-  for (const reminder of rowReminderExisting.value) {
-    try { await apiDeleteTaskReminder(taskPublicId, reminder.publicId, reminder.revision); }
-    catch (error) { store.error = error?.response?.data?.detail || error?.message || "提醒更新失败"; return; }
-  }
-  rowReminderExisting.value = [];
-  if (rowReminderConfig.presets.length && dueAt) {
-    for (const preset of rowReminderConfig.presets) {
-      let payloads = [];
-      try {
-        payloads = quickReminderPayloads({ dueAt, allDay, config: { enabled: true, presets: [preset], amount: rowReminderConfig.amount, unit: rowReminderConfig.unit, time: rowReminderConfig.time } });
-      } catch { store.error = "部分提醒与新日期不兼容，已跳过该提醒"; continue; }
-      for (const payload of payloads) {
-        try { rowReminderExisting.value.push(await apiCreateTaskReminder(taskPublicId, payload)); }
-        catch (error) { store.error = error?.response?.data?.detail || error?.message || "提醒保存失败"; return; }
-      }
-    }
-  }
-}
-function selectRowReminder(preset) {
-  rowReminderDirty.value = true;
-  const selected = rowReminderConfig.presets.includes(preset);
-  rowReminderConfig.presets = selected
-    ? rowReminderConfig.presets.filter(value => value !== preset)
-    : [...rowReminderConfig.presets, preset];
-  if (!selected) rememberQuickReminderPreset(preset);
-  if (preset === "CUSTOM" && !selected) {
-    rowReminderConfig.amount = 1;
-    rowReminderConfig.unit = rowDatePanel.allDay ? "DAY" : "MINUTE";
-  }
-}
-function clearRowReminders() {
-  rowReminderDirty.value = true;
-  rowReminderConfig.presets = [];
-}
-function applyRowReminderCustom() {
-  rowReminderDirty.value = true;
-  const amount = Math.max(1, Math.round(Number(rowReminderConfig.amount) || 1));
-  rowReminderConfig.amount = amount;
-  const encoded = `CUSTOM:${amount}:${rowReminderConfig.unit}`;
-  rowReminderConfig.presets = rowReminderConfig.presets.map(value => value === "CUSTOM" ? encoded : value);
-  if (!rowReminderConfig.presets.includes(encoded)) rowReminderConfig.presets = [...rowReminderConfig.presets, encoded];
-  rememberQuickReminderPreset(encoded);
-}
-function cancelRowReminderCustom() {
-  rowReminderConfig.presets = rowReminderConfig.presets.filter(value => value !== "CUSTOM");
-}
-const rowReminderMenuOptions = computed(() => getQuickReminderOptions(rowDatePanel.allDay).map(option => ({ ...option, label: rowDatePanel.allDay && option.value !== "CUSTOM" ? `${option.label} (${rowReminderConfig.time})` : option.label })));
-const rowReminderSummary = computed(() => rowReminderConfig.presets.map(value => quickReminderPresetLabel(value, rowDatePanel.allDay, rowReminderConfig.time)).join("、"));
-const rowReminderValidPreset = value => {
-  if (/^CUSTOM:(\d+):(MINUTE|HOUR|DAY|WEEK)$/.test(value)) return rowDatePanel.allDay ? !value.endsWith(":MINUTE") && !value.endsWith(":HOUR") : true;
-  return rowDatePanel.allDay ? ["TODAY", "1_DAY", "2_DAY", "3_DAY", "1_WEEK"].includes(value) : ["ON_TIME", "5_MIN", "30_MIN", "1_HOUR", "1_DAY"].includes(value);
-};
-const rowReminderRecentOptions = computed(() => quickReminderRecent.value
-  .filter(value => value !== "CUSTOM" && rowReminderValidPreset(value) && !rowReminderMenuOptions.value.some(option => option.value === value))
-  .map(value => ({ value, label: quickReminderPresetLabel(value, rowDatePanel.allDay, rowReminderConfig.time) })));
-const rowReminderCustomPreview = computed(() => {
-  const key = rowDatePanel.selectedDate || rowDatePanel.rangeEnd;
-  if (!key) return "";
-  const base = rowDatePanel.allDay ? new Date(`${key}T00:00:00`) : new Date(`${key}T${rowDatePanel.time || "09:00"}`);
-  if (Number.isNaN(base.getTime())) return "";
-  const amount = Math.max(1, Number(rowReminderConfig.amount) || 1);
-  if (rowDatePanel.allDay) {
-    base.setDate(base.getDate() - amount * (rowReminderConfig.unit === "WEEK" ? 7 : 1));
-    const [hours, minutes] = String(rowReminderConfig.time).split(":").map(Number);
-    base.setHours(hours || 0, minutes || 0, 0, 0);
-  } else {
-    base.setMinutes(base.getMinutes() - amount * ({ MINUTE: 1, HOUR: 60, DAY: 1440, WEEK: 10080 }[rowReminderConfig.unit] || 1));
-  }
-  return `将于 ${new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(base)} 提醒`;
-});
-
-/* ---- 行内日期弹层：重复（复用快添重复菜单/自定义面板/结束重复） ---- */
-const rowRepeatAnchorDate = computed(() => {
-  const task = store.tasks.find(item => item.publicId === rowDateTaskId.value);
-  const key = rowDatePanel.selectedDate || rowDatePanel.rangeEnd || (task?.dueAt ? localDateKey(new Date(task.dueAt)) : "");
-  const parsed = key ? new Date(`${key}T00:00:00`) : new Date();
-  return Number.isNaN(parsed.getTime()) ? new Date() : parsed;
-});
-const rowRepeatMenuOptions = computed(() => {
-  const preset = rowRepeat.preset;
-  const date = rowRepeatAnchorDate.value;
-  const weekdayText = QUICK_WEEKDAY_TEXT[date.getDay()];
-  const monthDay = date.getDate();
-  const month = date.getMonth() + 1;
-  return [
-    { key: "none", label: "不重复", kind: "preset", value: "", active: !preset },
-    { key: "DAILY", label: "每天", kind: "preset", value: "DAILY", active: preset === "DAILY" },
-    { key: "WEEKLY", label: `每周（${weekdayText}）`, kind: "preset", value: "WEEKLY", active: preset === "WEEKLY" },
-    { key: "MONTHLY", label: `每月（${monthDay}日）`, kind: "preset", value: "MONTHLY", active: preset === "MONTHLY" },
-    { key: "YEARLY", label: `每年（${month}月${monthDay}日）`, kind: "preset", value: "YEARLY", active: preset === "YEARLY" },
-    { key: "group-workday", label: "工作日", isGroup: true },
-    { key: "WORKDAY", label: "每周工作日（周一至五）", kind: "preset", value: "WORKDAY", active: preset === "WORKDAY", child: true, groupKey: "group-workday" },
-    { key: "LEGAL_WORKDAY", label: "法定工作日", kind: "preset", value: "LEGAL_WORKDAY", active: preset === "LEGAL_WORKDAY", child: true, groupKey: "group-workday" },
-    { key: "group-holiday", label: "节假日", isGroup: true },
-    { key: "WEEKEND", label: "每周末", kind: "preset", value: "WEEKEND", active: preset === "WEEKEND", child: true, groupKey: "group-holiday" },
-    { key: "LEGAL_HOLIDAY", label: "法定节假日", kind: "preset", value: "LEGAL_HOLIDAY", active: preset === "LEGAL_HOLIDAY", child: true, groupKey: "group-holiday" },
-    { key: "group-lunar", label: "农历重复", isGroup: true },
-    { key: "LUNAR_MONTHLY", label: `农历每月（${monthDay}日）`, kind: "preset", value: "LUNAR_MONTHLY", active: preset === "LUNAR_MONTHLY", child: true, groupKey: "group-lunar" },
-    { key: "LUNAR_YEARLY", label: `农历每年（${month}月${monthDay}日）`, kind: "preset", value: "LUNAR_YEARLY", active: preset === "LUNAR_YEARLY", child: true, groupKey: "group-lunar" },
-    { key: "separator-2", separator: true },
-    { key: "CUSTOM", label: "自定义", kind: "custom", active: preset === "CUSTOM" },
-  ];
-});
-function onRowRepeatMenuSelect(option) {
-  if (!option || option.separator || option.isGroup) return;
-  if (option.kind === "custom") {
-    resetRowDateMenu();
-    if (!["CUSTOM", "LUNAR_MONTHLY", "LUNAR_YEARLY"].includes(rowRepeat.preset)) rowRepeat.preset = "CUSTOM";
-    rowRepeatEditorOpen.value = true;
-    return;
-  }
-  const value = option.value;
-  if (!value) {
-    Object.assign(rowRepeat, createQuickRepeatState());
-  } else {
-    rowRepeat.preset = value;
-    const anchor = rowRepeatAnchorDate.value;
-    if (value === "WEEKLY") rowRepeat.weekdays = [DAY_CODES[(anchor.getDay() + 6) % 7]];
-    if (value === "MONTHLY") {
-      rowRepeat.monthMode = "DATE";
-      rowRepeat.monthDays = [anchor.getDate()];
-      rowRepeat.lastDay = false;
-    }
-    if (value === "YEARLY") {
-      rowRepeat.monthMode = "DATE";
-      rowRepeat.month = anchor.getMonth() + 1;
-      rowRepeat.monthDays = [anchor.getDate()];
-      rowRepeat.lastDay = false;
-    }
-    if (value === "LUNAR_MONTHLY") rowRepeat.lunarDay = Math.min(30, anchor.getDate());
-    if (value === "LUNAR_YEARLY") {
-      rowRepeat.lunarMonth = Math.min(12, anchor.getMonth() + 1);
-      rowRepeat.lunarDay = Math.min(30, anchor.getDate());
-    }
-  }
-  rowRepeatError.value = "";
-  resetRowDateMenu();
-}
-function applyRowRepeat() {
-  rowRepeatError.value = quickRepeatValidation(rowRepeat);
-  if (rowRepeatError.value) return;
-  rowRepeatEditorOpen.value = false;
-}
-function cancelRowRepeat() {
-  const task = store.tasks.find(item => item.publicId === rowDateTaskId.value);
-  syncQuickRepeatFromRule(rowRepeat, task?.rrule || "", task?.recurrenceAnchor || "DUE_DATE");
-  rowRepeatError.value = "";
-  rowRepeatEditorOpen.value = false;
-}
-function setRowRepeatFrequency(event) {
-  rowRepeat.frequency = event.target.value;
-  if (rowRepeat.frequency === "YEARLY" && rowRepeat.monthMode === "WORKDAY") rowRepeat.monthMode = "DATE";
-}
-function toggleRowRepeatWeekday(day) {
-  const selected = rowRepeat.weekdays.includes(day) ? rowRepeat.weekdays.filter(item => item !== day) : [...rowRepeat.weekdays, day];
-  rowRepeat.weekdays = DAY_CODES.filter(code => selected.includes(code));
-}
-function toggleRowRepeatMonthDay(day) {
-  const selected = rowRepeat.monthDays.includes(day) ? rowRepeat.monthDays.filter(value => value !== day) : [...rowRepeat.monthDays, day];
-  rowRepeat.monthDays = selected.sort((a, b) => a - b);
-  rowRepeat.lastDay = false;
-}
-const rowRepeatCalendarDays = computed(() => {
-  const date = rowRepeatAnchorDate.value;
-  const year = date.getFullYear();
-  const monthIndex = rowRepeat.frequency === "YEARLY" ? Number(rowRepeat.month || 1) - 1 : date.getMonth();
-  const first = new Date(year, monthIndex, 1);
-  const offset = (first.getDay() + 6) % 7;
-  return [...Array(offset).fill(null), ...Array.from({ length: new Date(year, monthIndex + 1, 0).getDate() }, (_, index) => index + 1)];
-});
-const rowShowEndRow = computed(() => Boolean(buildQuickRepeatRule(rowRepeat)));
-const rowEndLabel = computed(() => {
-  if (rowRepeat.endMode === "UNTIL" && rowRepeat.until) return `直到 ${rowRepeat.until}`;
-  if (rowRepeat.endMode === "COUNT") return `${Math.max(1, Number(rowRepeat.count) || 1)} 次重复`;
-  return "永不结束";
-});
-const rowEndCalendarTitle = computed(() => new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "long" }).format(rowEndCalendarMonth.value));
-const rowEndCalendarDays = computed(() => calendarMonthDays(rowEndCalendarMonth.value).map(day => ({ ...day, selected: rowRepeat.endMode === "UNTIL" && rowRepeat.until === day.key })));
-function moveRowEndMonth(offset) {
-  rowEndCalendarMonth.value = new Date(rowEndCalendarMonth.value.getFullYear(), rowEndCalendarMonth.value.getMonth() + offset, 1);
-}
-function toggleRowEndPanel(panel) {
-  rowEndPanel.value = rowEndPanel.value === panel ? "" : panel;
-}
-function selectRowEndMode(mode) {
-  rowRepeat.endMode = mode;
-  resetRowDateMenu();
-}
-function applyRowEndCount() {
-  rowRepeat.endMode = "COUNT";
-  rowRepeat.count = Math.max(1, Number(rowEndCountDraft.value) || 1);
-  resetRowDateMenu();
-}
-function cancelRowEndCount() {
-  rowEndCountDraft.value = Math.max(1, Number(rowRepeat.count) || 10);
-  rowEndPanel.value = "";
-}
-function pickRowEndDate(dayKey) {
-  rowRepeat.endMode = "UNTIL";
-  rowRepeat.until = dayKey;
-  resetRowDateMenu();
-}
-function toggleRowDateMenu(menu) {
-  rowDateMenu.value = rowDateMenu.value === menu ? "" : menu;
-  if (!rowDateMenu.value) {
-    stopRowFlyoutObserver();
-    return;
-  }
-  rowTimeListOpen.value = false;
-  rowEndPanel.value = "";
-  if (menu === "repeat") rowRepeatGroupOpen.value = QUICK_REPEAT_GROUPS[rowRepeat.preset] || "";
-  if (menu === "end") {
-    const anchor = rowRepeat.until ? new Date(`${rowRepeat.until}T00:00:00`) : rowRepeatAnchorDate.value;
-    rowEndCalendarMonth.value = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
-    rowEndCountDraft.value = Math.max(1, Number(rowRepeat.count) || 10);
-  }
-  nextTick(() => positionRowDateMenu(menu));
-}
-function rowFlyoutToggleFor(menu) {
-  if (menu === "reminder") return rowReminderToggleRef.value;
-  if (menu === "repeat") return rowRepeatToggleRef.value;
-  if (menu === "end") return rowEndToggleRef.value;
-  return null;
-}
-function rowFlyoutMenuFor(menu) {
-  if (menu === "reminder") return rowReminderMenuRef.value;
-  if (menu === "repeat") return rowRepeatMenuRef.value;
-  if (menu === "end") return rowEndMenuRef.value;
-  return null;
-}
-function applyRowFlyoutPosition(menu) {
-  const style = quickFlyoutStyle(rowFlyoutToggleFor(menu), rowFlyoutMenuFor(menu));
-  if (menu === "reminder") rowReminderMenuStyle.value = style;
-  else if (menu === "repeat") rowRepeatMenuStyle.value = style;
-  else if (menu === "end") rowEndMenuStyle.value = style;
-}
-function positionRowDateMenu(menu) {
-  rowFlyoutObserver?.disconnect();
-  rowFlyoutObserver = null;
-  const target = rowFlyoutMenuFor(menu);
-  if (!target) return;
-  rowFlyoutObserver = new ResizeObserver(() => applyRowFlyoutPosition(menu));
-  rowFlyoutObserver.observe(target);
-  applyRowFlyoutPosition(menu);
-}
-function stopRowFlyoutObserver() {
-  rowFlyoutObserver?.disconnect();
-  rowFlyoutObserver = null;
 }
 function switchWorkspaceView(view) {
   closeWorkspaceMenus();
@@ -5966,815 +5729,6 @@ function closeAttributePopoversOnOutsidePointer(event) {
   if (event.target.closest?.(".clone-toolbar-popover, .clone-date-popover-shell, .task-date-time-popover, .clone-quick-flyout, .clone-detail-tool[aria-label='设置日期'], .clone-detail-repeat-tool, .clone-detail-priority-tool")) return;
   closeAttributePopovers();
 }
-function toggleQuickAction(action, anchorEl = null) {
-  quickFlyoutAnchor.value = anchorEl;
-  const nextAction = quickAction.value === action ? "" : action;
-  quickAction.value = nextAction;
-  if (nextAction !== "date" && nextAction !== "repeat") {
-    stopQuickPanelObserver();
-    return;
-  }
-  if (nextAction === "date") {
-    const selected = quickEntry.dueAt ? new Date(quickEntry.dueAt) : new Date();
-    quickSelectedDate.value = quickEntry.dueAt ? localDateKey(selected)
-      : quickEntry.dateSelected ? "" : quickDateContext.value ? localDateKey(quickDateContext.value) : quickAddSettings.value.defaultDueDate === "TODAY" ? localDateKey(selected) : "";
-    quickCalendarMonth.value = new Date(selected.getFullYear(), selected.getMonth(), 1);
-    quickDateTime.value = quickEntry.dueAt && !quickEntry.allDay ? toLocal(quickEntry.dueAt).slice(11, 16) : "";
-    quickRangeStart.value = quickEntry.startAt ? localDateKey(new Date(quickEntry.startAt)) : "";
-    quickRangeEnd.value = quickEntry.startAt && quickEntry.dueAt ? localDateKey(new Date(quickEntry.dueAt)) : "";
-    if (quickEntry.startAt) {
-      quickDateMode.value = "RANGE";
-      quickRangeStartTime.value = toLocal(quickEntry.startAt).slice(11, 16);
-      quickRangeEndTime.value = toLocal(quickEntry.dueAt).slice(11, 16);
-    }
-  }
-  nextTick(positionQuickPanel);
-}
-
-function openQuickAttachmentPicker() {
-  quickAction.value = "";
-  quickAttachmentInput.value?.click();
-}
-
-function selectQuickPriority(value) {
-  quickEntry.priority = value;
-  quickEntry.prioritySelected = true;
-  quickAction.value = "";
-}
-function selectQuickList(publicId) {
-  quickEntry.listId = publicId;
-  quickEntry.listSelected = true;
-  quickListQuery.value = "";
-  quickAction.value = "";
-}
-function toggleQuickTagsDraft(publicId) {
-  const list = quickTagsDraft.value;
-  const index = list.indexOf(publicId);
-  if (index >= 0) list.splice(index, 1);
-  else list.push(publicId);
-}
-function cancelQuickTags() {
-  quickTagsDraft.value = [];
-  quickTagsQuery.value = "";
-  quickAction.value = "";
-}
-function applyQuickTags() {
-  quickEntry.tagIds = [...quickTagsDraft.value];
-  quickTagsDraft.value = [];
-  quickTagsQuery.value = "";
-  quickAction.value = "";
-}
-let quickBarObserver = null;
-const quickFlyoutAnchor = ref(null);
-const quickDateToggleRef = ref(null);
-const quickPanelMenuRef = ref(null);
-const quickPanelStyle = ref({});
-let quickPanelObserver = null;
-function quickFlyoutToggleFallback(name) {
-  if (name === "priority") return quickPriorityToggleRef.value;
-  if (name === "list") return quickListToggleRef.value;
-  if (name === "more" || name === "tags") return quickMoreToggleRef.value;
-  return null;
-}
-function positionQuickPanel() {
-  quickPanelObserver?.disconnect();
-  quickPanelObserver = null;
-  const menu = quickPanelMenuRef.value;
-  if (!menu) return;
-  const toggle = quickFlyoutAnchor.value || quickDateToggleRef.value;
-  quickPanelStyle.value = quickFlyoutStyle(toggle, menu, 378);
-  quickPanelObserver = new ResizeObserver(() => {
-    quickPanelStyle.value = quickFlyoutStyle(quickFlyoutAnchor.value || quickDateToggleRef.value, quickPanelMenuRef.value, 378);
-  });
-  quickPanelObserver.observe(menu);
-}
-function stopQuickPanelObserver() {
-  quickPanelObserver?.disconnect();
-  quickPanelObserver = null;
-}
-function quickBarMenuRefs(name) {
-  const toggle = quickFlyoutAnchor.value || quickFlyoutToggleFallback(name);
-  if (name === "priority") return { toggle, menu: quickPriorityMenuRef.value, style: quickPriorityMenuStyle };
-  if (name === "list") return { toggle, menu: quickListMenuRef.value, style: quickListMenuStyle };
-  if (name === "more") return { toggle, menu: quickMoreMenuRef.value, style: quickMoreMenuStyle };
-  if (name === "tags") return { toggle, menu: quickTagsMenuRef.value, style: quickTagsMenuStyle };
-  return null;
-}
-function applyQuickBarPosition(name) {
-  const target = quickBarMenuRefs(name);
-  if (!target) return;
-  target.style.value = quickFlyoutStyle(target.toggle, target.menu, name === "list" ? 264 : name === "tags" ? 300 : 224);
-}
-function positionQuickBarFlyout(name) {
-  quickBarObserver?.disconnect();
-  quickBarObserver = null;
-  const menu = quickBarMenuRefs(name)?.menu;
-  if (!menu) return;
-  quickBarObserver = new ResizeObserver(() => applyQuickBarPosition(name));
-  quickBarObserver.observe(menu);
-  applyQuickBarPosition(name);
-}
-function stopQuickBarObserver() {
-  quickBarObserver?.disconnect();
-  quickBarObserver = null;
-}
-
-function updateQuickSuggestion(event) {
-  quickSuggestion.value = quickAddTokenAtCaret(quickTitle.value, event.target.selectionStart);
-  quickSuggestionIndex.value = 0;
-}
-function handleQuickSuggestionKeydown(event) {
-  if (!quickSuggestion.value || !quickSuggestionOptions.value.length) return;
-  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-    event.preventDefault();
-    const delta = event.key === "ArrowDown" ? 1 : -1;
-    quickSuggestionIndex.value = (quickSuggestionIndex.value + delta + quickSuggestionOptions.value.length) % quickSuggestionOptions.value.length;
-  } else if (event.key === "Enter") {
-    event.preventDefault();
-    selectQuickSuggestion(quickSuggestionOptions.value[quickSuggestionIndex.value]);
-  } else if (event.key === "Escape") {
-    event.preventDefault();
-    quickSuggestion.value = null;
-  }
-}
-function selectQuickSuggestion(option) {
-  const token = quickSuggestion.value;
-  if (!token || !option) return;
-  if (token.kind === "priority") {
-    quickEntry.priority = option.value;
-    quickEntry.prioritySelected = true;
-  } else if (token.kind === "tag") {
-    if (!quickEntry.tagIds.includes(option.value)) quickEntry.tagIds.push(option.value);
-  } else if (token.kind === "list") {
-    quickEntry.listId = option.value;
-    quickEntry.listSelected = true;
-  }
-  quickTitle.value = replaceQuickAddToken(quickTitle.value, token);
-  quickSuggestion.value = null;
-  nextTick(() => quickTitleInput.value?.focus());
-}
-function convertQuickAddToNote() {
-  const noteList = noteLists.value[0];
-  if (!noteList) return message.warning("请先创建笔记清单，再转换为笔记");
-  quickEntry.listId = noteList.publicId;
-  quickEntry.listSelected = true;
-  quickEntry.priority = "NONE";
-  quickEntry.prioritySelected = true;
-  Object.assign(quickRepeat, createQuickRepeatState());
-  quickRepeatError.value = "";
-  quickAction.value = "";
-  message.success(`新内容将添加至笔记清单“${noteList.name}”`);
-}
-function openTaskTemplates() {
-  quickAction.value = "";
-  taskTemplateQuery.value = "";
-  taskTemplatesOpen.value = true;
-}
-function applyQuickTaskTemplate(template) {
-  quickTemplateDraft.value = {
-    description: template.description || "",
-    checklist: template.checklist.map((title, sortOrder) => ({ title, completed: false, sortOrder })),
-  };
-  const titleText = template.templateName || template.title;
-  if (quickFlyoutAnchor.value) {
-    boardQuickAddTitle.value = titleText;
-  } else {
-    quickTitle.value = titleText;
-    quickAddExpanded.value = true;
-    nextTick(() => quickTitleInput.value?.focus());
-  }
-  taskTemplatesOpen.value = false;
-}
-
-function selectQuickAttachments(event) {
-  const files = Array.from(event.target.files || []);
-  event.target.value = "";
-  const { accepted, rejected } = validateQuickAttachmentFiles(files);
-  quickAttachments.value.push(...accepted.map(file => ({ id: uuid(), file, name: file.name, size: file.size })));
-  quickAttachmentSelectionError.value = rejected.map(item => `${item.file.name}：${item.reason}`).join("；");
-}
-
-function removeQuickAttachment(id) {
-  quickAttachments.value = quickAttachments.value.filter(item => item.id !== id);
-  if (!quickAttachments.value.length) quickAttachmentSelectionError.value = "";
-}
-
-function removePendingQuickAttachment(batchId, attachmentId) {
-  pendingQuickAttachmentBatches.value = pendingQuickAttachmentBatches.value
-    .map(batch => batch.id === batchId ? { ...batch, attachments: batch.attachments.filter(item => item.id !== attachmentId) } : batch)
-    .filter(batch => batch.attachments.length);
-  if (!pendingQuickAttachmentBatches.value.length) quickAttachmentError.value = "";
-}
-
-async function retryQuickAttachments() {
-  if (!pendingQuickAttachmentBatches.value.length || quickAttachmentUploading.value) return;
-  if (!store.online) {
-    quickAttachmentError.value = "当前离线，附件待联网后重试";
-    return;
-  }
-  quickAttachmentUploading.value = true;
-  quickAttachmentError.value = "";
-  quickAttachmentProgress.value = 0;
-  try {
-    for (const batch of [...pendingQuickAttachmentBatches.value]) {
-      await store.syncNow();
-      const syncedTask = store.tasks.find(item => item.publicId === batch.taskId);
-      if (!syncedTask || Number(syncedTask.revision || 0) <= 0) throw new Error("任务尚未同步到服务端，请稍后重试");
-      const total = batch.attachments.length;
-      const result = await uploadQuickAttachments(batch.taskId, batch.attachments, apiUploadTaskAttachment, (index, percent) => {
-        quickAttachmentProgress.value = Math.round(((index + percent / 100) / total) * 100);
-      });
-      if (result.remaining.length) {
-        pendingQuickAttachmentBatches.value = pendingQuickAttachmentBatches.value.map(value => value.id === batch.id ? { ...value, attachments: result.remaining } : value);
-      } else {
-        pendingQuickAttachmentBatches.value = pendingQuickAttachmentBatches.value.filter(value => value.id !== batch.id);
-      }
-      if (result.error) throw result.error;
-    }
-    quickAttachmentError.value = "";
-  } catch (error) {
-    quickAttachmentError.value = error?.response?.data?.detail || error?.message || "附件上传失败";
-  } finally {
-    quickAttachmentUploading.value = false;
-    if (!pendingQuickAttachmentBatches.value.length) quickAttachmentProgress.value = 0;
-  }
-}
-
-function moveQuickMonth(offset) {
-  quickCalendarMonth.value = new Date(quickCalendarMonth.value.getFullYear(), quickCalendarMonth.value.getMonth() + offset, 1);
-}
-
-function isQuickDateSelected(key) {
-  if (quickDateMode.value === "DATE") return key === quickSelectedDate.value;
-  return key === quickRangeStart.value || key === quickRangeEnd.value;
-}
-
-function isQuickRangeEndpoint(key) {
-  return quickDateMode.value === "RANGE" && Boolean(quickRangeStart.value && quickRangeEnd.value && key >= quickRangeStart.value && key <= quickRangeEnd.value);
-}
-
-function selectQuickCalendarDate(key) {
-  quickSelectedDate.value = key;
-  if (quickDateMode.value !== "RANGE") return;
-  // 时间段模式下日历端点由 pickRangeDay 单独回写，这里只在没有开始日时兜底
-  if (!quickRangeStart.value) quickRangeStart.value = key;
-}
-function applyQuickRangeStart(key) {
-  quickRangeStart.value = key;
-  if (quickRangeEnd.value && quickRangeEnd.value < key) quickRangeEnd.value = "";
-}
-function applyQuickRangeEnd(key) {
-  if (quickRangeStart.value && key < quickRangeStart.value) {
-    quickRangeEnd.value = quickRangeStart.value;
-    quickRangeStart.value = key;
-    return;
-  }
-  quickRangeEnd.value = key;
-}
-
-function chooseQuickDatePreset(preset) {
-  const now = new Date();
-  const date = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  if (preset === "TOMORROW") date.setDate(date.getDate() + 1);
-  if (preset === "NEXT_WEEK") {
-    const daysUntilNextMonday = ((8 - date.getDay()) % 7) || 7;
-    date.setDate(date.getDate() + daysUntilNextMonday);
-  }
-  if (preset === "NEXT_MONTH") date.setMonth(date.getMonth() + 1, 1);
-  const key = localDateKey(date);
-  quickCalendarMonth.value = new Date(date.getFullYear(), date.getMonth(), 1);
-  if (quickDateMode.value === "RANGE") {
-    quickRangeStart.value = key;
-    quickRangeEnd.value = "";
-  } else quickSelectedDate.value = key;
-}
-
-function setQuickAllDay(allDay) {
-  quickEntry.allDay = allDay;
-  if (allDay) {
-    quickAddReminder.unit = "DAY";
-  }
-  if (quickAddReminder.presets.length) {
-    const portableCustoms = quickAddReminder.presets.filter(value => /^CUSTOM:\d+:(DAY|WEEK)$/.test(value));
-    quickAddReminder.presets = [allDay ? "TODAY" : "30_MIN", ...portableCustoms];
-  }
-}
-
-function setQuickDateMode(mode) {
-  quickDateMode.value = mode;
-  if (mode === "RANGE") {
-    setQuickAllDay(false);
-    // 开始日先用当前选中的到期日兜底，结束日留给用户点
-    if (!quickRangeStart.value) quickRangeStart.value = quickSelectedDate.value || (quickEntry.dueAt ? localDateKey(new Date(quickEntry.dueAt)) : "");
-    return;
-  }
-  quickRangeStart.value = "";
-  quickRangeEnd.value = "";
-}
-
-function selectQuickTime(time) {
-  quickEntry.allDay = false;
-  quickDateTime.value = time;
-  applyQuickDateTime();
-  quickDateMenu.value = "";
-  stopQuickFlyoutObserver();
-}
-
-function clearQuickTime() {
-  quickDateTime.value = "";
-  quickEntry.allDay = true;
-  if (quickEntry.dueAt) {
-    const date = new Date(quickEntry.dueAt);
-    date.setHours(0, 0, 0, 0);
-    quickEntry.dueAt = toLocal(date);
-  }
-}
-
-function applyQuickDateTime() {
-  const key = quickSelectedDate.value || (quickEntry.dueAt ? localDateKey(new Date(quickEntry.dueAt)) : localDateKey(new Date()));
-  const time = quickEntry.allDay ? "00:00" : quickDateTime.value;
-  if (!time) quickEntry.allDay = true;
-  quickEntry.dueAt = `${key}T${time || "00:00"}`;
-  quickEntry.dateSelected = true;
-}
-
-function defaultQuickTime() {
-  return configuredQuickTime() || "00:00";
-}
-
-function applyQuickDate() {
-  if (quickDateMode.value === "RANGE") {
-    const rangeStart = `${quickRangeStart.value}T${quickEntry.allDay ? "00:00" : (quickRangeStartTime.value || "09:00")}`;
-    const rangeEnd = `${quickRangeEnd.value}T${quickEntry.allDay ? "00:00" : (quickRangeEndTime.value || "10:00")}`;
-    if (!quickRangeStart.value || !quickRangeEnd.value || rangeEnd <= rangeStart) {
-      quickParseError.value = "请选择有效的开始和结束日期";
-      return;
-    }
-    quickEntry.startAt = rangeStart;
-    quickEntry.dueAt = rangeEnd;
-    if (!quickEntry.allDay) quickEntry.allDay = false;
-  } else {
-    if (!quickSelectedDate.value && !quickEntry.dueAt) {
-      quickParseError.value = "请选择日期";
-      return;
-    }
-    applyQuickDateTime();
-    quickEntry.startAt = "";
-  }
-  quickEntry.dateSelected = true;
-  quickParseError.value = "";
-  quickAction.value = "";
-}
-
-function applyQuickRepeat() {
-  quickRepeatError.value = quickRepeatValidation(quickRepeat);
-  if (quickRepeatError.value) return;
-  quickAction.value = "";
-}
-
-function setQuickRepeatFrequency(event) {
-  quickRepeat.frequency = event.target.value;
-  if (quickRepeat.frequency === "YEARLY" && quickRepeat.monthMode === "WORKDAY") quickRepeat.monthMode = "DATE";
-}
-
-function cancelQuickRepeat() {
-  if (quickRepeatSnapshot.value) Object.assign(quickRepeat, quickRepeatSnapshot.value);
-  quickRepeatError.value = "";
-  quickAction.value = "";
-}
-
-function toggleQuickRepeatWeekday(day) {
-  const selected = quickRepeat.weekdays.includes(day) ? quickRepeat.weekdays.filter(item => item !== day) : [...quickRepeat.weekdays, day];
-  quickRepeat.weekdays = DAY_CODES.filter(code => selected.includes(code));
-}
-
-function clearQuickDate() {
-  Object.assign(quickEntry, { dueAt: "", startAt: "", allDay: false, dateSelected: true });
-  quickSelectedDate.value = "";
-  quickRangeStart.value = "";
-  quickRangeEnd.value = "";
-  quickAddReminder.enabled = false;
-  quickAction.value = "";
-}
-
-/* ---------- 快捷添加的日期面板：与详情栏共用 TaskDatePanel ---------- */
-const quickDefaultTime = computed(() => configuredQuickTime());
-function applyQuickDatePanel(payload) {
-  if (!payload?.dueAt) return;
-  quickEntry.dueAt = payload.dueAt;
-  quickEntry.startAt = payload.startAt || "";
-  quickEntry.allDay = Boolean(payload.allDay);
-  quickEntry.dateSelected = true;
-  quickParseError.value = "";
-  quickAction.value = "";
-}
-function clearQuickDatePanel() {
-  Object.assign(quickEntry, { dueAt: "", startAt: "", allDay: false, dateSelected: true });
-  Object.assign(quickAddReminder, { enabled: false, presets: [], amount: 1, unit: "DAY", time: "09:00", dailyUntilDone: false });
-  Object.assign(quickRepeat, createQuickRepeatState());
-  quickParseError.value = "";
-  quickAction.value = "";
-}
-function onQuickReminderUpdate(payload) {
-  if (!payload) return;
-  Object.assign(quickAddReminder, {
-    presets: [...payload.presets],
-    amount: payload.amount,
-    unit: payload.unit,
-    time: payload.time,
-    dailyUntilDone: payload.dailyUntilDone,
-    enabled: payload.enabled,
-  });
-}
-function onQuickRepeatUpdate(payload) {
-  if (!payload) return;
-  syncQuickRepeatFromRule(quickRepeat, payload.rrule, payload.recurrenceAnchor);
-}
-
-const QUICK_WEEKDAY_TEXT = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-const QUICK_REPEAT_GROUPS = { WORKDAY: "group-workday", LEGAL_WORKDAY: "group-workday", WEEKEND: "group-holiday", LEGAL_HOLIDAY: "group-holiday", LUNAR_MONTHLY: "group-lunar", LUNAR_YEARLY: "group-lunar" };
-const QUICK_REMINDER_RECENT_KEY = "salary-sync.quickReminderRecent";
-const quickDateMenu = ref("");
-const quickTimeToggleRef = ref(null);
-const quickReminderToggleRef = ref(null);
-const quickReminderMenuRef = ref(null);
-const quickReminderMenuStyle = ref({});
-const quickRepeatToggleRef = ref(null);
-const quickRepeatMenuRef = ref(null);
-const quickRepeatMenuStyle = ref({});
-const quickEndToggleRef = ref(null);
-const quickEndMenuRef = ref(null);
-const quickEndMenuStyle = ref({});
-const quickRepeatGroupOpen = ref("");
-const quickRepeatSnapshot = ref(null);
-const quickEndPanel = ref("");
-const quickEndCountDraft = ref(10);
-const quickEndCalendarMonth = ref(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
-function quickReminderRecentStorageKey() {
-  return scopedStorageKey(QUICK_REMINDER_RECENT_KEY, store.accountScope);
-}
-function loadQuickReminderRecent() {
-  try {
-    const raw = JSON.parse(localStorage.getItem(quickReminderRecentStorageKey()) || "[]");
-    return Array.isArray(raw) ? raw.filter(value => typeof value === "string") : [];
-  } catch {
-    return [];
-  }
-}
-const quickReminderRecent = ref(loadQuickReminderRecent());
-function rememberQuickReminderPreset(preset) {
-  if (!preset || preset === "CUSTOM") return;
-  quickReminderRecent.value = [preset, ...quickReminderRecent.value.filter(value => value !== preset)].slice(0, 5);
-  try { localStorage.setItem(quickReminderRecentStorageKey(), JSON.stringify(quickReminderRecent.value)); } catch { /* 忽略存储失败 */ }
-}
-const quickShowEndRow = computed(() => Boolean(buildQuickRepeatRule(quickRepeat)));
-const quickEndLabel = computed(() => {
-  if (quickRepeat.endMode === "UNTIL" && quickRepeat.until) return `直到 ${quickRepeat.until}`;
-  if (quickRepeat.endMode === "COUNT") return `${Math.max(1, Number(quickRepeat.count) || 1)} 次重复`;
-  return "永不结束";
-});
-const quickEndCalendarTitle = computed(() => new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "long" }).format(quickEndCalendarMonth.value));
-const quickEndCalendarDays = computed(() => calendarMonthDays(quickEndCalendarMonth.value).map(day => ({ ...day, selected: quickRepeat.endMode === "UNTIL" && quickRepeat.until === day.key })));
-const quickTimeOptions = computed(() => Array.from({ length: 48 }, (_, index) => `${String(Math.floor(index / 2)).padStart(2, "0")}:${index % 2 ? "30" : "00"}`));
-function quickFlyoutStyle(toggle, menu, minWidth = 224) {
-  if (!toggle || !menu) return {};
-  const rect = toggle.getBoundingClientRect();
-  const menuHeight = Math.min(menu.scrollHeight || 240, 320);
-  const popover = toggle.closest(".task-date-time-popover");
-  const popRect = popover?.getBoundingClientRect();
-  const menuWidth = Math.max(rect.width, minWidth);
-  const spaceRight = popRect ? window.innerWidth - popRect.right - 12 : 0;
-  if (popRect && spaceRight >= menuWidth + 8) {
-    const top = Math.max(12, Math.min(rect.top - 6, window.innerHeight - menuHeight - 12));
-    return { position: "fixed", top: `${top}px`, left: `${popRect.right + 8}px`, width: `${menuWidth}px` };
-  }
-  const spaceBelow = window.innerHeight - rect.bottom - 12;
-  const top = spaceBelow >= menuHeight ? rect.bottom + 4 : Math.max(12, rect.top - Math.min(menuHeight, spaceBelow) - 4);
-  return { position: "fixed", top: `${Math.max(12, Math.min(top, window.innerHeight - menuHeight - 12))}px`, left: `${rect.left}px`, width: `${menuWidth}px` };
-}
-let quickFlyoutObserver = null;
-function quickFlyoutToggleFor(menu) {
-  if (quickFlyoutAnchor.value) return quickFlyoutAnchor.value;
-  if (menu === "reminder") return quickReminderToggleRef.value;
-  if (menu === "repeat") return quickRepeatToggleRef.value;
-  if (menu === "end") return quickEndToggleRef.value;
-  return null;
-}
-function quickFlyoutMenuFor(menu) {
-  if (menu === "reminder") return quickReminderMenuRef.value;
-  if (menu === "repeat") return quickRepeatMenuRef.value;
-  if (menu === "end") return quickEndMenuRef.value;
-  return null;
-}
-function applyQuickFlyoutPosition(menu) {
-  const style = quickFlyoutStyle(quickFlyoutToggleFor(menu), quickFlyoutMenuFor(menu));
-  if (menu === "reminder") quickReminderMenuStyle.value = style;
-  else if (menu === "repeat") quickRepeatMenuStyle.value = style;
-  else if (menu === "end") quickEndMenuStyle.value = style;
-}
-function positionQuickDateMenu(menu) {
-  quickFlyoutObserver?.disconnect();
-  quickFlyoutObserver = null;
-  const target = quickFlyoutMenuFor(menu);
-  if (!target) return;
-  quickFlyoutObserver = new ResizeObserver(() => applyQuickFlyoutPosition(menu));
-  quickFlyoutObserver.observe(target);
-  applyQuickFlyoutPosition(menu);
-}
-function stopQuickFlyoutObserver() {
-  quickFlyoutObserver?.disconnect();
-  quickFlyoutObserver = null;
-}
-function toggleQuickDateMenu(menu) {
-  quickDateMenu.value = quickDateMenu.value === menu ? "" : menu;
-  if (!quickDateMenu.value) {
-    stopQuickFlyoutObserver();
-    return;
-  }
-  quickEndPanel.value = "";
-  if (menu === "reminder" && !quickAddReminder.presets.length) applyQuickReminderDefaults();
-  if (menu === "repeat") quickRepeatGroupOpen.value = QUICK_REPEAT_GROUPS[quickRepeat.preset] || "";
-  if (menu === "end") {
-    const anchor = quickRepeat.until ? new Date(`${quickRepeat.until}T00:00:00`) : quickRepeatAnchorDate.value;
-    quickEndCalendarMonth.value = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
-    quickEndCountDraft.value = Math.max(1, Number(quickRepeat.count) || 10);
-  }
-  nextTick(() => positionQuickDateMenu(menu));
-}
-watch(quickAction, (value) => {
-  quickDateMenu.value = "";
-  quickEndPanel.value = "";
-  stopQuickFlyoutObserver();
-  if (["priority", "list", "more", "tags"].includes(value)) {
-    if (value === "tags") quickTagsDraft.value = [...quickEntry.tagIds];
-    nextTick(() => positionQuickBarFlyout(value));
-  } else {
-    stopQuickBarObserver();
-  }
-  if (!["date", "repeat"].includes(value)) stopQuickPanelObserver();
-  if (value === "repeat") {
-    quickRepeatSnapshot.value = JSON.parse(JSON.stringify(quickRepeat));
-    if (!["CUSTOM", "LUNAR_MONTHLY", "LUNAR_YEARLY"].includes(quickRepeat.preset)) quickRepeat.preset = "CUSTOM";
-  }
-});
-function toggleQuickRepeatGroup(key) {
-  quickRepeatGroupOpen.value = quickRepeatGroupOpen.value === key ? "" : key;
-}
-const quickRepeatAnchorDate = computed(() => {
-  const key = quickSelectedDate.value || (quickEntry.dueAt ? localDateKey(new Date(quickEntry.dueAt)) : "");
-  const parsed = key ? new Date(`${key}T00:00:00`) : new Date();
-  return Number.isNaN(parsed.getTime()) ? new Date() : parsed;
-});
-const quickRepeatMenuOptions = computed(() => {
-  const preset = quickRepeat.preset;
-  const date = quickRepeatAnchorDate.value;
-  const weekdayText = QUICK_WEEKDAY_TEXT[date.getDay()];
-  const monthDay = date.getDate();
-  const month = date.getMonth() + 1;
-  return [
-    { key: "none", label: "不重复", kind: "preset", value: "", active: !preset },
-    { key: "DAILY", label: "每天", kind: "preset", value: "DAILY", active: preset === "DAILY" },
-    { key: "WEEKLY", label: `每周（${weekdayText}）`, kind: "preset", value: "WEEKLY", active: preset === "WEEKLY" },
-    { key: "MONTHLY", label: `每月（${monthDay}日）`, kind: "preset", value: "MONTHLY", active: preset === "MONTHLY" },
-    { key: "YEARLY", label: `每年（${month}月${monthDay}日）`, kind: "preset", value: "YEARLY", active: preset === "YEARLY" },
-    { key: "group-workday", label: "工作日", isGroup: true },
-    { key: "WORKDAY", label: "每周工作日（周一至五）", kind: "preset", value: "WORKDAY", active: preset === "WORKDAY", child: true, groupKey: "group-workday" },
-    { key: "LEGAL_WORKDAY", label: "法定工作日", kind: "preset", value: "LEGAL_WORKDAY", active: preset === "LEGAL_WORKDAY", child: true, groupKey: "group-workday" },
-    { key: "group-holiday", label: "节假日", isGroup: true },
-    { key: "WEEKEND", label: "每周末", kind: "preset", value: "WEEKEND", active: preset === "WEEKEND", child: true, groupKey: "group-holiday" },
-    { key: "LEGAL_HOLIDAY", label: "法定节假日", kind: "preset", value: "LEGAL_HOLIDAY", active: preset === "LEGAL_HOLIDAY", child: true, groupKey: "group-holiday" },
-    { key: "group-lunar", label: "农历重复", isGroup: true },
-    { key: "LUNAR_MONTHLY", label: `农历每月（${monthDay}日）`, kind: "preset", value: "LUNAR_MONTHLY", active: preset === "LUNAR_MONTHLY", child: true, groupKey: "group-lunar" },
-    { key: "LUNAR_YEARLY", label: `农历每年（${month}月${monthDay}日）`, kind: "preset", value: "LUNAR_YEARLY", active: preset === "LUNAR_YEARLY", child: true, groupKey: "group-lunar" },
-    { key: "separator-2", separator: true },
-    { key: "CUSTOM", label: "自定义", kind: "custom", active: preset === "CUSTOM" },
-  ];
-});
-function onQuickRepeatMenuSelect(option) {
-  if (!option || option.separator || option.isGroup) return;
-  if (option.kind === "custom") {
-    quickDateMenu.value = "";
-    if (!["CUSTOM", "LUNAR_MONTHLY", "LUNAR_YEARLY"].includes(quickRepeat.preset)) quickRepeat.preset = "CUSTOM";
-    quickAction.value = "repeat";
-    nextTick(positionQuickPanel);
-    return;
-  }
-  const value = option.value;
-  if (!value) {
-    Object.assign(quickRepeat, createQuickRepeatState());
-  } else {
-    quickRepeat.preset = value;
-    const anchor = quickRepeatAnchorDate.value;
-    if (value === "WEEKLY") quickRepeat.weekdays = [DAY_CODES[(anchor.getDay() + 6) % 7]];
-    if (value === "MONTHLY") {
-      quickRepeat.monthMode = "DATE";
-      quickRepeat.monthDays = [anchor.getDate()];
-      quickRepeat.lastDay = false;
-    }
-    if (value === "YEARLY") {
-      quickRepeat.monthMode = "DATE";
-      quickRepeat.month = anchor.getMonth() + 1;
-      quickRepeat.monthDays = [anchor.getDate()];
-      quickRepeat.lastDay = false;
-    }
-    if (value === "LUNAR_MONTHLY") quickRepeat.lunarDay = Math.min(30, anchor.getDate());
-    if (value === "LUNAR_YEARLY") {
-      quickRepeat.lunarMonth = Math.min(12, anchor.getMonth() + 1);
-      quickRepeat.lunarDay = Math.min(30, anchor.getDate());
-    }
-  }
-  quickRepeatError.value = "";
-  quickDateMenu.value = "";
-}
-function toggleQuickRepeatMonthDay(day) {
-  const selected = quickRepeat.monthDays.includes(day) ? quickRepeat.monthDays.filter(value => value !== day) : [...quickRepeat.monthDays, day];
-  quickRepeat.monthDays = selected.sort((a, b) => a - b);
-  quickRepeat.lastDay = false;
-}
-function selectQuickEndMode(mode) {
-  quickRepeat.endMode = mode;
-  if (mode === "NEVER") quickRepeat.until = "";
-  quickEndPanel.value = "";
-  quickDateMenu.value = "";
-}
-function toggleQuickEndPanel(panel) {
-  quickEndPanel.value = quickEndPanel.value === panel ? "" : panel;
-}
-function moveQuickEndMonth(offset) {
-  quickEndCalendarMonth.value = new Date(quickEndCalendarMonth.value.getFullYear(), quickEndCalendarMonth.value.getMonth() + offset, 1);
-}
-function pickQuickEndDate(key) {
-  quickRepeat.endMode = "UNTIL";
-  quickRepeat.until = key;
-  quickEndPanel.value = "";
-  quickDateMenu.value = "";
-}
-function applyQuickEndCount() {
-  const count = Number(quickEndCountDraft.value);
-  if (!Number.isInteger(count) || count < 1) return;
-  quickRepeat.endMode = "COUNT";
-  quickRepeat.count = count;
-  quickEndPanel.value = "";
-  quickDateMenu.value = "";
-}
-function cancelQuickEndCount() {
-  quickEndCountDraft.value = Math.max(1, Number(quickRepeat.count) || 10);
-  quickEndPanel.value = "";
-}
-
-function applyQuickReminderDefaults() {
-  const minutes = quickAddSettings.value.defaultReminderMinutes;
-  const timedPreset = ({ 0: "ON_TIME", 5: "5_MIN", 30: "30_MIN", 60: "1_HOUR", 1440: "1_DAY" })[minutes];
-  const dayPreset = ({ 0: "TODAY", 1440: "1_DAY", 2880: "2_DAY", 4320: "3_DAY", 10080: "1_WEEK" })[minutes];
-  quickAddReminder.enabled = true;
-  quickAddReminder.presets = [quickEntry.allDay ? dayPreset || "TODAY" : timedPreset || "30_MIN"];
-  if (!quickEntry.allDay && !timedPreset && minutes != null) {
-    quickAddReminder.amount = Math.max(1, minutes);
-    quickAddReminder.unit = "MINUTE";
-  }
-  rememberQuickReminderPreset(quickAddReminder.presets[0]);
-}
-
-function selectQuickReminder(preset) {
-  const selected = quickAddReminder.presets.includes(preset);
-  quickAddReminder.presets = selected
-    ? quickAddReminder.presets.filter(value => value !== preset)
-    : [...quickAddReminder.presets, preset];
-  quickAddReminder.enabled = quickAddReminder.presets.length > 0;
-  if (!selected) rememberQuickReminderPreset(preset);
-  if (preset === "CUSTOM" && !selected) {
-    quickAddReminder.amount = 1;
-    quickAddReminder.unit = quickEntry.allDay ? "DAY" : "MINUTE";
-  }
-}
-
-function applyQuickReminderCustom() {
-  const amount = Math.max(1, Math.round(Number(quickAddReminder.amount) || 1));
-  quickAddReminder.amount = amount;
-  const encoded = `CUSTOM:${amount}:${quickAddReminder.unit}`;
-  quickAddReminder.presets = quickAddReminder.presets.map(value => value === "CUSTOM" ? encoded : value);
-  if (!quickAddReminder.presets.includes(encoded)) quickAddReminder.presets = [...quickAddReminder.presets, encoded];
-  quickAddReminder.enabled = true;
-  rememberQuickReminderPreset(encoded);
-}
-
-function cancelQuickReminderCustom() {
-  quickAddReminder.presets = quickAddReminder.presets.filter(value => value !== "CUSTOM");
-  quickAddReminder.enabled = quickAddReminder.presets.length > 0;
-}
-
-function clearQuickReminders() {
-  quickAddReminder.enabled = false;
-  quickAddReminder.presets = [];
-}
-async function quickAdd() {
-  const text = quickTitle.value.trim();
-  if (!text || quickParsing.value) return;
-  quickParsing.value = true;
-  quickParseError.value = "";
-  try {
-    const parsed = await apiParseTaskQuickAdd(text);
-    const fallbackListId = route.name === "tasks-list" ? route.params.publicId : store.inbox?.publicId || "";
-    const list = store.lists.find((item) => item.name.toLocaleLowerCase() === String(parsed.listName || "").toLocaleLowerCase());
-    quickDraft.value = {
-      ...parsed,
-      title: parsed.title || text,
-      description: quickTemplateDraft.value?.description || "",
-      checklist: quickTemplateDraft.value?.checklist?.map(item => ({ ...item })) || [],
-      rrule: buildQuickRepeatRule(quickRepeat) || parsed.rrule || "",
-      repeatState: { ...quickRepeat, weekdays: [...quickRepeat.weekdays] },
-      priority: quickEntry.prioritySelected ? quickEntry.priority : parsed.priority || (localSettings.defaultPriority !== "NONE" ? localSettings.defaultPriority : "NONE"),
-      listId: quickEntry.listSelected ? quickEntry.listId || store.inbox?.publicId || "" : list?.publicId || fallbackListId,
-      tagIds: [...new Set([
-        ...store.tags.filter((tag) => parsed.tagNames?.some((name) => name.toLocaleLowerCase() === tag.name.toLocaleLowerCase())).map((tag) => tag.publicId),
-        ...quickEntry.tagIds,
-      ])],
-    };
-    const fallbackDefaults = quickDefaultTaskFields();
-    quickDraftDue.value = quickEntry.dateSelected ? quickEntry.dueAt : parsed.dueAt ? toLocal(parsed.dueAt) : fallbackDefaults.dueAt;
-    quickDraftStart.value = quickEntry.dateSelected ? quickEntry.startAt : "";
-    quickDraftAllDay.value = quickEntry.dateSelected ? quickEntry.allDay : fallbackDefaults.allDay;
-    quickDraftReminder.value = { ...quickAddReminder, presets: [...quickAddReminder.presets] };
-    quickAction.value = "";
-    await createQuickAddTask();
-  } catch (error) {
-    quickParseError.value = error?.response?.data?.detail || error?.message || "解析快速添加内容失败";
-  } finally {
-    quickParsing.value = false;
-  }
-}
-function cancelQuickDraft() {
-  quickDraft.value = null;
-  quickDraftDue.value = "";
-  quickDraftStart.value = "";
-  quickDraftAllDay.value = false;
-  quickDraftReminder.value = null;
-  quickTemplateDraft.value = null;
-  taskTemplatesOpen.value = false;
-  taskTemplateQuery.value = "";
-  quickAction.value = "";
-  Object.assign(quickRepeat, createQuickRepeatState());
-  quickRepeatError.value = "";
-  Object.assign(quickEntry, { dueAt: "", startAt: "", allDay: false, dateSelected: false, priority: "NONE", prioritySelected: false, listId: "", listSelected: false, tagIds: [] });
-  Object.assign(quickAddReminder, { enabled: false, presets: [], amount: 1, unit: "DAY", time: "09:00", dailyUntilDone: false });
-  quickDateMode.value = "DATE";
-  quickSelectedDate.value = "";
-  quickRangeStart.value = "";
-  quickRangeEnd.value = "";
-}
-async function createQuickAddTask() {
-  if (!quickDraft.value?.title?.trim() || quickSaving.value) return;
-  quickSaving.value = true;
-  quickParseError.value = "";
-  try {
-    const dueAt = quickDraftDue.value ? new Date(quickDraftDue.value).toISOString() : "";
-    const reminderPayloads = quickReminderPayloads({ dueAt, allDay: quickDraftAllDay.value, config: quickDraftReminder.value });
-    if (quickDraftReminder.value?.enabled && !dueAt) throw new Error("提醒需要先设置任务日期");
-    const saved = await store.create({
-      title: quickDraft.value.title.trim(),
-      description: quickDraft.value.description || "",
-      listId: quickDraft.value.listId || store.inbox?.publicId || "",
-      priority: quickDraft.value.priority || "NONE",
-      startAt: quickDraftStart.value ? new Date(quickDraftStart.value).toISOString() : "",
-      dueAt,
-      durationMinutes: 0,
-      allDay: quickDraftAllDay.value,
-      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      rrule: quickDraft.value.rrule || "",
-      recurrenceAnchor: quickDraft.value.rrule ? (quickDraft.value.repeatState?.mode === "COMPLETION_DATE" ? "COMPLETION_DATE" : "DUE_DATE") : "",
-      tagIds: [...quickDraft.value.tagIds],
-      checklist: quickDraft.value.checklist?.map((item, sortOrder) => ({ ...item, sortOrder })) || [],
-    });
-    if (saved?.publicId && quickAttachments.value.length) {
-      pendingQuickAttachmentBatches.value.push({ id: uuid(), taskId: saved.publicId, attachments: quickAttachments.value });
-      quickAttachments.value = [];
-      quickAttachmentSelectionError.value = "";
-      if (store.online) await retryQuickAttachments();
-      else quickAttachmentError.value = "当前离线，附件待联网后重试";
-    }
-    let reminderError = "";
-    if (saved?.publicId && reminderPayloads.length) {
-      try {
-        for (const reminderPayload of reminderPayloads) await apiCreateTaskReminder(saved.publicId, reminderPayload);
-      } catch (error) {
-        reminderError = error?.response?.data?.detail || error?.message || "提醒保存失败";
-      }
-    }
-    quickTitle.value = "";
-    cancelQuickDraft();
-    quickAddExpanded.value = false;
-    if (reminderError) quickParseError.value = `任务已添加，但${reminderError}；可在任务详情中重试`;
-  } catch (error) {
-    quickParseError.value = error?.response?.data?.detail || error?.message || "新增任务失败";
-  } finally {
-    quickSaving.value = false;
-  }
-}
-function expandQuickAdd() {
-  quickAddExpanded.value = true;
-  applyQuickAddDefaults();
-  nextTick(() => quickTitleInput.value?.focus());
-}
 async function uploadAttachment(event) {
   const file = event.target.files?.[0];
   event.target.value = "";
@@ -6901,1085 +5855,6 @@ async function duplicateTask(task) {
     completedAt: null,
     publicId: undefined,
   });
-}
-async function deleteTask(task) {
-  if (!task) return;
-  closeContext();
-  closeWorkspaceMenus();
-  detailMoreOpen.value = false;
-  detailMoreSection.value = "";
-  deleteTaskMode.value = "single";
-  deleteTaskTargets.value = [task];
-  deleteTaskConfirmOpen.value = true;
-}
-function cancelDeleteTasks() {
-  if (deleteTaskBusy.value) return;
-  deleteTaskConfirmOpen.value = false;
-  deleteTaskTargets.value = [];
-}
-async function confirmDeleteTasks() {
-  const targets = [...deleteTaskTargets.value];
-  if (!targets.length || deleteTaskBusy.value) return;
-  deleteTaskBusy.value = true;
-  try {
-    if (deleteTaskMode.value === "batch") {
-      await applyBatch("DELETE");
-    } else {
-      await store.remove(targets[0]);
-      if (selectedTask.value?.publicId === targets[0].publicId) closeDetail();
-    }
-    deleteTaskConfirmOpen.value = false;
-    deleteTaskTargets.value = [];
-  } catch (error) {
-    store.error = error?.response?.data?.detail || error?.message || "任务删除失败";
-  } finally {
-    deleteTaskBusy.value = false;
-  }
-}
-function toggleSelected(task) {
-  selectedIds.has(task.publicId)
-    ? selectedIds.delete(task.publicId)
-    : selectedIds.add(task.publicId);
-  if (!selectedIds.size) resetBatchFields();
-}
-function resetBatchFields() {
-  batchDueAt.value = "";
-  batchDueClear.value = false;
-  batchPriority.value = "NONE";
-  batchListId.value = "";
-  batchTagIds.value = [];
-}
-function clearBatchSelection() {
-  selectedIds.clear();
-  resetBatchFields();
-}
-function handleTaskContentClick(task, event) {
-  if (event.metaKey || event.ctrlKey) {
-    event.preventDefault();
-    toggleSelected(task);
-    return;
-  }
-  openTaskRow(task);
-}
-function handleTaskCheckClick(task, event) {
-  if (event.metaKey || event.ctrlKey) {
-    event.preventDefault();
-    toggleSelected(task);
-    return;
-  }
-  toggleComplete(task);
-}
-function habitDone(habit) {
-  if (!habit?.publicId) return false;
-  const today = todayKey();
-  const item = store.habitCheckins.find((row) => row.habitId === habit.publicId
-    && String(row.date).slice(0, 10) === today && row.status === "DONE");
-  if (!item) return false;
-  if (habit.targetType === "QUANTITY") return Number(item.amount || 0) >= Math.max(1, Number(habit.dailyTimes) || 1);
-  return Number(item.count || 0) >= 1;
-}
-// 今天页的习惯状态统一走 dayState：done / missed / skip 视为「已结算」，整行压灰并沉到组底
-function habitStateToday(habit) {
-  if (!habit) return "none";
-  return dayState(habit, store.habitCheckins, todayKey(), todayKey());
-}
-function habitSettled(habit) {
-  return ["done", "missed", "skip"].includes(habitStateToday(habit));
-}
-function habitMissed(habit) {
-  return habitStateToday(habit) === "missed";
-}
-function habitStateLabel(habit) {
-  const state = habitStateToday(habit);
-  if (state === "done") return "已完成";
-  if (state === "missed") return "未完成";
-  if (state === "skip") return "已跳过";
-  return "今天";
-}
-/** 今天的打卡记录（同日可能有多条历史脏数据，取最后一条） */
-function todayCheckinOf(habit) {
-  const key = todayKey();
-  return (store.habitCheckins || []).filter((row) => row.habitId === habit?.publicId && String(row.date).slice(0, 10) === key).pop() || null;
-}
-function openHabitLog(habit, checkin) {
-  if (!habit) return;
-  habitLogTarget.value = { habit, date: String(checkin?.date || todayKey()).slice(0, 10), checkin: checkin || null };
-}
-async function toggleHabitToday(habit) {
-  const done = habitDone(habit);
-  const key = todayKey();
-  if (done) {
-    await store.uncheckHabit(habit, key);
-    return;
-  }
-  const isQuantity = habit.targetType === "QUANTITY";
-  await store.checkinHabit(habit, { date: key, count: 1, status: "DONE",
-    amount: isQuantity ? Math.max(1, Number(habit.dailyTimes) || 1) : 0 });
-  playCompleteSound(localSettings.completeSound);
-  // 习惯里开了「完成后记录日志」就在这里弹，和习惯页保持一致
-  if (habit.autoPopupLog) openHabitLog(habit, todayCheckinOf(habit));
-}
-function openHabitContext(habit, event) {
-  if (!habit || !event) return;
-  habitContext.habit = habit;
-  habitContext.x = Math.max(8, Math.min(event.clientX, window.innerWidth - 250));
-  habitContext.y = Math.max(8, Math.min(event.clientY, window.innerHeight - 300));
-  habitContext.open = true;
-}
-function closeHabitContext() { habitContext.open = false; }
-function toggleHabitFromContext(habit) { closeHabitContext(); if (habit) void toggleHabitToday(habit); }
-function skipHabitFromContext(habit) {
-  closeHabitContext();
-  if (habit) void store.checkinHabit(habit, { date: todayKey(), status: "SKIP", count: 0, amount: 0 });
-}
-function markHabitMissedFromContext(habit) {
-  closeHabitContext();
-  if (habit) void store.checkinHabit(habit, { date: todayKey(), status: "MISS", count: 0, amount: 0, mood: "", note: "", skipReason: "" });
-}
-async function openHabitLogForContext(habit) {
-  closeHabitContext();
-  if (!habit) return;
-  const key = todayKey();
-  let current = todayCheckinOf(habit);
-  if (!current || current.status === "CLEAR") {
-    await store.checkinHabit(habit, { date: key, status: "DONE", count: 1,
-      amount: habit.targetType === "QUANTITY" ? Math.max(1, Number(habit.dailyTimes) || 1) : 0 });
-    current = todayCheckinOf(habit);
-  }
-  openHabitLog(habit, current);
-}
-async function saveHabitLog({ mood, note }) {
-  const target = habitLogTarget.value;
-  habitLogTarget.value = null;
-  if (!target) return;
-  const current = todayCheckinOf(target.habit) || target.checkin;
-  if (!current) return;
-  await store.saveEfficiency("habit-checkin", { ...current, mood, note });
-  await store.syncNow().catch(() => {});
-}
-async function deleteHabitFromContext(habit) {
-  closeHabitContext();
-  if (!habit) return;
-  if (!window.confirm(`删除习惯「${habit.name}」？打卡记录会一起消失。`)) return;
-  await store.deleteHabit(habit);
-  if (habitPaneId.value === habit.publicId) closeHabitPane();
-}
-async function batchComplete() {
-  await applyBatch("COMPLETE");
-}
-async function batchDelete() {
-  if (!selectedTasks.value.length) return;
-  deleteTaskMode.value = "batch";
-  deleteTaskTargets.value = [...selectedTasks.value];
-  deleteTaskConfirmOpen.value = true;
-}
-async function batchPin() {
-  const targets = [...selectedTasks.value];
-  if (!targets.length) return;
-  try {
-    const groups = new Map();
-    for (const task of targets) {
-      const key = `${task.listId}:${task.status}`;
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(task);
-    }
-    for (const group of groups.values()) {
-      for (const task of [...group].reverse()) await store.sortTask(task, 0);
-    }
-    message.success(`已将 ${targets.length} 项置顶到所属清单`);
-  } catch (error) {
-    store.error = error?.response?.data?.detail || error?.message || "批量置顶失败";
-  }
-}
-async function batchDuplicate() {
-  const targets = [...selectedTasks.value];
-  if (!targets.length) return;
-  try {
-    for (const task of targets) {
-      await store.create({ ...task, title: `${task.title} 副本`, parentId: null, status: "OPEN", completedAt: null, abandonedAt: null, deleted: false, publicId: undefined });
-    }
-    message.success(`已创建 ${targets.length} 项副本`);
-  } catch (error) {
-    store.error = error?.response?.data?.detail || error?.message || "批量创建副本失败";
-  }
-}
-function openBatchStickyNote() {
-  const targets = [...selectedTasks.value];
-  if (!targets.length) return;
-  const popup = window.open("", "task-batch-note", "popup,width=520,height=680,resizable=yes,scrollbars=yes");
-  if (!popup) return message.warning("浏览器阻止了便签窗口，请允许弹窗后重试");
-  popup.document.title = `已选 ${targets.length} 项任务 - 便签`;
-  const style = popup.document.createElement("style");
-  style.textContent = "body{margin:0;padding:24px;background:#f7f7f5;color:#242424;font:14px/1.65 system-ui,sans-serif}main{max-width:720px;margin:0 auto}article{padding:0 0 18px;margin:0 0 18px;border-bottom:1px solid #ddd}h1{margin:0 0 8px;font-size:20px}p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;color:#555}";
-  const main = popup.document.createElement("main");
-  for (const task of targets) {
-    const article = popup.document.createElement("article");
-    const heading = popup.document.createElement("h1");
-    heading.textContent = task.title;
-    const description = popup.document.createElement("p");
-    description.textContent = task.description || "";
-    article.append(heading, description);
-    main.append(article);
-  }
-  popup.document.head.append(style);
-  popup.document.body.replaceChildren(main);
-  popup.focus();
-}
-async function copyBatchTaskText() {
-  const text = selectedTasks.value.map(task => task.title).filter(Boolean).join("\n");
-  if (!text) return;
-  try {
-    await copyText(text);
-    message.success(`已复制 ${selectedTasks.value.length} 项任务文本`);
-  } catch {
-    message.error("复制失败，请检查浏览器剪贴板权限");
-  }
-}
-async function applyBatch(action, values = {}) {
-  const targets = selectedTasks.value;
-  if (!targets.length) return;
-  try {
-    await store.batchTasks(targets, action, values);
-    if (action === "COMPLETE" || action === "DELETE") clearBatchSelection();
-    message.success(action === "COMPLETE" ? `已完成 ${targets.length} 项` : action === "DELETE" ? `已删除 ${targets.length} 项` : "批量修改已应用");
-  } catch (error) {
-    store.error = error?.response?.data?.detail || error?.message || "批量操作失败";
-  }
-}
-function startTaskDrag(task, event) {
-  if (batchMode.value || (sort.value !== "manual" && !["list", "tag", "priority", "time"].includes(groupBy.value))) return;
-  dragged.value = task;
-  dragOverTask.value = null;
-  dragOverGroupKey.value = "";
-  dragOverPlacement.value = "before";
-  event.dataTransfer?.setData("text/plain", task.publicId);
-  if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
-}
-function setTaskDragTarget(task, event) {
-  const bounds = event.currentTarget.getBoundingClientRect();
-  const nextPlacement = event.clientY >= bounds.top + bounds.height / 2 ? "after" : "before";
-  if (dragOverTask.value?.publicId === task.publicId && dragOverPlacement.value === nextPlacement && !dragOverGroupKey.value) return;
-  dragOverTask.value = task;
-  dragOverGroupKey.value = "";
-  dragOverPlacement.value = nextPlacement;
-}
-function setTaskGroupDragTarget(group) {
-  if (dragOverTask.value === null && dragOverGroupKey.value === group.key) return;
-  dragOverTask.value = null;
-  dragOverGroupKey.value = group.key;
-}
-function manualTaskSortIndex(groupKey, movingTask, targetTask = null, after = false) {
-  const siblings = store.tasks.filter(task => task.listId === movingTask.listId && task.status === movingTask.status && !task.deleted)
-    .sort((left, right) => Number(left.sortOrder || 0) - Number(right.sortOrder || 0))
-    .filter(task => task.publicId !== movingTask.publicId);
-  if (targetTask) {
-    const targetIndex = siblings.findIndex(task => task.publicId === targetTask.publicId);
-    if (targetIndex >= 0) return targetIndex + (after ? 1 : 0);
-  }
-  const targetGroup = groups.value.find(group => group.key === groupKey);
-  const lastTarget = targetGroup?.tasks?.filter(task => task.publicId !== movingTask.publicId).at(-1);
-  const lastIndex = lastTarget ? siblings.findIndex(task => task.publicId === lastTarget.publicId) : -1;
-  return lastIndex >= 0 ? lastIndex + 1 : siblings.length;
-}
-async function dropTaskIntoGroup(group) {
-  if (!dragged.value || batchMode.value) return endTaskDrag();
-  try {
-    const patch = taskGroupDropPatch(dragged.value, groupBy.value, group.key);
-    if (patch) {
-      const updated = await store.update(dragged.value, patch);
-      if (sort.value === "manual") await store.sortTask(updated, manualTaskSortIndex(group.key, updated));
-    }
-    else if (sort.value === "manual") await store.sortTask(dragged.value, manualTaskSortIndex(group.key, dragged.value));
-  } finally {
-    endTaskDrag();
-  }
-}
-async function dropTask(target, index = 0, groupKey = "") {
-  if (!dragged.value || dragged.value.publicId === target.publicId || batchMode.value) return endTaskDrag();
-  try {
-    const patch = taskGroupDropPatch(dragged.value, groupBy.value, groupKey);
-    if (patch) {
-      const updated = await store.update(dragged.value, patch);
-      if (sort.value === "manual") await store.sortTask(updated, manualTaskSortIndex(groupKey, updated, target, dragOverPlacement.value === "after"));
-    } else {
-      // 同组拖动排序：非手动排序下自动切换为手动，让拖动顺序持久生效（对齐滴答）
-      if (sort.value !== "manual") sort.value = "manual";
-      await store.sortTask(dragged.value, manualTaskSortIndex(groupKey, dragged.value, target, dragOverPlacement.value === "after"));
-    }
-  } finally {
-    endTaskDrag();
-  }
-}
-/** 行组件拖放后回传：分组索引在这里算，避免每渲染一行就 indexOf 一次 */
-function dropRowTask(task, groupKey) {
-  const group = listGroups.value.find((item) => item.key === groupKey);
-  return dropTask(task, group ? group.tasks.indexOf(task) : 0, groupKey);
-}
-function endTaskDrag() {
-  dragged.value = null;  dragOverTask.value = null;
-  dragOverPlacement.value = "before";
-  dragOverGroupKey.value = "";
-}
-async function createList(groupId = "") {
-  openOrganizationDialog("list", null, { groupId });
-}
-async function createTag() {
-  openOrganizationDialog("tag");
-}
-function previewListItems(groupId) {
-  // Keep row geometry fixed during drag; the target marker previews placement without moving hit areas.
-  return sidebarLists.value
-    .filter(item => (item.groupId || "") === (groupId || "") && !isHiddenObject("list", item) && !isPinnedObject("list", item))
-    .sort((a, b) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0));
-}
-function listsInGroup(groupId) { return previewListItems(groupId); }
-function persistSidebarSections() { try { localStorage.setItem(`task_sidebar_sections:${store.accountScope || "anonymous"}`, JSON.stringify(sections)); } catch {} sidebarPrefsMutationVersion += 1; scheduleSidebarPreferencesSave(); }
-function loadSidebarSections() { try { Object.assign(sections, JSON.parse(localStorage.getItem(`task_sidebar_sections:${store.accountScope || "anonymous"}`) || "{}")); } catch {} }
-function loadSectionDisplayModes() {
-  try {
-    Object.assign(sectionDisplayModes, { filters: "SHOW", tags: "SHOW" }, JSON.parse(localStorage.getItem(`task_sidebar_section_display:${store.accountScope || "anonymous"}`) || "{}"));
-  } catch {
-    Object.assign(sectionDisplayModes, { filters: "SHOW", tags: "SHOW" });
-  }
-}
-function sectionDisplayOptions(section) {
-  if (section === "tags") return [
-    { value: "WHEN_HAS_CONTENT", label: "显示（非空标签）" },
-    { value: "SHOW", label: "显示" },
-    { value: "HIDE", label: "隐藏" },
-  ];
-  return [{ value: "SHOW", label: "显示" }, { value: "HIDE", label: "隐藏" }];
-}
-function isSectionDisplayed(section) {
-  const mode = sectionDisplayModes[section];
-  if (mode === "HIDE") return false;
-  if (mode === "WHEN_HAS_CONTENT") return store.tags.some(tag => tagOpenCount(tag.publicId) > 0);
-  return true;
-}
-function toggleSectionDisplayMenu(section) { sectionDisplayMenu.value = sectionDisplayMenu.value === section ? "" : section; }
-function setSectionDisplayMode(section, mode) {
-  if (!sectionDisplayOptions(section).some(option => option.value === mode)) return;
-  sectionDisplayModes[section] = mode;
-  try { localStorage.setItem(`task_sidebar_section_display:${store.accountScope || "anonymous"}`, JSON.stringify(sectionDisplayModes)); } catch {}
-  sectionDisplayMenu.value = "";
-}
-function sidebarObjectPrefsKey() { return `task_sidebar_objects:${store.accountScope || "anonymous"}`; }
-function persistSidebarObjectPrefs() { try { localStorage.setItem(sidebarObjectPrefsKey(), JSON.stringify(sidebarObjectPrefs)); } catch {} sidebarPrefsMutationVersion += 1; scheduleSidebarPreferencesSave(); }
-function loadSidebarObjectPrefs() {
-  const empty = { pinnedSystem: [], hiddenSystem: [], conditionalSystem: [], pinnedLists: [], hiddenLists: [], pinnedTags: [], hiddenTags: [], pinnedFilters: [], hiddenFilters: [], displayModes: {} };
-  try { Object.assign(sidebarObjectPrefs, empty, JSON.parse(localStorage.getItem(sidebarObjectPrefsKey()) || "{}")); }
-  catch { Object.assign(sidebarObjectPrefs, empty); }
-}
-function sidebarPreferencesPayload() {
-  const collapsedSections = Object.fromEntries(Object.entries(sections).map(([key, expanded]) => [key, !expanded]));
-  return {
-    hiddenSystemViews: [...sidebarObjectPrefs.hiddenSystem], pinnedSystemViews: [...sidebarObjectPrefs.pinnedSystem],
-    conditionalSystemViews: [...sidebarObjectPrefs.conditionalSystem],
-    hiddenListIds: [...sidebarObjectPrefs.hiddenLists], pinnedListIds: [...sidebarObjectPrefs.pinnedLists],
-    hiddenTagIds: [...sidebarObjectPrefs.hiddenTags], pinnedTagIds: [...sidebarObjectPrefs.pinnedTags],
-    hiddenFilterIds: [...sidebarObjectPrefs.hiddenFilters], pinnedFilterIds: [...sidebarObjectPrefs.pinnedFilters],
-    collapsedSections,
-  };
-}
-function applySidebarPreferences(preferences) {
-  sidebarPrefsRevision.value = Number(preferences?.revision || 0);
-  Object.assign(sidebarObjectPrefs, {
-    hiddenSystem: preferences?.hiddenSystemViews || [], pinnedSystem: preferences?.pinnedSystemViews || [],
-    conditionalSystem: preferences?.conditionalSystemViews || [],
-    hiddenLists: preferences?.hiddenListIds || [], pinnedLists: preferences?.pinnedListIds || [],
-    hiddenTags: preferences?.hiddenTagIds || [], pinnedTags: preferences?.pinnedTagIds || [],
-    hiddenFilters: preferences?.hiddenFilterIds || [], pinnedFilters: preferences?.pinnedFilterIds || [], displayModes: {},
-  });
-  for (const [key, collapsed] of Object.entries(preferences?.collapsedSections || {})) if (key in sections) sections[key] = !collapsed;
-  sidebarPrefsScope = store.accountScope;
-  persistLocalSidebarPreferences();
-}
-function persistLocalSidebarPreferences() {
-  try { localStorage.setItem(sidebarObjectPrefsKey(), JSON.stringify(sidebarObjectPrefs)); } catch {}
-  try { localStorage.setItem(`task_sidebar_sections:${store.accountScope || "anonymous"}`, JSON.stringify(sections)); } catch {}
-  persistListGroupState();
-}
-function scheduleSidebarPreferencesSave() {
-  if (!store.accountScope || !store.online) return;
-  if (sidebarPrefsLoading || sidebarPrefsScope !== store.accountScope) {
-    sidebarPrefsPendingSave = true;
-    return;
-  }
-  sidebarPrefsPendingSave = false;
-  clearTimeout(sidebarPrefsSaveTimer);
-  sidebarPrefsSaveTimer = setTimeout(() => {
-    const expectedScope = store.accountScope;
-    sidebarPrefsSave = sidebarPrefsSave.catch(() => {}).then(async () => {
-      if (expectedScope !== store.accountScope) return;
-      const payload = sidebarPreferencesPayload();
-      try {
-        const saved = await apiUpdateTaskSidebarPreferences(payload, sidebarPrefsRevision.value);
-        if (expectedScope === store.accountScope) applySidebarPreferences(saved);
-      } catch (error) {
-        if (error?.response?.status === 409 || error?.response?.status === 412) {
-          try {
-            const latest = await apiGetTaskSidebarPreferences();
-            if (expectedScope !== store.accountScope) return;
-            sidebarPrefsRevision.value = Number(latest?.revision || 0);
-            const saved = await apiUpdateTaskSidebarPreferences(payload, sidebarPrefsRevision.value);
-            if (expectedScope === store.accountScope) applySidebarPreferences(saved);
-            return;
-          } catch (retryError) { error = retryError; }
-        }
-        if (expectedScope === store.accountScope) store.error = error?.response?.data?.detail || error?.message || "侧栏偏好同步失败，当前设备设置仍保留";
-      }
-    });
-  }, 180);
-}
-async function loadSidebarPreferences(filtersReady = Promise.resolve()) {
-  const scope = store.accountScope;
-  sidebarPrefsScope = scope;
-  if (!scope || !store.online) return loadSidebarObjectPrefs();
-  const mutationVersion = sidebarPrefsMutationVersion;
-  const localSnapshot = sidebarPreferencesPayload();
-  sidebarPrefsLoading = true;
-  try {
-    const saved = await apiGetTaskSidebarPreferences();
-    if (scope !== store.accountScope) return;
-    const serverHasPreferences = [saved?.hiddenSystemViews, saved?.pinnedSystemViews, saved?.conditionalSystemViews, saved?.hiddenListIds, saved?.pinnedListIds,
-      saved?.hiddenTagIds, saved?.pinnedTagIds, saved?.hiddenFilterIds, saved?.pinnedFilterIds].some(values => values?.length)
-      || Object.keys(saved?.collapsedSections || {}).length > 0;
-    if (!serverHasPreferences && Number(saved?.revision) <= 1) {
-      await filtersReady;
-      if (scope !== store.accountScope) return;
-      const legacy = sidebarPreferencesPayload();
-      legacy.pinnedFilterIds = [...new Set([...legacy.pinnedFilterIds, ...filters.value.filter(item => item.pinned).map(item => item.publicId)])];
-      const migrated = await apiUpdateTaskSidebarPreferences(legacy, Number(saved?.revision || 0));
-      if (scope === store.accountScope) {
-        applySidebarPreferences(migrated);
-        sidebarPrefsPendingSave = false;
-      }
-      return;
-    }
-    const changedDuringLoad = mutationVersion !== sidebarPrefsMutationVersion;
-    const preferences = changedDuringLoad
-      ? mergeSidebarPreferenceChanges(saved, localSnapshot, sidebarPreferencesPayload())
-      : saved;
-    applySidebarPreferences(preferences);
-    if (changedDuringLoad || sidebarPrefsPendingSave) scheduleSidebarPreferencesSave();
-  } catch (error) {
-    loadSidebarObjectPrefs();
-    loadSidebarSections();
-    store.error = error?.response?.data?.detail || error?.message || "侧栏偏好读取失败，使用当前设备缓存";
-  } finally {
-    if (scope === store.accountScope) {
-      sidebarPrefsLoading = false;
-      if (sidebarPrefsPendingSave && sidebarPrefsScope === scope) scheduleSidebarPreferencesSave();
-    }
-  }
-}
-function objectPreferenceKey(kind, pinned = false) {
-  return ({ system: pinned ? "pinnedSystem" : "hiddenSystem", list: pinned ? "pinnedLists" : "hiddenLists", tag: pinned ? "pinnedTags" : "hiddenTags", filter: "hiddenFilters" })[kind];
-}
-function objectIdentity(kind, item) { return kind === "system" ? item.key : item.publicId; }
-function displayOptionKey(kind, item) { return `${kind}:${objectIdentity(kind, item)}`; }
-function displayOptionsFor(kind, item) {
-  const options = [{ value: "SHOW", label: "显示" }, { value: "HIDE", label: "隐藏" }];
-  if (kind === "system" && item?.key === "abandoned") options.push({ value: "WHEN_HAS_CONTENT", label: "有内容时显示" });
-  else if (kind === "system" && !["summary", "completed", "trash"].includes(item?.key)) options.push({ value: "WHEN_HAS_CONTENT", label: "有内容时显示" });
-  return options;
-}
-function getDisplayOption(kind, item) {
-  if (kind === "system" && sidebarObjectPrefs.conditionalSystem.includes(item?.key)) return "WHEN_HAS_CONTENT";
-  if (isHiddenObject(kind, item)) return "HIDE";
-  return "SHOW";
-}
-function setDisplayOption(kind, item, mode) {
-  const value = displayOptionsFor(kind, item).some(option => option.value === mode) ? mode : "SHOW";
-  const id = objectIdentity(kind, item), hiddenKey = objectPreferenceKey(kind, false), pinnedKey = objectPreferenceKey(kind, true);
-  if (kind === "system") sidebarObjectPrefs.conditionalSystem = value === "WHEN_HAS_CONTENT"
-    ? [...new Set([...sidebarObjectPrefs.conditionalSystem, id])]
-    : sidebarObjectPrefs.conditionalSystem.filter(key => key !== id);
-  sidebarObjectPrefs[hiddenKey] = value === "HIDE" ? [...new Set([...sidebarObjectPrefs[hiddenKey], id])] : sidebarObjectPrefs[hiddenKey].filter(key => key !== id);
-  if (pinnedKey && value !== "SHOW") sidebarObjectPrefs[pinnedKey] = sidebarObjectPrefs[pinnedKey].filter(key => key !== id);
-  persistSidebarObjectPrefs();
-  organizationMenuOpen.value = false;
-}
-function isPinnedObject(kind, item) {
-  if (!item) return false;
-  if (kind === "filter") return Boolean(sidebarObjectPrefs.pinnedFilters.includes(item.publicId));
-  if (kind === "group") return Boolean(item.pinned);
-  const key = objectPreferenceKey(kind, true);
-  return Boolean(key && sidebarObjectPrefs[key].includes(objectIdentity(kind, item)));
-}
-function isHiddenObject(kind, item) {
-  if (!item) return false;
-  const key = objectPreferenceKey(kind, false);
-  if (key && sidebarObjectPrefs[key].includes(objectIdentity(kind, item))) return true;
-  if (kind === "system" && sidebarObjectPrefs.conditionalSystem.includes(item.key)) return Number(itemCount(item.key)) <= 0;
-  return false;
-}
-function setObjectVisibility(kind, item, visible) {
-  const key = objectPreferenceKey(kind, false), id = objectIdentity(kind, item);
-  sidebarObjectPrefs[key] = visible ? sidebarObjectPrefs[key].filter(value => value !== id) : [...new Set([...sidebarObjectPrefs[key], id])];
-  if (kind === "system") sidebarObjectPrefs.conditionalSystem = sidebarObjectPrefs.conditionalSystem.filter(value => value !== id);
-  sidebarObjectPrefs.displayModes[displayOptionKey(kind, item)] = visible ? "SHOW" : "HIDE";
-  persistSidebarObjectPrefs();
-}
-function toggleHiddenObject(kind, item) {
-  setObjectVisibility(kind, item, isHiddenObject(kind, item));
-  organizationMenuOpen.value = false;
-}
-function setFilterPinned(item, pinned) {
-  organizationMenuOpen.value = false;
-  return updateFilterPinned(item, pinned);
-}
-async function updateFilterPinned(item, pinned) {
-  sidebarObjectPrefs.pinnedFilters = pinned ? [...new Set([...sidebarObjectPrefs.pinnedFilters, item.publicId])] : sidebarObjectPrefs.pinnedFilters.filter(value => value !== item.publicId);
-  persistSidebarObjectPrefs();
-}
-function togglePinnedObject(kind, item) {
-  if (kind === "group") {
-    store.updateListGroup(item, { name: item.name, color: item.color, icon: item.icon, sortOrder: item.sortOrder, pinned: !item.pinned }).catch(error => { store.error = error?.response?.data?.detail || error?.message || "更新分组置顶失败"; });
-    organizationMenuOpen.value = false;
-    return;
-  }
-  if (kind === "filter") return updateFilterPinned(item, !isPinnedObject(kind, item));
-  const key = objectPreferenceKey(kind, true), id = objectIdentity(kind, item);
-  if (!key) return;
-  const pinned = !isPinnedObject(kind, item);
-  sidebarObjectPrefs[key] = pinned ? [...sidebarObjectPrefs[key], id] : sidebarObjectPrefs[key].filter(value => value !== id);
-  if (isHiddenObject(kind, item)) sidebarObjectPrefs[objectPreferenceKey(kind, false)] = sidebarObjectPrefs[objectPreferenceKey(kind, false)].filter(value => value !== id);
-  persistSidebarObjectPrefs();
-  organizationMenuOpen.value = false;
-}
-watch(() => store.accountScope, () => { loadSidebarObjectPrefs(); loadSidebarSections(); loadSectionDisplayModes(); void loadSidebarPreferences(); });
-function openOrganizationDialog(kind, item = null, overrides = {}) {
-  const defaults = { list: { color: "#2563eb", icon: "", groupId: "" }, tag: { color: "#2f746f", parentId: "" }, filter: {}, group: { color: "#64748b", icon: "📁" } }[kind] || {};
-  const filter = kind === "filter" ? { mode: item?.mode || "BASIC", listIds: [...(item?.listIds || [])], tagIds: [...(item?.tagIds || [])], tagMode: item?.tagMode || (item?.tagIds?.length ? "SELECTED" : "ALL"), taskTypes: [...(item?.taskTypes || [])], priorities: [...(item?.priorities || [])], status: item?.status || "OPEN", dueRange: item?.dueRange || "ANY", dueStart: item?.dueStart || "", dueEnd: item?.dueEnd || "", keyword: item?.keyword || "", includeSubtasks: item?.includeSubtasks !== false, matchAllTags: Boolean(item?.matchAllTags), pinned: isPinnedObject("filter", item), rules: item?.rules || null, advanced: advancedFilterConditionsFromRules(item?.rules), previewed: false, ...(overrides.filter || {}) } : {};
-  Object.assign(organizationDialog, { open: true, kind, item, name: item?.name || overrides.name || "", color: item?.color || defaults.color || "#2563eb", icon: item?.icon || defaults.icon || "", parentId: item?.parentId || overrides.parentId || defaults.parentId || "", groupId: item?.groupId || overrides.groupId || "", newGroupName: "", newGroupIcon: "📁", newGroupColor: "#64748b", groupListIds: [...(overrides.groupListIds || [])], viewType: item?.viewType || "LIST", objectType: item?.objectType || "TASK", showInSmartLists: item?.showInSmartLists !== false, pinned: Boolean(item?.pinned), filter });
-  filterPreview.value = [];
-  organizationDialogOpen.value = true;
-  organizationMenuOpen.value = false;
-}
-function handleListFolderChange(value) {
-  if (value === "__CREATE_GROUP__") {
-    organizationDialog.newGroupName = "";
-    organizationDialog.newGroupIcon = "📁";
-    folderDialogOpen.value = true;
-    return;
-  }
-  organizationDialog.groupId = value;
-}
-function stageNewListGroup() {
-  if (!organizationDialog.newGroupName.trim()) return;
-  organizationDialog.groupId = "__CREATE_GROUP__";
-  folderDialogOpen.value = false;
-}
-function cancelNewListGroup() { folderDialogOpen.value = false; }
-function openOrganizationIconPicker(target) {
-  organizationIconTarget.value = target;
-  organizationIconSearch.value = "";
-  organizationIconCategory.value = "all";
-  organizationIconPickerOpen.value = true;
-}
-function selectOrganizationIcon(icon) {
-  if (organizationIconTarget.value === "new-group") organizationDialog.newGroupIcon = icon;
-  else organizationDialog.icon = icon;
-  organizationIconPickerOpen.value = false;
-}
-function openOrganizationMenu(kind, item, event) {
-  const width = 210, height = 230;
-  Object.assign(organizationMenu, { open: true, kind, item, x: Math.max(8, Math.min(event.clientX, window.innerWidth - width - 8)), y: Math.max(8, Math.min(event.clientY, window.innerHeight - height - 8)) });
-  organizationMenuOpen.value = true;
-}
-function isInboxColorList(item) { return item?.systemKey === "INBOX"; }
-function editInboxFromSystemMenu() {
-  const inbox = store.lists.find(item => item.systemKey === "INBOX");
-  organizationMenuOpen.value = false;
-  if (inbox) openOrganizationDialog("list", inbox);
-}
-function editOrganization(kind) { openOrganizationDialog(kind, organizationMenu.item); }
-function organizationPath(kind, item) {
-  if (kind === "system") return item.to;
-  if (kind === "list") return item.systemKey === "INBOX" ? "/tasks/inbox" : `/tasks/list/${item.publicId}`;
-  if (kind === "tag") return `/tasks/tag/${item.publicId}`;
-  if (kind === "filter") return `/tasks/filter/${item.publicId}`;
-  return `/tasks/group/${item.publicId}`;
-}
-async function shareOrganization(kind) {
-  const url = new URL(organizationPath(kind, organizationMenu.item), window.location.origin).href;
-  organizationMenuOpen.value = false;
-  try { await copyText(url); message.success("清单链接已复制"); }
-  catch { window.prompt("复制清单链接", url); }
-}
-function editListGroup() { openOrganizationDialog("group", organizationMenu.item); organizationMenuOpen.value = false; }
-function createChildTag() { const tag = organizationMenu.item; openOrganizationDialog("tag", null, { parentId: tag.publicId }); }
-function createFilter() { openOrganizationDialog("filter"); }
-function openListCopy() {
-  const source = organizationMenu.item;
-  Object.assign(listCopy, { source, name: `${source.name} 副本`, mode: "ALL_PRESERVE", busy: false });
-  organizationMenuOpen.value = false;
-  listCopyOpen.value = true;
-}
-async function confirmListCopy() {
-  if (!listCopy.source || listCopy.busy) return;
-  listCopy.busy = true;
-  try {
-    const source = listCopy.source;
-    const copiedList = await store.createList({ name: listCopy.name.trim(), color: source.color || "", icon: source.icon || "", archived: false, sortOrder: store.lists.reduce((max, list) => Math.max(max, Number(list.sortOrder) || 0), 0) + 1024, groupId: source.groupId || "" });
-    const newListId = copiedList?.publicId || copiedList?.id;
-    if (!newListId) throw new Error("新清单已创建，但无法取得其标识");
-    let copiedCount = 0;
-    if (listCopy.mode !== "NONE") {
-      const pending = store.tasks.filter(item => !item.deleted && item.listId === source.publicId && (listCopy.mode !== "OPEN_ONLY" || item.status !== "COMPLETED"));
-      const mapped = new Map();
-      while (pending.length) {
-        const index = pending.findIndex(item => !item.parentId || mapped.has(item.parentId));
-        if (index < 0) throw new Error("任务父子关系不完整，清单已创建但任务复制未完成");
-        const item = pending.splice(index, 1)[0];
-        const created = await store.create({ listId: newListId, parentId: item.parentId ? mapped.get(item.parentId) : null,
-          title: item.title, description: item.description || "", priority: item.priority || "NONE", startAt: item.startAt,
-          dueAt: item.dueAt, allDay: item.allDay, timezone: item.timezone, durationMinutes: item.durationMinutes,
-          tagIds: [...(item.tagIds || [])], checklist: (item.checklist || []).map((check, sortOrder) => ({ title: check.title, completed: Boolean(check.completed), sortOrder })),
-          rrule: item.rrule || null, recurrenceAnchor: item.recurrenceAnchor || null });
-        const createdId = created?.publicId || created?.id;
-        if (!createdId) throw new Error(`“${item.title}”已写入本地，但无法建立子任务映射`);
-        if (listCopy.mode === "ALL_PRESERVE" && item.status === "COMPLETED") await store.complete(created);
-        mapped.set(item.publicId, createdId);
-        copiedCount += 1;
-      }
-    }
-    listCopyOpen.value = false;
-    message.success(listCopy.mode !== "NONE" ? `已复制清单和 ${copiedCount} 条任务` : "已复制清单设置");
-  } catch (error) {
-    store.error = `${error?.response?.data?.detail || error?.message || "复制清单失败"}；已创建的内容会保留，请检查后再继续`;
-  } finally { listCopy.busy = false; }
-}
-function openTagMerge() {
-  Object.assign(tagMerge, { source: organizationMenu.item, targetId: "", busy: false });
-  organizationMenuOpen.value = false;
-  tagMergeOpen.value = true;
-}
-async function confirmTagMerge() {
-  if (!tagMerge.source || !tagMerge.targetId || tagMerge.busy) return;
-  if (!store.online) { store.error = "合并标签需要联网执行"; return; }
-  const source = tagMerge.source, target = store.tags.find(item => item.publicId === tagMerge.targetId);
-  if (!target) { store.error = "目标标签已不存在，请刷新后重试"; return; }
-  tagMerge.busy = true;
-  try {
-    await store.syncNow();
-    const result = await apiMergeTaskTag(source.publicId, target.publicId, target.revision, source.revision);
-    tagMergeOpen.value = false;
-    await store.refreshServer();
-    message.success(`已合并标签，迁移 ${result.movedTasks} 条任务和 ${result.movedChildren} 个子标签`);
-  } catch (error) {
-    store.error = `${error?.response?.data?.detail || error?.message || "合并失败"}；源标签已保留，可刷新后重试`;
-    await store.refreshServer();
-  } finally { tagMerge.busy = false; }
-}
-function filterPayload(item, overrides = {}, useDraft = false) {
-  const source = useDraft ? organizationDialog.filter : item || organizationDialog.filter;
-  const basic = source.mode !== "ADVANCED";
-  return { name: useDraft || !item ? organizationDialog.name.trim() : source.name, mode: source.mode || "BASIC", listIds: basic ? [...(source.listIds || [])] : [], tagIds: basic ? [...(source.tagIds || [])] : [],
-    tagMode: basic ? source.tagMode || "SELECTED" : "SELECTED", taskTypes: basic ? [...(source.taskTypes || [])] : [],
-    priorities: [...(source.priorities || [])], status: source.status || "OPEN", dueRange: source.dueRange || "ANY", keyword: source.keyword || "",
-    dueStart: basic ? source.dueStart || null : null, dueEnd: basic ? source.dueEnd || null : null,
-    includeSubtasks: source.includeSubtasks !== false, matchAllTags: Boolean(source.matchAllTags), sortOrder: source.sortOrder ?? filters.value.length,
-    pinned: false, icon: useDraft || !item ? organizationDialog.icon || null : source.icon || null,
-    rules: source.mode === "ADVANCED" ? serializeFilterRules(useDraft ? buildAdvancedFilterRules(source.advanced.conditions, source.advanced.joins) : source.rules) : null, ...overrides };
-}
-function groupListSelected(groupId) {
-  const ids = activeLists.value.filter(list => list.groupId === groupId).map(list => list.publicId);
-  return filterListAllSelected.value || (ids.length > 0 && ids.every(id => organizationDialog.filter.listIds.includes(id)));
-}
-function closeOtherFilterSelect(active) {
-  const details = [...document.querySelectorAll("[role=dialog] .clone-filter-select")];
-  details.forEach((item, index) => { if ((active === "list" ? index !== 0 : index !== 1)) item.open = false; });
-}
-function toggleFilterGroup(groupId, checked) {
-  const ids = activeLists.value.filter(list => list.groupId === groupId).map(list => list.publicId);
-  const selected = filterListAllSelected.value ? activeLists.value.map(list => list.publicId) : organizationDialog.filter.listIds;
-  organizationDialog.filter.listIds = checked
-    ? [...new Set([...selected, ...ids])]
-    : selected.filter(id => !ids.includes(id));
-}
-function toggleFilterList(listId, checked) {
-  const selected = filterListAllSelected.value ? activeLists.value.map(list => list.publicId) : organizationDialog.filter.listIds;
-  organizationDialog.filter.listIds = checked
-    ? [...new Set([...selected, listId])]
-    : selected.filter(id => id !== listId);
-}
-function toggleFilterTag(tagId, checked) {
-  organizationDialog.filter.tagMode = "SELECTED";
-  organizationDialog.filter.tagIds = checked
-    ? [...new Set([...organizationDialog.filter.tagIds, tagId])]
-    : organizationDialog.filter.tagIds.filter(id => id !== tagId);
-  if (!organizationDialog.filter.tagIds.length) organizationDialog.filter.tagMode = "ALL";
-}
-function setFilterDueRange() {
-  if (organizationDialog.filter.dueRange !== "CUSTOM") return;
-  const options = filterDateOptions.value;
-  const today = options.find(option => option.offset === 0)?.value || dateKey(new Date());
-  if (!options.some(option => option.value === organizationDialog.filter.dueStart)) organizationDialog.filter.dueStart = today;
-  if (!options.some(option => option.value === organizationDialog.filter.dueEnd && option.value > organizationDialog.filter.dueStart)) {
-    organizationDialog.filter.dueEnd = options.find(option => option.offset === 7)?.value || options.find(option => option.value > organizationDialog.filter.dueStart)?.value || "";
-  }
-}
-function setFilterDateEndpoint(endpoint, value) {
-  if (endpoint === "start") {
-    organizationDialog.filter.dueStart = value;
-    if (!organizationDialog.filter.dueEnd || organizationDialog.filter.dueEnd <= value) {
-      organizationDialog.filter.dueEnd = filterDateOptions.value.find(option => option.value > value)?.value || "";
-    }
-    return;
-  }
-  if (value > organizationDialog.filter.dueStart) organizationDialog.filter.dueEnd = value;
-}
-async function toggleFilterPinned() {
-  const item = organizationMenu.item;
-  organizationMenuOpen.value = false;
-  await updateFilterPinned(item, !isPinnedObject("filter", item));
-}
-async function duplicateFilter() {
-  const item = organizationMenu.item;
-  organizationMenuOpen.value = false;
-  try { await apiCreateTaskFilter(filterPayload(item, { name: `${item.name} 副本`, sortOrder: filters.value.length })); await loadFilters(); message.success("已复制筛选器"); }
-  catch (error) { store.error = error?.response?.data?.detail || error?.message || "复制筛选器失败"; }
-}
-function matchesFilterDraft(task, filter) { return matchFilterDraft(task, filter, store.lists); }
-function previewFilterDraft() {
-  filterPreview.value = store.tasks.filter(task => matchesFilterDraft(task, organizationDialog.filter));
-  organizationDialog.filter.previewed = true;
-}
-async function saveOrganization() {
-  const item = organizationDialog.item, kind = organizationDialog.kind;
-  const name = organizationDialog.name.trim();
-  if (kind === "list" && isInboxColorList(item)) {
-    try {
-      await store.updateList(item, { color: organizationDialog.color });
-      organizationDialogOpen.value = false;
-      void store.refreshServer();
-    } catch (error) { store.error = error?.response?.data?.detail || error?.message || "保存收集箱颜色失败"; }
-    return;
-  }
-  if (!name) return;
-  try {
-    if (kind === "list") {
-      const payload = { name, color: organizationDialog.color, icon: organizationDialog.icon || "", archived: item?.archived || false, sortOrder: item?.sortOrder ?? (store.lists.reduce((max, list) => Math.max(max, Number(list.sortOrder) || 0), 0) + 1024), viewType: organizationDialog.viewType, objectType: organizationDialog.objectType, showInSmartLists: organizationDialog.showInSmartLists };
-      let groupId = organizationDialog.groupId;
-      if (groupId === "__CREATE_GROUP__") {
-        const folderName = organizationDialog.newGroupName.trim();
-        if (!folderName) return;
-        const created = await apiCreateTaskListGroup({ name: folderName, color: organizationDialog.newGroupColor, icon: organizationDialog.newGroupIcon, sortOrder: store.listGroups.length, pinned: false });
-        groupId = created?.publicId || store.listGroups.find(group => group.name === folderName)?.publicId || "";
-        if (!groupId) throw new Error("文件夹已创建，请刷新后重新选择");
-        organizationDialog.groupId = groupId;
-      }
-      const saved = item ? await store.updateList(item, payload) : await store.createList({ ...payload, groupId });
-      const target = store.lists.find(value => value.publicId === (item?.publicId || saved?.id || saved?.publicId));
-      if (item && target && (target.groupId || "") !== (groupId || "")) {
-        await store.syncNow();
-        if (store.conflicts.length || store.rejected.length || store.syncError) throw new Error("清单编辑尚未同步成功，请同步后再修改文件夹");
-        await store.assignListGroup(target, groupId);
-      }
-    } else if (kind === "tag") {
-      const payload = { name, color: organizationDialog.color, icon: organizationDialog.icon || null, parentId: organizationDialog.parentId || null, sortOrder: item?.sortOrder ?? store.tags.length };
-      if (item) await store.updateTag(item, payload); else await store.createTag(payload);
-      void store.refreshServer();
-    } else if (kind === "filter") {
-      const payload = filterPayload(item, { name, sortOrder: item?.sortOrder ?? filters.value.length }, true);
-      if (item) await apiUpdateTaskFilter(item.publicId, payload, item.revision);
-      else await apiCreateTaskFilter(payload);
-      await loadFilters();
-    } else if (kind === "group") {
-      if (item) await store.updateListGroup(item, { name, color: organizationDialog.color, icon: organizationDialog.icon || "", sortOrder: item.sortOrder, pinned: organizationDialog.pinned });
-      else {
-        const group = await apiCreateTaskListGroup({ name, color: organizationDialog.color, icon: organizationDialog.icon || "", sortOrder: store.listGroups.length, pinned: organizationDialog.pinned });
-        if (group?.publicId) store.listGroups = [...store.listGroups.filter(value => value.publicId !== group.publicId), group];
-        const createdGroup = group?.publicId ? group : store.listGroups.find(value => value.name === name);
-        const ids = organizationDialog.groupListIds.length ? organizationDialog.groupListIds : organizationDialog.groupId ? [organizationDialog.groupId] : [];
-        if (createdGroup) for (const id of ids) {
-          const list = store.lists.find(value => value.publicId === id);
-          if (list) await store.assignListGroup(list, createdGroup.publicId);
-        }
-      }
-    }
-    organizationDialogOpen.value = false;
-    void store.refreshServer();
-  } catch (error) { store.error = error?.response?.data?.detail || error?.message || "保存失败"; }
-}
-function requestOrganizationConfirmation(action, item, title, message, confirmLabel) {
-  Object.assign(organizationConfirmation, { action, item, title, message, confirmLabel, busy: false });
-  organizationMenuOpen.value = false;
-  organizationConfirmOpen.value = true;
-}
-function requestArchiveList() {
-  const item = organizationMenu.item;
-  requestOrganizationConfirmation("archive-list", item, item.archived ? `取消归档“${item.name}”？` : `归档清单“${item.name}”？`, item.archived ? "取消归档后，清单将重新显示在侧边栏中。" : "归档后，该清单将放入文件夹‘已归档的清单’中。清单中的任务或笔记将在智能清单中不再显示，到期也不提醒。", item.archived ? "取消归档" : "归档");
-}
-function requestDeleteOrganization(kind) {
-  const item = organizationMenu.item;
-  if (kind !== "list") return deleteOrganization(kind);
-  requestOrganizationConfirmation("delete-list", item, `删除清单“${item.name}”？`, "清单内的所有任务也将被删除。", "删除");
-}
-function requestDissolveListGroup() {
-  const group = organizationMenu.item;
-  requestOrganizationConfirmation("dissolve-group", group, `解散文件夹“${group.name}”？`, "", "解散");
-}
-async function confirmOrganizationAction() {
-  const { action, item } = organizationConfirmation;
-  if (!item || organizationConfirmation.busy) return;
-  organizationConfirmation.busy = true;
-  try {
-    if (action === "archive-list") {
-      await store.updateList(item, { archived: !item.archived });
-    } else if (action === "delete-list") {
-      await store.deleteList(item);
-    } else if (action === "dissolve-group") {
-      const members = activeLists.value.filter(list => list.groupId === item.publicId);
-      for (const list of members) await store.assignListGroup(list, "");
-      await store.deleteListGroup(item);
-      if (route.name === "tasks-group" && route.params.publicId === item.publicId) await router.push("/tasks/all");
-    }
-    organizationConfirmOpen.value = false;
-  } catch (error) {
-    store.error = error?.response?.data?.detail || error?.message || "操作失败";
-    void store.refreshServer();
-  } finally { organizationConfirmation.busy = false; }
-}
-async function deleteOrganization(kind) {
-  const item = organizationMenu.item;
-  organizationMenuOpen.value = false;
-  if (!window.confirm(`删除${({ list: "清单", tag: "标签", filter: "筛选器" })[kind]}“${item.name}”？`)) return;
-  try {
-    if (kind === "list") await store.deleteList(item);
-    else if (kind === "tag") { await apiDeleteTaskTag(item.publicId, item.revision); await store.refreshServer(); }
-    else { await apiDeleteTaskFilter(item.publicId, item.revision); await loadFilters(); }
-  } catch (error) { store.error = error?.response?.data?.detail || error?.message || "删除失败"; }
-}
-function startOrganizationDrag(kind, item, event) {
-  endOrganizationDrag();
-  organizationDrag.value = { kind, item: { ...item } };
-  if (event?.dataTransfer) {
-    event.dataTransfer.effectAllowed = "move";
-    event.dataTransfer.setData("text/plain", `${kind}:${item.publicId}`);
-  }
-}
-function setOrganizationDropPosition(targetKey, event) {
-  const rect = event.currentTarget.getBoundingClientRect();
-  organizationDropTarget.value = targetKey;
-  organizationDropPlacement.value = event.clientY < rect.top + rect.height / 2 ? "before" : "after";
-}
-function isDropBefore(targetKey) { return organizationDropTarget.value === targetKey && organizationDropPlacement.value === "before"; }
-function isDropAfter(targetKey) { return organizationDropTarget.value === targetKey && organizationDropPlacement.value === "after"; }
-function handleSortableDragOver(targetKey, event) { setOrganizationDropPosition(targetKey, event); }
-function handleGroupDragOver(group, event) {
-  if (event.target.closest(".clone-sortable-item")) return;
-  if (organizationDrag.value?.kind === "list") {
-    organizationDropTarget.value = `group:${group.publicId}`;
-    organizationDropPlacement.value = "merge";
-    event.currentTarget.classList.add("drag-over");
-    event.currentTarget.classList.remove("drop-before", "drop-after");
-  } else {
-    setOrganizationDropPosition(`group:${group.publicId}`, event);
-    event.currentTarget.classList.remove("drag-over", "drop-before", "drop-after");
-    event.currentTarget.classList.add(`drop-${organizationDropPlacement.value}`);
-  }
-}
-function handleListRootDragOver(event) {
-  if (organizationDrag.value?.kind !== "list" || event.target.closest(".clone-sortable-item, .clone-sortable-group")) return;
-  organizationDropTarget.value = "list-root";
-  organizationDropPlacement.value = "after";
-  clearDropMarker();
-}
-function handleListDragOver(target, event) {
-  const source = organizationDrag.value;
-  if (!source || source.kind !== "list" || source.item.publicId === target.publicId) return;
-  const placement = getListDropPlacement(event.clientY, event.currentTarget.getBoundingClientRect());
-  organizationDropTarget.value = placement === "merge" ? `new-group:${target.publicId}` : target.publicId;
-  organizationDropPlacement.value = placement;
-  updateDropMarker(event.currentTarget, placement);
-}
-let organizationDropMarkerElement = null;
-function updateDropMarker(element, placement) {
-  if (organizationDropMarkerElement && organizationDropMarkerElement !== element) {
-    organizationDropMarkerElement.classList.remove("drop-before", "drop-after", "drop-merge");
-  }
-  organizationDropMarkerElement = element;
-  element.classList.remove("drop-before", "drop-after", "drop-merge");
-  element.classList.add(placement === "merge" ? "drop-merge" : `drop-${placement}`);
-}
-function clearDropMarker() {
-  organizationDropMarkerElement?.classList.remove("drop-before", "drop-after", "drop-merge");
-  organizationDropMarkerElement = null;
-}
-function handleOrganizationDragOver(event) {
-  if (!organizationDrag.value) return;
-  if (organizationDrag.value.kind === "list") return;
-  const row = event.target.closest(".clone-sortable-item");
-  if (row) {
-    const href = row.getAttribute("href") || "";
-    const id = href.split("?")[0].split("/").filter(Boolean).at(-1);
-    if (!id) return;
-    const rect = row.getBoundingClientRect();
-    const offset = (event.clientY - rect.top) / Math.max(rect.height, 1);
-    if (organizationDrag.value.kind === "tag" && id !== organizationDrag.value.item.publicId && offset >= 0.3 && offset <= 0.7) {
-      organizationDropTarget.value = `tag-merge:${id}`;
-      organizationDropPlacement.value = "merge";
-      updateDropMarker(row, "merge");
-      return;
-    }
-    const edge = offset < 0.5 ? "before" : "after";
-    organizationDropTarget.value = id;
-    organizationDropPlacement.value = edge;
-    updateDropMarker(row, edge);
-    return;
-  }
-  const groupRow = event.target.closest(".clone-sortable-group");
-  if (!groupRow) { clearDropMarker(); return; }
-  clearDropMarker();
-  const href = groupRow.querySelector(".clone-group-navigation")?.getAttribute("href") || "";
-  const id = href.split("?")[0].split("/").filter(Boolean).at(-1);
-  if (!id) return;
-  if (organizationDrag.value.kind === "list") {
-    organizationDropTarget.value = `group:${id}`;
-    organizationDropPlacement.value = "merge";
-    groupRow.classList.add("drag-over");
-    groupRow.classList.remove("drop-before", "drop-after");
-    return;
-  }
-  const heading = groupRow.querySelector(".clone-list-group-heading") || groupRow;
-  const rect = heading.getBoundingClientRect();
-  const edge = event.clientY < rect.top + rect.height / 2 ? "before" : "after";
-  organizationDropTarget.value = `group:${id}`;
-  organizationDropPlacement.value = edge;
-  groupRow.classList.remove("drag-over");
-  groupRow.classList.add(`drop-${edge}`);
-}
-function handleListDragLeave(target) {
-  // 子节点之间的 dragleave 也会冒泡；落点只由下一次 dragover 或 dragend 改变。
-  // 保留最后一个有效落点，避免释放鼠标时先清空 placement 而丢失排序意图。
-}
-function dropListOnList(target) {
-  if (organizationDropTarget.value === `new-group:${target.publicId}` && organizationDrag.value?.kind === "list") {
-    const source = organizationDrag.value.item;
-    endOrganizationDrag();
-    openOrganizationDialog("group", null, { groupListIds: [source.publicId, target.publicId], name: `${source.name}、${target.name}` });
-    return;
-  }
-  dropOrganization("list", target);
-}
-function handleSidebarDrop() {
-  const source = organizationDrag.value;
-  const targetKey = organizationDropTarget.value;
-  if (!source || !targetKey) return endOrganizationDrag();
-  if (source.kind === "tag" && targetKey.startsWith("tag-merge:")) {
-    const target = store.tags.find(item => item.publicId === targetKey.slice("tag-merge:".length));
-    return target ? mergeTagPair(source.item, target) : endOrganizationDrag();
-  }
-  if (source.kind === "list") {
-    if (targetKey === "list-root") return dropOrganizationRoot("list");
-    if (targetKey.startsWith("group:")) {
-      const group = sortedListGroups.value.find(item => item.publicId === targetKey.slice(6));
-      return group ? dropGroup(group) : endOrganizationDrag();
-    }
-    const listId = targetKey.startsWith("new-group:") ? targetKey.slice(10) : targetKey;
-    const target = sidebarLists.value.find(item => item.publicId === listId);
-    return target ? dropListOnList(target) : endOrganizationDrag();
-  }
-  if (source.kind === "group") {
-    const groupId = targetKey.startsWith("group:") ? targetKey.slice(6) : targetKey;
-    const group = sortedListGroups.value.find(item => item.publicId === groupId);
-    return group ? dropGroup(group) : endOrganizationDrag();
-  }
-  const collection = source.kind === "tag" ? store.tags : filters.value;
-  const target = collection.find(item => item.publicId === targetKey);
-  return target ? dropOrganization(source.kind, target) : endOrganizationDrag();
-}
-async function dropOrganization(kind, target) {
-  const source = organizationDrag.value;
-  if (!source || source.kind !== kind || source.item.publicId === target.publicId) return endOrganizationDrag();
-  const placement = organizationDropPlacement.value;
-  if (kind === "tag" && placement === "merge") return mergeTagPair(source.item, target);
-  endOrganizationDrag();
-  try {
-    if (kind === "list") {
-      await commitListDrop(source.item, target.groupId || "", target.publicId, placement);
-    } else {
-      const collection = kind === "tag" ? store.tags.filter(value => (value.parentId || "") === (target.parentId || "")) : filters.value;
-      const ordered = moveItem(collection, source.item.publicId, target.publicId, placement);
-      if (kind === "tag") for (const value of ordered) await apiUpdateTaskTag(value.publicId, { name: value.name, color: value.color || "", parentId: value.parentId || "", sortOrder: value.sortOrder }, value.revision);
-      else for (const value of ordered) await apiUpdateTaskFilter(value.publicId, { ...value, sortOrder: value.sortOrder }, value.revision);
-      await store.refreshServer();
-      await loadFilters();
-    }
-  } catch (error) { store.error = error?.response?.data?.detail || error?.message || "排序保存失败"; }
-}
-async function mergeTagPair(source, target) {
-  endOrganizationDrag();
-  if (!store.online) { store.error = "合并标签需要联网执行"; return; }
-  if (source.publicId === target.publicId) return;
-  tagMerge.source = source;
-  if (!mergeTargets.value.some(item => item.publicId === target.publicId)) {
-    store.error = "该标签不能作为合并目标";
-    return;
-  }
-  try {
-    await store.syncNow();
-    const currentSource = store.tags.find(item => item.publicId === source.publicId) || source;
-    const currentTarget = store.tags.find(item => item.publicId === target.publicId) || target;
-    const result = await apiMergeTaskTag(currentSource.publicId, currentTarget.publicId, currentTarget.revision, currentSource.revision);
-    await store.refreshServer();
-    message.success(`已合并标签，迁移 ${result.movedTasks} 条任务和 ${result.movedChildren} 个子标签`);
-  } catch (error) {
-    store.error = `${error?.response?.data?.detail || error?.message || "合并失败"}；源标签已保留，可刷新后重试`;
-  }
-}
-async function commitListDrop(source, targetGroupId, targetId = "", placement = "after") {
-  if (targetId === source.publicId) return;
-  const sourceGroupId = source.groupId || "";
-  const allLists = sidebarLists.value.slice().sort((a, b) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0));
-  const destinationLists = allLists.filter(item => (item.groupId || "") === (targetGroupId || "") && item.publicId !== source.publicId);
-  const orderedDestination = reorderListDrop(destinationLists, { ...source, groupId: targetGroupId || null }, targetId, placement);
-  const assignment = sourceGroupId !== (targetGroupId || "")
-    ? { listId: source.publicId, groupId: targetGroupId || null }
-    : null;
-  await store.reorderLists(orderedDestination, assignment);
-}
-async function dropOrganizationRoot(kind) {
-  const source = organizationDrag.value;
-  endOrganizationDrag();
-  if (kind === "list" && source?.kind === "list") {
-    try { await commitListDrop(source.item, "", "", "after"); }
-    catch (error) { store.error = error?.message || "移动清单失败"; }
-  }
-}
-async function dropGroup(target) {
-  const source = organizationDrag.value;
-  if (!source || source.item.publicId === target.publicId) return endOrganizationDrag();
-  const placement = organizationDropPlacement.value;
-  endOrganizationDrag();
-  try {
-    if (source.kind === "list") {
-      await commitListDrop(source.item, target.publicId, "", "after");
-    } else if (source.kind === "group") {
-      const ordered = moveItem(sortedListGroups.value, source.item.publicId, target.publicId, placement);
-      for (const value of ordered) await apiUpdateTaskListGroup(value.publicId, { name: value.name, sortOrder: value.sortOrder }, value.revision);
-      void store.refreshServer();
-    }
-  } catch (error) { store.error = error?.response?.data?.detail || error?.message || "移动失败"; }
-}
-function endOrganizationDrag() {
-  organizationDrag.value = null;
-  organizationDropTarget.value = "";
-  organizationDropPlacement.value = "";
-  organizationDropMarkerElement?.classList.remove("drop-before", "drop-after", "drop-merge", "drag-over");
-  clearDropMarker();
-  document.querySelectorAll(".clone-sortable-group.drop-before, .clone-sortable-group.drop-after, .clone-sortable-group.drag-over").forEach(element => element.classList.remove("drop-before", "drop-after", "drag-over"));
-}
-async function loadFilters() {
-  if (!store.online) return;
-  try {
-    filters.value = await apiListTaskFilters();
-  } catch {
-    filters.value = [];
-  }
 }
 function onKeydown(event) {
   if (event.key === "Escape") {
@@ -8122,9 +5997,9 @@ watch(() => store.online, online => {
 onBeforeUnmount(() => {
   stopDetailResize();
   stopSidebarResize();
-  stopQuickFlyoutObserver();
-  stopQuickBarObserver();
-  stopQuickPanelObserver();
+  disposeQuickObservers();
+  disposeRowDateObservers();
+  clearSidebarPrefsTimer();
   if (tagFlyoutHideTimer) {
     clearTimeout(tagFlyoutHideTimer);
     tagFlyoutHideTimer = null;

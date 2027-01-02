@@ -9,7 +9,19 @@ const inboxView = await readFile(new URL('./TasksInboxView.vue', import.meta.url
 const workspaceViewRaw = await readFile(new URL('./TaskWorkspaceView.vue', import.meta.url), 'utf8')
 const workspaceCss = await readFile(new URL('../styles/task-workspace.css', import.meta.url), 'utf8')
 const workspaceUtils = await readFile(new URL('../composables/tasks/taskWorkspaceUtils.js', import.meta.url), 'utf8')
-const workspaceView = `${workspaceViewRaw}\n${workspaceCss}\n${workspaceUtils}`
+const workspaceQuickAdd = await readFile(new URL('../composables/tasks/useTaskQuickAdd.js', import.meta.url), 'utf8')
+const workspaceRowDate = await readFile(new URL('../composables/tasks/useTaskRowDateEditor.js', import.meta.url), 'utf8')
+const workspaceBatchContext = await readFile(new URL('../composables/tasks/useTaskBatchAndContext.js', import.meta.url), 'utf8')
+const workspaceSidebarOrg = await readFile(new URL('../composables/tasks/useTaskSidebarOrganization.js', import.meta.url), 'utf8')
+const workspaceView = [
+  workspaceViewRaw,
+  workspaceCss,
+  workspaceUtils,
+  workspaceQuickAdd,
+  workspaceRowDate,
+  workspaceBatchContext,
+  workspaceSidebarOrg
+].join('\n')
 // 任务行已经拆成独立组件（为了把更新粒度压到单行），行内结构要去那边找
 const taskRowSource = await readFile(new URL('../components/tasks/TaskRow.vue', import.meta.url), 'utf8')
 const workspaceRowMarkup = `${workspaceView}\n${taskRowSource}`
@@ -164,10 +176,10 @@ test('workspace board columns open inline quick-add with group defaults and pers
   assert.match(workspaceView, /placeholder="准备做什么？" aria-label="看板任务标题"/)
   assert.match(workspaceView, /aria-label="设置日期"[\s\S]*aria-label="设置优先级"[\s\S]*aria-label="选择清单"/)
   assert.match(workspaceView, /clone-quick-more-menu[\s\S]*标签[\s\S]*附件/)
-  assert.match(workspaceView, /function openBoardQuickAdd\(group\)[\s\S]*groupBy\.value === "list"[\s\S]*groupBy\.value === "priority"[\s\S]*groupBy\.value === "tag"[\s\S]*groupBy\.value === "time"/)
-  assert.match(workspaceView, /includeEmptyLists: route\.name === "tasks-all"/)
-  assert.match(workspaceView, /async function saveBoardQuickAdd\(\)[\s\S]*await store\.create\(\{[\s\S]*priority: quickEntry\.prioritySelected \? quickEntry\.priority : "NONE"[\s\S]*tagIds: \[\.\.\.quickEntry\.tagIds\][\s\S]*rrule: buildQuickRepeatRule\(quickRepeat\) \|\| ""/)
-  assert.match(workspaceView, /for \(const reminderPayload of reminderPayloads\) await apiCreateTaskReminder\(saved\.publicId, reminderPayload\)/)
+  assert.match(workspaceView, /function openBoardQuickAdd\(group\)[\s\S]*groupBy\.value === ['"]list['"][\s\S]*groupBy\.value === ['"]priority['"][\s\S]*groupBy\.value === ['"]tag['"][\s\S]*groupBy\.value === ['"]time['"]/)
+  assert.match(workspaceView, /includeEmptyLists: route\.name === ['"]tasks-all['"]/)
+  assert.match(workspaceView, /async function saveBoardQuickAdd\(\)[\s\S]*await store\.create\(\{[\s\S]*priority: quickEntry\.prioritySelected \? quickEntry\.priority : ['"]NONE['"][\s\S]*tagIds: \[\.\.\.quickEntry\.tagIds\][\s\S]*rrule: buildQuickRepeatRule\(quickRepeat\) \|\| ['"]['"]/)
+  assert.match(workspaceView, /for \(const reminderPayload of reminderPayloads\) await (?:api\.)?apiCreateTaskReminder\(saved\.publicId, reminderPayload\)/)
   assert.match(workspaceView, /@keydown\.esc\.stop\.prevent="closeBoardQuickAdd"/)
 })
 
@@ -346,7 +358,7 @@ test('selected tasks use the third pane or mobile right drawer for supported bat
   assert.match(workspaceView, /applyBatch\('MOVE'/)
   assert.match(workspaceView, /applyBatch\('TAGS'/)
   assert.match(workspaceView, /applyBatch\('COMPLETE'\)/)
-  assert.match(workspaceView, /applyBatch\("DELETE"\)/)
+  assert.match(workspaceView, /applyBatch\(['"]DELETE['"]\)/)
   assert.doesNotMatch(workspaceView, /class="clone-batch-bar"/)
   assert.match(store, /action === 'MOVE'/)
   assert.match(store, /action === 'PRIORITY'/)
@@ -369,7 +381,7 @@ test('middle task workspace matches the note-row, date, view, display, and print
   assert.match(workspaceRowMarkup, /class="clone-drag-handle" :draggable="!batchMode"/)
   assert.match(workspaceView, /taskGroupDropPatch\(dragged\.value, groupBy\.value, groupKey\)/)
   // 同组拖动排序在非手动排序下自动切换为手动并落库排序
-  assert.match(workspaceView, /if \(sort\.value !== "manual"\) sort\.value = "manual";[\s\S]{0,200}store\.sortTask\(dragged\.value, manualTaskSortIndex/)
+  assert.match(workspaceView, /if \(sort\.value !== ['"]manual['"]\) sort\.value = ['"]manual['"];?[\s\S]{0,200}store\.sortTask\(dragged\.value, manualTaskSortIndex/)
   // 标签全量渲染（宽档不再强制只显示 2 个），计数 chip 由行宽容器查询分档驱动
   assert.match(workspaceRowMarkup, /v-for="tagId in task\.tagIds"/)
   assert.doesNotMatch(workspaceView, /has-overflow/)
@@ -393,8 +405,8 @@ test('middle task workspace matches the note-row, date, view, display, and print
   // 行内日期编辑复用 TaskDateTimePopover 弹层（teleport 到 body，按触发按钮定位）
   assert.match(workspaceView, /openRowDateEditor\(task, \$event\.currentTarget\)/)
   assert.match(workspaceView, /class="clone-row-date-panel"[\s\S]*<TaskDateTimePopover/)
-  assert.match(workspaceView, /function applyRowDatePanel\(\)[\s\S]*saveRowDate\(task, newDueAt, \{ startAt: "", allDay: !rowDatePanel\.time, rrule: rule, recurrenceAnchor: anchor \}\)/)
-  assert.match(workspaceView, /await syncRowReminders\(task\.publicId, newDueAt, rowDatePanel\.mode === "RANGE" \? rowDatePanel\.allDay : !rowDatePanel\.time\)/)
+  assert.match(workspaceView, /function applyRowDatePanel\(\)[\s\S]*saveRowDate\(task, newDueAt, \{ startAt: ['"]['"], allDay: !rowDatePanel\.time, rrule: rule, recurrenceAnchor: anchor \}\)/)
+  assert.match(workspaceView, /await syncRowReminders\(task\.publicId, newDueAt, rowDatePanel\.mode === ['"]RANGE['"] \? rowDatePanel\.allDay : !rowDatePanel\.time\)/)
   assert.match(workspaceView, /document\.addEventListener\("pointerdown", closeRowDatePanelOnOutsidePointer\)/)
   assert.doesNotMatch(workspaceView, /clone-row-date-editor/)
   assert.match(workspaceView, /aria-label="中间栏更多选项"/)
@@ -414,9 +426,9 @@ test('标签 +N 悬浮展开隐藏标签，行内日期弹层支持时间段与�
   // 行尾标签悬浮时放开 metadata 裁剪，移除按钮（X）不被剪掉
   assert.match(workspaceView, /\.clone-task-metadata:has\(\.clone-task-tag-wrap:hover\),\n\.clone-task-metadata:has\(\.clone-task-tag-remove:focus-visible\) \{ overflow: visible; \}/)
   // 行内日期弹层：时间段模式保存 startAt/dueAt，清除同时清空 startAt
-  assert.match(workspaceView, /rowDatePanel\.mode = isRangeValue\(task\.startAt, task\.dueAt\) \? "RANGE" : "DATE"/)
+  assert.match(workspaceView, /rowDatePanel\.mode = isRangeValue\(task\.startAt, task\.dueAt\) \? ['"]RANGE['"] : ['"]DATE['"]/)
   assert.match(workspaceView, /await saveRowDate\(task, newDueAt, \{ startAt, allDay: rowDatePanel\.allDay, rrule: rule, recurrenceAnchor: anchor \}\)/)
-  assert.match(workspaceView, /function clearRowDateFromPanel\(\)[\s\S]*saveRowDate\(task, "", \{ startAt: "", allDay: false \}\)/)
+  assert.match(workspaceView, /function clearRowDateFromPanel\(\)[\s\S]*saveRowDate\(task, ['"]['"], \{ startAt: ['"]['"], allDay: false \}\)/)
   // Escape 与外部 pointerdown 均可关闭
   assert.match(workspaceView, /if \(rowDateTaskId\.value\) \{\n      if \(rowDateMenu\.value \|\| rowTimeListOpen\.value \|\| rowRepeatEditorOpen\.value\) \{/)
   // 弹层内提醒/重复/结束重复三行 + 对应浮层，确定时一并保存
@@ -425,7 +437,7 @@ test('标签 +N 悬浮展开隐藏标签，行内日期弹层支持时间段与�
   assert.match(workspaceView, /rowDateMenu === 'repeat'[\s\S]{0,200}clone-quick-repeat-menu clone-quick-flyout/)
   assert.match(workspaceView, /rowDateMenu === 'end'[\s\S]{0,200}clone-quick-end-menu clone-quick-flyout/)
   assert.match(workspaceView, /function syncQuickRepeatFromRule\(target, rule = ['"]{2}, anchor = ['"]DUE_DATE['"]\)/)
-  assert.match(workspaceView, /syncQuickRepeatFromRule\(rowRepeat, task\.rrule \|\| "", task\.recurrenceAnchor \|\| "DUE_DATE"\)/)
+  assert.match(workspaceView, /syncQuickRepeatFromRule\(rowRepeat, task\.rrule \|\| ['"]['"], task\.recurrenceAnchor \|\| ['"]DUE_DATE['"]\)/)
   assert.match(workspaceView, /async function syncRowReminders\(taskPublicId, dueAt, allDay\)[\s\S]*apiDeleteTaskReminder[\s\S]*apiCreateTaskReminder/)
   assert.match(workspaceView, /function reminderPresetFromTask\(reminder, dueAt\)/)
 })
@@ -498,9 +510,9 @@ test('quick add more menu supports native attachments, draft templates, note mod
   assert.match(workspaceView, /clone-task-template-dialog[\s\S]*任务模板/)
   assert.match(workspaceView, /filteredQuickTaskTemplates/)
   assert.match(workspaceView, /quickTemplateDraft\.value = \{[\s\S]*checklist: template\.checklist\.map/)
-  assert.match(workspaceView, /description: quickTemplateDraft\.value\?\.description \|\| ""/)
+  assert.match(workspaceView, /description: quickTemplateDraft\.value\?\.description \|\| ['"]['"]/)
   assert.match(workspaceView, /checklist: quickDraft\.value\.checklist\?\.map/)
-  assert.match(workspaceView, /function convertQuickAddToNote\(\)[\s\S]*quickEntry\.priority = "NONE"[\s\S]*createQuickRepeatState\(\)/)
+  assert.match(workspaceView, /function convertQuickAddToNote\(\)[\s\S]*quickEntry\.priority = ['"]NONE['"][\s\S]*createQuickRepeatState\(\)/)
   assert.match(workspaceView, /clone-task-template-dialog \{ width: 100%; height: min\(78dvh, 620px\)/)
   assert.match(workspaceView, /body:has\(\.clone-task-template-backdrop\) \.floating-agent \{ visibility: hidden/)
   assert.match(workspaceView, /clone-task-template-grid \{ grid-template-columns: minmax\(0, 1fr\)/)
@@ -559,13 +571,13 @@ test('quick add exposes two-row date, priority, list controls and keeps tags in 
     'quickEntry.listSelected ? quickEntry.listId',
     '...quickEntry.tagIds', 'function chooseQuickDatePreset(preset)', 'function closeQuickAction(event)',
     'quickCalendarDays', '选择日期',
-    'quickReminderOptions', 'quickReminderSummary', 'quickReminderRecent', 'quickReminderPayloads', 'aria-multiselectable="true"', 'for (const reminderPayload of reminderPayloads) await apiCreateTaskReminder(saved.publicId, reminderPayload)',
+    'quickReminderOptions', 'quickReminderSummary', 'quickReminderRecent', 'quickReminderPayloads', 'aria-multiselectable="true"', 'for (const reminderPayload of reminderPayloads) await api.apiCreateTaskReminder(saved.publicId, reminderPayload)',
     'clone-quick-action-panel', 'clone-date-prop-rows', 'clone-quick-flyout',
   ]) assert.ok(workspaceView.includes(token), `missing quick-add behavior ${token}`)
   for (const token of ['role="tablist" aria-label="日期类型"', '选择日期']) assert.ok(taskDateTimePopover.includes(token), `missing date popover behavior ${token}`)
   for (const token of ['时间段', 'task-range-switch', 'task-range-picker', 'readonly']) assert.ok(taskDateTimePopover.includes(token), `missing date popover range behavior ${token}`)
   assert.doesNotMatch(taskDateTimePopover, /task-range-timezone/, 'timezone row should be removed')
-  assert.match(workspaceView, /function cancelQuickDraft()[\s\S]*Object\.assign\(quickEntry, \{ dueAt: "", startAt: "", allDay: false, dateSelected: false/)
+  assert.match(workspaceView, /function cancelQuickDraft\(\)[\s\S]*Object\.assign\(quickEntry, \{ dueAt: ['"]['"], startAt: ['"]['"], allDay: false, dateSelected: false/)
   assert.match(workspaceView, /if \(quickAction\.value\) \{[\s\S]*quickAction\.value = "";[\s\S]*return;/)
 })
 
@@ -735,8 +747,8 @@ test('completed, abandoned, and trash system views expose only their supported o
   assert.match(statusBlock, /垃圾桶的更多操作[\s\S]*openOrganizationMenu\('system', trashView/)
   assert.doesNotMatch(statusBlock, /draggable=|@dragstart|@drop/)
   assert.doesNotMatch(statusBlock, /打开新窗口|openOrganizationInWindow|window\.open/)
-  assert.match(workspaceView, /item\?\.key === "abandoned"[\s\S]*value: "WHEN_HAS_CONTENT"/)
-  assert.match(workspaceView, /!\["summary", "completed", "trash"\]\.includes\(item\?\.key\)/)
+  assert.match(workspaceView, /item\?\.key === ['"]abandoned['"][\s\S]*value: ['"]WHEN_HAS_CONTENT['"]/)
+  assert.match(workspaceView, /!\[['"]summary['"], ['"]completed['"], ['"]trash['"]\]\.includes\(item\?\.key\)/)
 })
 
 test('trash workspace header exposes only permanent clear and confirms before purging', () => {
@@ -773,7 +785,7 @@ test('full task page rebuild exposes persistent list grouping and sorting contro
   assert.match(workspaceView, /loadMoreCompletedOnScroll/)
   assert.match(workspaceView, /sortTaskItems\(values, \{ sortBy: sort\.value, direction: sortDirection\.value \}\)/)
   assert.match(workspaceRowMarkup, /class="clone-drag-handle" :draggable="!batchMode"/)
-  assert.match(workspaceView, /sort\.value !== "manual" && !\["list", "tag", "priority", "time"\]/)
+  assert.match(workspaceView, /sort\.value !== ['"]manual['"] && !\[['"]list['"], ['"]tag['"], ['"]priority['"], ['"]time['"]\]/)
 })
 
 test('task detail edits title, description, and checklist in place without an edit-mode save form', async () => {
@@ -932,7 +944,7 @@ test('task sidebar section controls match the compact visibility menus', () => {
   assert.doesNotMatch(workspaceView.match(/<header @click="toggleSection\('lists'\)">([\s\S]*?)<\/header>/)?.[1] || '', /显示选项|管理清单显示/)
   assert.match(workspaceView, /<header @click="toggleSection\('filters'\)">[\s\S]*?新建筛选器[\s\S]*?筛选器显示选项[\s\S]*?<Ellipsis[\s\S]*?<\/header>/)
   assert.match(workspaceView, /<header @click="toggleSection\('tags'\)">[\s\S]*?新建标签[\s\S]*?标签显示选项[\s\S]*?<\/header>/)
-  assert.match(workspaceView, /function sectionDisplayOptions\(section\)[\s\S]*value: "WHEN_HAS_CONTENT", label: "显示（非空标签）"/)
+  assert.match(workspaceView, /function sectionDisplayOptions\(section\)[\s\S]*value: ['"]WHEN_HAS_CONTENT['"], label: ['"]显示（非空标签）['"]/)
   assert.match(workspaceView, /function isSectionDisplayed\(section\)[\s\S]*store\.tags\.some\(tag => tagOpenCount\(tag\.publicId\) > 0\)/)
   assert.match(workspaceView, /\.clone-collapse-panel\.is-collapsed \{ grid-template-rows: 0fr; opacity: 0; pointer-events: none; visibility: hidden; transition: grid-template-rows 0\.22s/)
   assert.doesNotMatch(workspaceView, /v-show="isSectionDisplayed\('(filters|tags)'\)"/)
@@ -949,13 +961,13 @@ test('task sidebar section controls match the compact visibility menus', () => {
 test('task sidebar tags and all organization objects expose the captured menus and drag targets', () => {
   const tagSection = workspaceView.match(/<header @click="toggleSection\('tags'\)">([\s\S]*?)<\/header>/)?.[1] || ''
   assert.match(tagSection, /标签显示选项[\s\S]*<Ellipsis[\s\S]*新建标签[\s\S]*<Plus/)
-  assert.match(workspaceView, /value: "WHEN_HAS_CONTENT", label: "显示（非空标签）"[\s\S]*value: "SHOW", label: "显示"[\s\S]*value: "HIDE", label: "隐藏"/)
+  assert.match(workspaceView, /value: ['"]WHEN_HAS_CONTENT['"], label: ['"]显示（非空标签）['"][\s\S]*value: ['"]SHOW['"], label: ['"]显示['"][\s\S]*value: ['"]HIDE['"], label: ['"]隐藏['"]/)
   assert.match(workspaceView, /organizationMenu\.kind === 'tag'[\s\S]*编辑[\s\S]*置顶[\s\S]*添加子标签[\s\S]*合并标签到…[\s\S]*删除/)
   assert.match(workspaceView, /clone-tag-name-row[\s\S]*选择标签图标[\s\S]*标签名称/)
   assert.match(workspaceView, /clone-list-color-row[\s\S]*organizationDialog\.kind === 'tag'[\s\S]*TaskColorPicker v-model="organizationDialog\.color" inline/)
   assert.match(workspaceView, /organizationDialog\.kind === 'tag'[\s\S]*父标签<TactileSelect v-model="organizationDialog\.parentId" :options="tagParentOptions"/)
   assert.match(workspaceView, /parentId: item\?\.parentId \|\| overrides\.parentId \|\| defaults\.parentId/)
-  assert.match(workspaceView, /createChildTag\(\) \{ const tag = organizationMenu\.item; openOrganizationDialog\("tag", null, \{ parentId: tag\.publicId \}\); \}/)
+  assert.match(workspaceView, /createChildTag\(\) \{\s*const tag = organizationMenu\.item;?\s*openOrganizationDialog\(['"]tag['"], null, \{ parentId: tag\.publicId \}\);?\s*\}/)
   assert.match(workspaceView, /你可以将标签“\{\{ tagMerge\.source\?\.name \}\}”下的任务合并到另一个标签。合并后，标签“\{\{ tagMerge\.source\?\.name \}\}”将被删除/)
   assert.match(workspaceView, /class="clone-tag-color-dot"[\s\S]*tagOpenCount\(tag\.publicId\)/)
   assert.match(workspaceView, /class="clone-list-color-dot"[\s\S]*backgroundColor: list\.color \|\| 'transparent'/)
@@ -963,22 +975,22 @@ test('task sidebar tags and all organization objects expose the captured menus a
   assert.doesNotMatch(workspaceView.match(/listsInGroup\(group\.publicId\)[\s\S]*?<\/RouterLink>/)?.[0] || '', /:style="\{ color: list\.color/)
   assert.match(workspaceView, /@dragstart="startOrganizationDrag\('list', list, \$event\)"[\s\S]*@dragover\.prevent="handleListDragOver\(list, \$event\)"[\s\S]*@drop\.prevent\.stop="dropListOnList\(list\)"/)
   assert.equal((workspaceView.match(/@dragover\.prevent="handleListDragOver\(list, \$event\)"/g) || []).length, 4)
-  assert.match(workspaceView, /function dropListOnList\(target\)[\s\S]*openOrganizationDialog\("group", null, \{ groupListIds:/)
+  assert.match(workspaceView, /function dropListOnList\(target\)[\s\S]*openOrganizationDialog\(['"]group['"], null, \{ groupListIds:/)
   assert.match(workspaceView, /@dragover\.capture="handleOrganizationDragOver"/)
   assert.match(workspaceView, /@drop\.capture\.prevent\.stop="handleSidebarDrop"/)
   assert.match(workspaceView, /function handleSidebarDrop\(\)[\s\S]*dropListOnList\(target\)/)
   assert.match(workspaceView, /@dragover\.prevent="handleListRootDragOver"/)
-  assert.match(workspaceView, /function handleGroupDragOver\(group, event\)[\s\S]*event\.target\.closest\("\.clone-sortable-item"\)/)
-  const listPreview = workspaceView.match(/function previewListItems\(groupId\)[\s\S]*?\n\}/)?.[0] || ''
+  assert.match(workspaceView, /function handleGroupDragOver\(group, event\)[\s\S]*event\.target\.closest\(['"]\.clone-sortable-item['"]\)/)
+  const listPreview = workspaceView.match(/function previewListItems\(groupId\)[\s\S]*?\n  \}/)?.[0] || ''
   assert.match(listPreview, /return sidebarLists\.value[\s\S]*\.sort\(/)
   assert.doesNotMatch(listPreview, /organizationDrag|dropPlaceholder|insertListDropPlaceholder/)
   assert.match(workspaceView, /await store\.reorderLists\(orderedDestination, assignment\)/)
-  assert.doesNotMatch(workspaceView.match(/async function dropOrganization\(kind, target\)[\s\S]*?\n\}/)?.[0] || '', /store\.updateList\(/)
+  assert.doesNotMatch(workspaceView.match(/async function dropOrganization\(kind, target\)[\s\S]*?\n  \}/)?.[0] || '', /store\.updateList\(/)
   assert.match(workspaceView, /function updateDropMarker\(element, placement\)[\s\S]*drop-before[\s\S]*drop-after[\s\S]*drop-merge/)
   assert.match(workspaceView, /function handleListDragOver\(target, event\)[\s\S]*getListDropPlacement\(event\.clientY, event\.currentTarget\.getBoundingClientRect\(\)\)[\s\S]*updateDropMarker\(event\.currentTarget, placement\)/)
-  assert.match(workspaceView, /function handleOrganizationDragOver\(event\)[\s\S]*organizationDrag\.value\.kind === "tag"[\s\S]*organizationDropTarget\.value = `tag-merge:\$\{id\}`[\s\S]*organizationDropPlacement\.value = "merge"/)
-  assert.match(workspaceView, /async function mergeTagPair\(source, target\)[\s\S]*apiMergeTaskTag\(currentSource\.publicId, currentTarget\.publicId, currentTarget\.revision, currentSource\.revision\)/)
-  assert.match(workspaceView, /async function dropOrganization\(kind, target\)[\s\S]*const placement = organizationDropPlacement\.value;[\s\S]*endOrganizationDrag\(\);[\s\S]*commitListDrop\(source\.item, target\.groupId \|\| "", target\.publicId, placement\)/)
+  assert.match(workspaceView, /function handleOrganizationDragOver\(event\)[\s\S]*organizationDrag\.value\.kind === ['"]tag['"][\s\S]*organizationDropTarget\.value = `tag-merge:\$\{id\}`[\s\S]*organizationDropPlacement\.value = ['"]merge['"]/)
+  assert.match(workspaceView, /async function mergeTagPair\(source, target\)[\s\S]*(?:api\.)?apiMergeTaskTag\(currentSource\.publicId, currentTarget\.publicId, currentTarget\.revision, currentSource\.revision\)/)
+  assert.match(workspaceView, /async function dropOrganization\(kind, target\)[\s\S]*const placement = organizationDropPlacement\.value;?[\s\S]*endOrganizationDrag\(\);?[\s\S]*commitListDrop\(source\.item, target\.groupId \|\| ['"]['"], target\.publicId, placement\)/)
   assert.match(workspaceView, /\.clone-sortable-item\.drop-before::before[\s\S]*\.clone-sortable-item\.drop-after::after/)
   assert.match(workspaceView, /\.clone-sortable-item\.drop-merge \{ outline:/)
   assert.match(workspaceView, /pinnedListGroups\.length[\s\S]*draggable="true" @dragstart="startOrganizationDrag\('group', group, \$event\)"/)
@@ -990,7 +1002,7 @@ test('task sidebar tags and all organization objects expose the captured menus a
 test('task filter editor matches the basic and advanced filter workflow', () => {
   const filterHeader = workspaceView.match(/<header @click="toggleSection\('filters'\)">([\s\S]*?)<\/header>/)?.[1] || ''
   assert.match(filterHeader, /新建筛选器[\s\S]*筛选器显示选项[\s\S]*<Ellipsis/)
-  assert.match(workspaceView, /function sectionDisplayOptions\(section\)[\s\S]*return \[\{ value: "SHOW", label: "显示" \}, \{ value: "HIDE", label: "隐藏" \}\]/)
+  assert.match(workspaceView, /function sectionDisplayOptions\(section\)[\s\S]*return \[\{ value: ['"]SHOW['"], label: ['"]显示['"] \}, \{ value: ['"]HIDE['"], label: ['"]隐藏['"] \}\]/)
   assert.match(workspaceView, /class="clone-filter-name-row"[\s\S]*选择筛选器图标[\s\S]*aria-label="筛选器名称"/)
   assert.match(workspaceView, /role="tab"[\s\S]*>普通<\/button>[\s\S]*>高级<\/button>/)
   assert.match(workspaceView, /aria-label="清单范围"[\s\S]*所有清单[\s\S]*sortedListGroups[\s\S]*activeLists/)
@@ -1004,7 +1016,7 @@ test('task filter editor matches the basic and advanced filter workflow', () => 
   assert.match(workspaceView, /organizationDialog\.filter\.previewed = false[\s\S]*保存[\s\S]*:disabled="!filterDraftValid"/)
   assert.match(workspaceView, /clone-filter-preview-actions[\s\S]*<Save :size="14" \/>保存[\s\S]*clone-filter-preview-button[\s\S]*<Save :size="14" \/>保存/)
   assert.match(workspaceView, /filterDraftValid = computed\(\(\) => \{[\s\S]*advancedFilterConditionsValid\(organizationDialog\.filter\.advanced\.conditions, organizationDialog\.filter\.advanced\.joins\)[\s\S]*organizationDialog\.filter\.dueEnd > organizationDialog\.filter\.dueStart/)
-  assert.match(workspaceView, /function toggleFilterTag\([\s\S]*if \(!organizationDialog\.filter\.tagIds\.length\) organizationDialog\.filter\.tagMode = "ALL"/)
+  assert.match(workspaceView, /function toggleFilterTag\([\s\S]*if \(!organizationDialog\.filter\.tagIds\.length\) organizationDialog\.filter\.tagMode = ['"]ALL['"]/)
   assert.match(workspaceView, /function filterPayload\(item, overrides = \{\}, useDraft = false\)[\s\S]*buildAdvancedFilterRules\(source\.advanced\.conditions, source\.advanced\.joins\)/)
   assert.match(workspaceView, /filterPayload\(item, \{ name, sortOrder: item\?\.sortOrder \?\? filters\.value\.length \}, true\)/)
   assert.match(taskFilterRuleEditor, /advanced-filter-empty \{ display: grid; grid-template-columns: minmax\(0, 1fr\) 90px minmax\(0, 1fr\) 38px/)
@@ -1039,9 +1051,9 @@ test('task quick add expands on demand and creates parsed tasks without a confir
   assert.match(workspaceView, /class="clone-quick-add-collapsed" @click="expandQuickAdd"/)
   assert.match(workspaceView, /quickAddExpanded\.value = true/)
   assert.doesNotMatch(workspaceView, /aria-label="快速添加预览"|确认任务|确认添加/)
-  assert.match(workspaceView, /parsed\.tagNames[\s\S]*map\(\(tag\) => tag\.publicId\)/)
+  assert.match(workspaceView, /parsed\.tagNames[\s\S]*map\(\(?tag\)? => tag\.publicId\)/)
   assert.match(workspaceView, /quickDraftDue\.value \? new Date\(quickDraftDue\.value\)\.toISOString\(\)/)
-  assert.match(workspaceView, /async function quickAdd\(\)[\s\S]*apiParseTaskQuickAdd[\s\S]*await createQuickAddTask\(\)[\s\S]*?\n}\nfunction cancelQuickDraft/)
+  assert.match(workspaceView, /async function quickAdd\(\)[\s\S]*apiParseTaskQuickAdd[\s\S]*await createQuickAddTask\(\)/)
   assert.match(workspaceView, /async function createQuickAddTask\(\)[\s\S]*store\.create\(/)
   assert.match(workspaceView, /quickAddExpanded\.value = false/)
   const createFlow = workspaceView.slice(workspaceView.indexOf('async function createQuickAddTask()'), workspaceView.indexOf('function resetCollaboration()'))
@@ -1096,7 +1108,7 @@ test('first-time mobile task navigation starts collapsed and uses a swipeable dr
 })
 
 test('task sidebar uses one scroll region and keeps the mini calendar fixed at the bottom', () => {
-  assert.match(workspaceView, /group: \{ color: "#64748b", icon: "📁" \}/)
+  assert.match(workspaceView, /group: \{ color: ['"]#64748b['"], icon: ['"]📁['"] \}/)
   assert.match(workspaceView, /clone-group-navigation[\s\S]*groupOpenCount\(group\.publicId\)/)
   assert.match(workspaceView, /clone-group-toggle[\s\S]*toggleListGroupCollapsed\(group\)/)
   assert.match(workspaceView, /\.clone-list-group-heading \{ position: relative; display: flex;[\s\S]*padding: 0 8px 0 10px/)
@@ -1110,13 +1122,13 @@ test('task sidebar uses one scroll region and keeps the mini calendar fixed at t
   assert.doesNotMatch(workspaceView, /\.clone-list-group-heading span \{ min-width: 0; flex: 1;/)
   assert.match(workspaceView, /\.clone-group-navigation \.clone-list-group-icon \{ margin-left: -5px; color: inherit; \}/)
   assert.match(workspaceView, /aria-label="选择文件夹图标"/)
-  assert.match(workspaceView, /requestOrganizationConfirmation\("dissolve-group"/)
-  assert.match(workspaceView, /requestOrganizationConfirmation\("archive-list"/)
-  assert.match(workspaceView, /requestOrganizationConfirmation\("delete-list"/)
+  assert.match(workspaceView, /requestOrganizationConfirmation\(['"]dissolve-group['"]/)
+  assert.match(workspaceView, /requestOrganizationConfirmation\(['"]archive-list['"]/)
+  assert.match(workspaceView, /requestOrganizationConfirmation\(['"]delete-list['"]/)
   assert.match(workspaceView, /viewType: organizationDialog\.viewType, objectType: organizationDialog\.objectType/)
   assert.match(workspaceView, /icon: organizationDialog\.icon \|\| null/)
   assert.match(workspaceView, /pinned: organizationDialog\.pinned/)
-  assert.match(workspaceView, /updateListGroup\(item, \{ name, color: organizationDialog\.color, icon: organizationDialog\.icon \|\| "", sortOrder: item\.sortOrder, pinned: organizationDialog\.pinned \}\)/)
+  assert.match(workspaceView, /updateListGroup\(item, \{ name, color: organizationDialog\.color, icon: organizationDialog\.icon \|\| ['"]['"], sortOrder: item\.sortOrder, pinned: organizationDialog\.pinned \}\)/)
   assert.match(workspaceView, /pinnedFilters = computed\(\(\) => sortedFilters\.value\.filter\(item => !isHiddenObject\("filter", item\) && isPinnedObject\("filter", item\)\)\)/)
   assert.match(workspaceView, /<TaskFilterRuleEditor v-if="organizationDialog\.filter\.mode === 'ADVANCED'" v-model="organizationDialog\.filter\.advanced"/)
   assert.match(workspaceView, /aria-label="在智能清单中显示"/)
@@ -1130,8 +1142,8 @@ test('task sidebar uses one scroll region and keeps the mini calendar fixed at t
   assert.match(workspaceView, /\.clone-sidebar-system \{ max-height: none; overflow: visible; \}/)
   assert.match(workspaceView, /\.clone-sidebar-status,[\s\S]*\.clone-mini-calendar \{ flex: none; \}/)
   assert.match(workspaceView, /conditionalSystemViews/)
-  assert.match(workspaceView, /item\?\.key === "abandoned"[\s\S]*value: "WHEN_HAS_CONTENT"/)
-  assert.match(workspaceView, /!\["summary", "completed", "trash"\]\.includes\(item\?\.key\)/)
+  assert.match(workspaceView, /item\?\.key === ['"]abandoned['"][\s\S]*value: ['"]WHEN_HAS_CONTENT['"]/)
+  assert.match(workspaceView, /!\[['"]summary['"], ['"]completed['"], ['"]trash['"]\]\.includes\(item\?\.key\)/)
   assert.match(workspaceView, /organizationMenu\.item\.key === 'inbox'[\s\S]*编辑/)
   assert.match(workspaceView, /label: "收集箱", to: "\/tasks\/inbox"/)
   assert.match(workspaceView, /sidebarLists = computed\(\(\) => activeLists\.value\.filter\(item => item\.systemKey !== "INBOX"\)\)/)
@@ -1143,17 +1155,17 @@ test('task sidebar uses one scroll region and keeps the mini calendar fixed at t
   assert.doesNotMatch(workspaceView, /@click(?:\.stop)?="createList"/)
   assert.match(workspaceView, /function handleListFolderChange\(value\)[\s\S]*folderDialogOpen\.value = true/)
   assert.match(workspaceView, /<Dialog v-model:open="folderDialogOpen" title="添加文件夹"[\s\S]*选择文件夹图标[\s\S]*文件夹名称/)
-  assert.match(workspaceView, /function stageNewListGroup\(\)[\s\S]*organizationDialog\.groupId = "__CREATE_GROUP__"/)
+  assert.match(workspaceView, /function stageNewListGroup\(\)[\s\S]*organizationDialog\.groupId = ['"]__CREATE_GROUP__['"]/)
   assert.match(workspaceView, /function openOrganizationIconPicker\(target\)/)
   assert.match(workspaceView, /<Dialog v-model:open="organizationIconPickerOpen" title="选择图标"/)
-  assert.match(workspaceView, /apiCreateTaskListGroup\(\{ name: folderName,[\s\S]*organizationDialog\.groupId = groupId/)
+  assert.match(workspaceView, /(?:api\.)?apiCreateTaskListGroup\(\{ name: folderName,[\s\S]*organizationDialog\.groupId = groupId/)
   assert.match(workspaceView, /只复制未完成任务/)
   assert.match(workspaceView, /复制全部任务，保留已完成状态/)
   assert.match(workspaceView, /复制全部任务，并将任务设为未完成/)
   assert.doesNotMatch(workspaceView, /<label>新清单名称<input v-model\.trim="listCopy\.name"/)
   assert.match(workspaceView, /清单内的所有任务也将被删除。/)
   assert.match(workspaceView, /到期也不提醒。/)
-  assert.match(workspaceView, /group: "文件夹"/)
+  assert.match(workspaceView, /group: ['"]文件夹['"]/)
   assert.match(workspaceView, /#title v-if="organizationConfirmation\.action === 'delete-list'"/)
   assert.match(workspaceView, /<template #title v-if="organizationConfirmation\.action === 'delete-list'">删除清单/)
   assert.doesNotMatch(workspaceView, /预览结果<\/button>/)
@@ -1215,9 +1227,9 @@ test('task deletion uses an in-app dialog for single and batch actions', () => {
   assert.match(workspaceView, /deleteTaskTargets\.length > 1 \? `删除 \$\{deleteTaskTargets\.length\} 项任务` : '删除任务'/)
   assert.match(workspaceView, /function cancelDeleteTasks\(\)[\s\S]*deleteTaskTargets\.value = \[\]/)
   assert.match(workspaceView, /async function confirmDeleteTasks\(\)[\s\S]*await store\.remove\(targets\[0\]\)/)
-  assert.match(workspaceView, /deleteTaskMode\.value === "batch"[\s\S]*await applyBatch\("DELETE"\)/)
+  assert.match(workspaceView, /deleteTaskMode\.value === ['"]batch['"][\s\S]*await applyBatch\(['"]DELETE['"]\)/)
   assert.match(workspaceView, /async function deleteTask\(task\)[\s\S]*closeContext\(\)[\s\S]*closeWorkspaceMenus\(\)[\s\S]*detailMoreOpen\.value = false[\s\S]*deleteTaskConfirmOpen\.value = true/)
-  assert.match(workspaceView, /async function batchDelete\(\)[\s\S]*deleteTaskMode\.value = "batch"[\s\S]*deleteTaskConfirmOpen\.value = true/)
+  assert.match(workspaceView, /async function batchDelete\(\)[\s\S]*deleteTaskMode\.value = ['"]batch['"][\s\S]*deleteTaskConfirmOpen\.value = true/)
   assert.doesNotMatch(workspaceView, /if \(!task \|\| !window\.confirm\(`删除任务/)
   const batchDeleteBody = workspaceView.match(/async function batchDelete\(\) \{([\s\S]*?)\n\}/)?.[1] ?? ''
   assert.doesNotMatch(batchDeleteBody, /window\.confirm/)
@@ -1235,7 +1247,7 @@ test('task multi-select panel matches the action sheet and exposes supported act
   assert.match(workspaceView, /async function batchPin\(\)[\s\S]*store\.sortTask\(task, 0\)/)
   assert.match(workspaceView, /async function setDetailParent\(parent\)[\s\S]*if \(selectedIds\.size\)[\s\S]*store\.update\(task, \{ parentId: parent\.publicId \}\)/)
   assert.match(workspaceView, /async function batchDuplicate\(\)[\s\S]*title: `\$\{task\.title\} 副本`/)
-  assert.match(workspaceView, /function openBatchStickyNote\(\)[\s\S]*window\.open\("", "task-batch-note"/)
+  assert.match(workspaceView, /function openBatchStickyNote\(\)[\s\S]*window\.open\(['"]['"], ['"]task-batch-note['"]/)
   assert.match(workspaceView, /async function copyBatchTaskText\(\)[\s\S]*copyText\(text\)/)
 })
 
@@ -1616,5 +1628,5 @@ test('笔记清单里的量词与动词用「笔记」而不是「任务」', ()
 
 test('TaskWorkspaceView guards habitDone against null habit when HabitContextMenu is closed', () => {
   assert.match(workspaceView, /:done="habitContext\.habit \? habitDone\(habitContext\.habit\) : false"/)
-  assert.match(workspaceView, /function habitDone\(habit\) \{\s*if \(!habit\?\.publicId\) return false;/)
+  assert.match(workspaceView, /function habitDone\(habit\) \{\s*if \(!habit\?\.publicId\) return false;?\s*\n/)
 })
