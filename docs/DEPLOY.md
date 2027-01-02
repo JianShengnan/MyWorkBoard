@@ -1,5 +1,19 @@
 # 部署说明
 
+## 2027-01-02 生产 MySQL 重建生效 F161 内存参数（运维维护）
+
+- 变更范围：仅在生产 `/home/ubuntu/salary-tracker/docker-compose.prod.yml` 的 `mysql.command` 追加 `--performance-schema=OFF --temptable-max-ram=67108864 --max-connections=80`（与仓库配置对齐），执行 `up -d --no-deps mysql` 重建 `salary-mysql`，保留原有数据卷 `salary-tracker_mysql-data`。
+- 维护前备份：`/home/ubuntu/salary-tracker/backups/salary-before-mysql-f161-20270102-222022.sql.gz`（18 MB，`gzip -t` 校验通过），配置备份 `docker-compose.prod.yml.bak.mysql-f161`（diff 仅变更 `mysql.command` 1 行）。
+- 参数生效前后对比：
+  - `performance_schema`：`ON` → **`OFF`**
+  - `temptable_max_ram`：`1073741824`（1 GB）→ **`67108864`（64 MB）**
+  - `max_connections`：`151` → **`80`**
+  - `innodb_buffer_pool_size`：`134217728`（128 MB）→ **`268435456`（256 MB）**
+  - `salary-mysql` 内存：`263MiB / 1.89GiB` → **`178.7MiB / 512MiB`（34.89%）**
+  - 宿主机可用内存：`580Mi` → **`764Mi`**；Swap 占用：`1.2Gi` → **`644Mi`**
+- 数据与隔离校验：重连耗时约 34s（17 次 healthcheck），恢复 `healthy`；重启前后行计数完全一致（`app_user=21`、`work_record=113`、`ledger_transaction=17045`、`task=20340`、`flyway_max_version=79`）；`salary-radicale`、`salary-ntfy`、`docker-web-1`、`docker-server-1` 的 `StartedAt` 全程未变。
+- 连接池与公网验收：HikariCP 自动重连恢复（`Threads_connected=6`），未重启后端；`https://jsn1024.cn/api/health` 返回 `200`（`{"ok":true}`），`/api/v1/holidays?year=2026` 与 `year=2027` 均返回 `200`。
+
 ## 2027-01-02 C 档长期架构重构（阶段 1–6：`F094`/`F070`/`F035`/`F052`/`F149`/`F137`）生产发布（805306f）
 
 - 对应提交：`cf24126`、`b534a23`、`449a1ce`、`2f51849`、`a1f0467`、`02b6347`、`264d877`、`a963d69`、`298986b`、`274db70`、`805306f`（已推送至 `origin/main`）。本轮为纯代码架构重构前后端联合发布：**无数据库 schema / Flyway 变更**（保持 `v79`），**无 Nginx / Compose 环境变量变更**。
