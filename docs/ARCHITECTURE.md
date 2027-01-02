@@ -7,7 +7,7 @@
 
 ## 0. 当前实施快照（2026-09-28）
 
-2027-01-02 全量代码审查 B 档尾项清理（本地提交，未推送/未部署）：
+2027-01-02 全量代码审查 B 档尾项清理（已推送并部署至生产 `24f3a9f`）：
 - `F028`：从 `backend/pom.xml` 移除 `com.alibaba:easyexcel:3.3.4`（及其传递的旧版 `poi 4.1.2`），升级为 `org.apache.poi:poi`/`poi-ooxml:5.2.5`；在 `modules/platform` 新增 `SafeExcelIo`（OOXML/OLE2 魔数校验、`ZipSecureFile` 膨胀比与条目上限加固、SAX 流式读取与 `SXSSFWorkbook` 流式写出），迁移 `LedgerImportService`、`TaskImportParser`、`TaskEnhancementService` 及相关测试。
 - `F057` / `F047`：引入 `org.apache.httpcomponents.client5:httpclient5` 并在 `modules/platform` 新增 `SafeOutboundHttp`（自定义单次解析 `DnsResolver` 实现 IP Pinning，拦截私网/CGNAT/链路本地/元数据/IPv6 ULA/`::ffff:0:0/96` IPv4 映射/`64:ff9b::/96` NAT64，默认禁用重定向）；接入 `LlmGateway`（RestClient 与流式 `CloseableHttpClient`，受 `app.ai.allow-private-network` 控制）及 `PushHttp`。`NtfySender` 保留默认严格阻断回环，新增包级构造器供单测注入本地客户端。
 - `F076`：新增 Flyway `V78__task_feed_include_ledger.sql` 为 `task_setting` 增加 `feed_include_ledger`（默认 `FALSE`）；贯通 `TaskModels`、`TaskService`、`TaskFeedExtraEventsProvider`、`TaskFeedService`、`AppTaskFeedExtraEventsProvider`（导出账本流水前同时校验 `feed_include_ledger=TRUE` 与用户 `ledger:read` 权限）；同步更新 OpenAPI/生成客户端及 `SettingsCalendarPane.vue`「包含账本流水」开关。
@@ -16,7 +16,7 @@
 - `F118`（安全收敛部分）：收紧 `frontend/capacitor.config.json` `allowNavigation` 为 `["jsn1024.cn"]`（移除通配子域 `*.jsn1024.cn`）；因 `SameSite=Lax` HttpOnly Refresh Cookie 与无真机验证条件，暂保留 `server.url` 待决策。
 - `F097` / `F161`：新增 `DockerAvailabilityExtension` 在 `require.docker=true` 或 `CI=true` 且 Docker 不可用时显式失败防静默跳过，更新 `.github/workflows/phase0.yml` 传入 `-Drequire.docker=true`；在 `ConcurrencyIntegrationTest` 补齐 `JdbcAgentTurnRepository.claimNext()` 与 `McpExternalActionService.commitForToken()` 并发用例；**新并发测试实测捕获并修复 `McpExternalActionService` 时区缺陷**（将 JVM `Instant.now().minusSeconds(120)` 改为纯 SQL `CURRENT_TIMESTAMP(6) - INTERVAL 120 SECOND` 原子比较）。在 `Dockerfile.backend`、`Dockerfile.backend.runtime`、`docker-compose.prod.yml` 与 `application.yml` 收敛 2C2G JVM 非堆、Tomcat 线程数及 MySQL 内存参数。
 
-2027-01-02 全量代码审查 A 档尾项清理（本地提交，未推送/未部署）：
+2027-01-02 全量代码审查 A 档尾项清理（已推送并部署至生产 `24f3a9f`）：
 - `F095`：`TaskModels.TaskItem`/`TaskCommand`/`SortCommand`、`TaskService`（`create`/`sort`/映射）与 `TaskSyncService` 将 `task.sort_order` 统一升为 `long`/`Long`，移除任务同步 `Math.toIntExact()` 溢出风险。
 - `F047` / `F090`：`PushService` 收紧 `EMAIL` 单地址正则并脱敏异步 `deliver()` 错误详情；`TaskFeedService.status()` 与 `PushService.queryChannels()` 对存量明文 `task_feed_token` / 推送密钥执行懒回填 AES-256-GCM 加密。
 - `F040`：`TaskEfficiencyService`（`ensureDefaultGroups`/`ensureBuiltinCountdowns`）与 `TaskService.scanDueRecurrences()` 通过可选 `TransactionTemplate` 收口写事务边界与 `afterCommit` 缓存标记。

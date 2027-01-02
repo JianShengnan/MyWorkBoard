@@ -1,15 +1,31 @@
 # 部署说明
 
-## 2027-01-02 待发布变更说明（CR B 档清理：V78/V79 与 2C2G 精细内存参数）
+## 2027-01-02 全量代码审查 A/B 档清理与 V78/V79 生产发布（24f3a9f）
 
-> 以下改动目前仅在本地 `main` 提交验证，**尚未推送或部署至生产**：
-
-- **数据库迁移**：
-  - `V78__task_feed_include_ledger.sql`：为 `task_setting` 新增 `feed_include_ledger BOOLEAN NOT NULL DEFAULT FALSE`（线上毫秒级元数据操作，默认关闭避免存量订阅突然暴露账本流水）。
-  - `V79__optimize_indexes_and_drop_redundant.sql`：均使用 `ALGORITHM=INPLACE, LOCK=NONE` 在线 DDL——重建 `agent_turn.idx_agent_turn_status_created`（覆盖 `pendingQueues()`）与 `ledger_category.idx_ledger_category_book_parent`（含 `deleted`），并清理 4 条经线上 `sys.schema_unused_indexes` 确认未命中且非外键支撑的冗余索引（`ledger_transaction.idx_ledger_transaction_user_date`、`idx_ledger_transaction_book_active_date`、`task.idx_task_user_updated`、`idx_task_user_order`）。
-- **2C2G 内存与线程调优（`F161`）**：
-  - 后端 `JAVA_OPTS`（`Dockerfile.backend`、`Dockerfile.backend.runtime`、`docker-compose.prod.yml`）收紧为：`-Xms128m -Xmx512m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=96m -XX:MaxDirectMemorySize=64m -Xss256k -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError`，`application.yml` 增加 `server.tomcat.threads.max: ${TOMCAT_MAX_THREADS:64}`、`accept-count: ${TOMCAT_ACCEPT_COUNT:64}`（随下次后端镜像发布生效）。
-  - `docker-compose.prod.yml` 中 `mysql` 命令追加 `--performance-schema=OFF --temptable-max-ram=67108864 --max-connections=80`（**注意**：为避免生产中断，线上 MySQL 未强行重启，该参数待下次计划维护窗口重建 MySQL 容器时生效）。
+- 对应提交：`31d6a7d`、`db61ce3`、`b9b85f0`、`b377329`、`6861405`、`7e25c8c`、`24f3a9f`（已推送至 `origin/main`），本轮为前后端 + 数据库（Flyway `V78`、`V79`）+ 后端 `JAVA_OPTS` 联合发布：
+  - **A 档尾项（`31d6a7d`..`b377329`）**：`task.sort_order` 全链升 `long`/`Long`、`PushService` 邮箱正则与错误脱敏、存量明文密钥懒回填、`TransactionTemplate`/`afterCommit` 边界、`TraceIdFilter` 提前至 `HIGHEST_PRECEDENCE` 覆盖 401/403 与格式清洗、`EtagFilterConfig` 显式顺序、移除废弃 `schema.sql`、加固导入脚本、修复高级筛选/样式监听泄漏/OAuth 回调展示并移除死代码 `auth.js`。
+  - **B 档清理（`6861405`..`24f3a9f`）**：移除 `easyexcel 3.3.4` 升级为 Apache POI `5.2.5`（`SafeExcelIo` 魔数 + `ZipSecureFile` + SAX/SXSSF）；引入 HttpClient 5 实现 `SafeOutboundHttp` 单次解析 IP Pinning（接入 `LlmGateway`/`PushHttp`）；新增 `V78`（`task_setting.feed_include_ledger` 默认 `FALSE`）与设置页开关（同时校验 `ledger:read`）；新增 `V79` 在线索引调优与 4 条冗余索引清理；统一首页/流水借贷现金流与净资产口径；收窄 Capacitor `allowNavigation` 至 `["jsn1024.cn"]`；补齐 CI `-Drequire.docker=true` 与 `claimNext`/`commitForToken` 并发测试（实测修复 `McpExternalActionService` 跨时区过期锁并发缺陷）。
+  - **2C2G 内存与线程调优（`F161`）**：后端容器 `JAVA_OPTS` 已上线（`-Xms128m -Xmx512m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=96m -XX:MaxDirectMemorySize=64m -Xss256k -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError`），Tomcat 线程收紧为 `max: 64` / `accept-count: 64`；仓库 `docker-compose.prod.yml` 中的 MySQL 参数（`--performance-schema=OFF --temptable-max-ram=67108864 --max-connections=80`）**待下次计划维护窗口重建 MySQL 容器时生效**，本轮未重启线上 MySQL。
+- **数据库迁移实测（Flyway `V78`、`V79`）**：
+  - `V78__task_feed_include_ledger.sql`：耗时 **420ms**（`success=1`），`task_setting.feed_include_ledger`（`tinyint(1) NOT NULL DEFAULT 0`）已就绪；
+  - `V79__optimize_indexes_and_drop_redundant.sql`：耗时 **1336ms**（`success=1`），总计 **1.756s**；`agent_turn.idx_agent_turn_status_created` 为 `(status,queue_position,created_at,session_id,user_id)`，`ledger_category.idx_ledger_category_book_parent` 为 `(book_id,deleted,parent_id)`，4 条待删冗余索引剩余数为 **0**。
+- **发布前备份与回滚物资**：
+  - 数据库逻辑备份：`/home/ubuntu/salary-tracker/backups/salary-before-24f3a9f-20270102-201001.sql.gz`（18 MB，`gzip -t` 校验通过）；
+  - 配置备份：`docker-compose.prod.yml.bak.24f3a9f`；
+  - 回滚镜像：`salary-backend:pre-24f3a9f`（原 `af2d1e1`）、`salary-frontend:pre-24f3a9f`（原 `af2d1e1`）；
+  - `DEPLOYED_RELEASE` 已更新为 `24f3a9f`。
+- **生产镜像（`linux/amd64`，于 `/home/ubuntu/salary-tracker/releases/24f3a9f` 构建）**：
+  - `salary-backend:24f3a9f`：`sha256:fba7e3dd3a20ec41ba7668757fecbddddca7ee53ee27481e5dfab166741f45e9`（174,217,312 字节，JAR SHA-256 `2102f4434bd2cbf77beea785e71ee2d24aa9ff11438b24e40798d86004279721`）；
+  - `salary-frontend:24f3a9f`：`sha256:5a1d3b858023b32ca45cfcf734d268f49a026403252fa7347fff6d44482d8094`（32,044,788 字节，`index.html` SHA-256 `4932890f9c92aac550a00738858d115131436c704fe44b8966daaff80ac0eeed`，入口 `/assets/index-CaH84j43.js`）。
+- **滚动与隔离确认**：仅执行 `up -d --no-deps backend frontend`；`salary-mysql`（`2026-11-13T06:28:55Z`）、`salary-radicale`、`salary-ntfy`、`docker-web-1`、`docker-server-1` 的 `StartedAt` 全程未变。后端 **12.602s** 启动，`nginx -t` 通过，日志零报错与零解密警告。
+- **公网验收（`https://jsn1024.cn` 与 `https://ntfy.jsn1024.cn`）**：
+  - `/api/health`：`200`（`{"ok":true}`）；
+  - `/`：`200`，含 `Strict-Transport-Security`、`nosniff`、`SAMEORIGIN`、`strict-origin-when-cross-origin`、`no-cache, must-revalidate`，已加载 `/assets/index-CaH84j43.js`；
+  - `/assets/index-CaH84j43.js`：`200`（`gzip`、`immutable`、安全头齐全）；
+  - `/api/v1/holidays?year=2026`：`ETag: W/"03d8eb7d46539f34181db0e872f6f6e51"` 复请求命中 **`304 Not Modified`**；
+  - `F009` `X-Trace-Id` 验证：合法 `deploy-check-24f3a9f` 在 `401` 响应原样透传；非法 `bad id!@#` 在 `401` 响应被清洗为新 UUID（`f238df2b-e103-45c3-b737-e7190b0b235d`）；
+  - `/swagger-ui.html`、`/v3/api-docs`：**`404`**；`/manifest.webmanifest`、`/sw.js`、`/exam/`：**`200`**；`/dav/`：**`302`**；`https://ntfy.jsn1024.cn/`：**`200`**；
+  - 宿主机资源：内存 `1.3Gi / 1.9Gi`（可用 **`629Mi`**，Swap `1.2Gi / 3.9Gi`），根分区 `30G / 50G`（63%，可用 `18G`）。
 
 ## 2027-01-02 移除飞书接入、全量代码审查修复与 P1/P2/P3 收口生产发布（af2d1e1）
 
