@@ -86,10 +86,48 @@ services:
       - "80:80"
       - "443:443"
     volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx-locations.conf:/etc/nginx/locations.conf:ro
+      - ./nginx-security-headers.conf:/etc/nginx/security-headers.conf:ro
       - /etc/letsencrypt:/etc/letsencrypt:ro
       - /var/www/certbot:/var/www/certbot:ro
     depends_on:
       - backend
+    networks:
+      - salary-net
+
+  # ---------- ntfy：手机/桌面通知 ----------
+  ntfy:
+    image: binwiederhier/ntfy
+    container_name: salary-ntfy
+    restart: always
+    command: serve
+    environment:
+      NTFY_BASE_URL: ${NTFY_BASE_URL:-https://ntfy.jsn1024.cn}
+      NTFY_BEHIND_PROXY: "true"
+      NTFY_CACHE_FILE: /var/cache/ntfy/cache.db
+      NTFY_ATTACHMENT_CACHE_DIR: /var/cache/ntfy/attachments
+      NTFY_LISTEN_HTTP: ":80"
+      NTFY_WEB_PUSH_PRIVATE_KEY: ${NTFY_WEB_PUSH_KEY:-}
+      NTFY_WEB_PUSH_FILE: /var/cache/ntfy/webpush.db
+      NTFY_WEB_PUSH_EMAIL_ADDRESS: ${NTFY_WEB_PUSH_EMAIL:-}
+      TZ: Asia/Shanghai
+    volumes:
+      - ntfy-cache:/var/cache/ntfy
+    networks:
+      - salary-net
+
+  # ---------- Radicale：CalDAV 服务 ----------
+  radicale:
+    image: tomsquest/docker-radicale:3.3.0.0
+    container_name: salary-radicale
+    restart: always
+    environment:
+      TZ: Asia/Shanghai
+    volumes:
+      - ./radicale/config:/config/config:ro
+      - ./radicale/users:/config/users:ro
+      - radicale-data:/data
     networks:
       - salary-net
 
@@ -100,3 +138,5 @@ networks:
 volumes:
   mysql-data:
   attachments-data:
+  ntfy-cache:
+  radicale-data:

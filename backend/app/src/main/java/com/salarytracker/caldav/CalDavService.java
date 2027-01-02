@@ -228,7 +228,8 @@ public class CalDavService {
 
             List<Desired> desired = new ArrayList<>(taskEvents(userId, zone));
             desired.addAll(countdownEvents(userId, zone));
-            desired.addAll(dayEvents(userId, zone));
+            boolean[] partialReadFailure = {false};
+            desired.addAll(dayEvents(userId, zone, partialReadFailure));
 
             Map<String, Row> existing = new LinkedHashMap<>();
             jdbc.query("SELECT event_uid,kind,fingerprint,etag FROM caldav_event WHERE user_id=?",
@@ -266,15 +267,19 @@ public class CalDavService {
                     log.warn("CalDAV 写入失败 uid={}：{}", item.uid(), exception.getMessage());
                 }
             }
-            for (Row row : existing.values()) {
-                if (kept.contains(row.uid())) continue;
-                try {
-                    delete(collection, row.uid());
-                    jdbc.update("DELETE FROM caldav_event WHERE user_id=? AND event_uid=?", userId, row.uid());
-                    deleted += 1;
-                } catch (RuntimeException exception) {
-                    failed += 1;
-                    log.warn("CalDAV 删除失败 uid={}：{}", row.uid(), exception.getMessage());
+            if (partialReadFailure[0]) {
+                log.warn("CalDAV 部分事件源读取失败，本轮跳过远端删除防止误删 user={}", userId);
+            } else {
+                for (Row row : existing.values()) {
+                    if (kept.contains(row.uid())) continue;
+                    try {
+                        delete(collection, row.uid());
+                        jdbc.update("DELETE FROM caldav_event WHERE user_id=? AND event_uid=?", userId, row.uid());
+                        deleted += 1;
+                    } catch (RuntimeException exception) {
+                        failed += 1;
+                        log.warn("CalDAV 删除失败 uid={}：{}", row.uid(), exception.getMessage());
+                    }
                 }
             }
 
@@ -395,6 +400,10 @@ public class CalDavService {
      * <p>只导出有数据的日子，且仅回看 14 天 + 明天，避免一次性灌几百条空日程。</p>
      */
     List<Desired> dayEvents(long userId, ZoneId zone) {
+        return dayEvents(userId, zone, new boolean[]{false});
+    }
+
+    List<Desired> dayEvents(long userId, ZoneId zone, boolean[] partialReadFailure) {
         LocalDate today = LocalDate.now(zone);
         LocalDate from = today.minusDays(14);
         LocalDate to = today.plusDays(1);
@@ -424,7 +433,9 @@ public class CalDavService {
                 if (overtime > 0) text += " · 加班 " + overtime + " 分钟";
                 work.computeIfAbsent(day.toString(), key -> new ArrayList<>()).add(text);
             }
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException exception) {
+            partialReadFailure[0] = true;
+            log.warn("CalDAV 读取工时记录失败 user={}: {}", userId, exception.getMessage());
         }
 
         try {
@@ -439,6 +450,7 @@ public class CalDavService {
                         .add(row.get("title") + " " + hoursText(number(row.get("m"))));
             }
         } catch (RuntimeException exception) {
+            partialReadFailure[0] = true;
             log.warn("CalDAV 读取专注记录失败 user={}: {}", userId, exception.getMessage());
         }
 
@@ -458,7 +470,9 @@ public class CalDavService {
                 }
                 ledgerTotal.merge(day, amount, Double::sum);
             }
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException exception) {
+            partialReadFailure[0] = true;
+            log.warn("CalDAV 读取账本流水失败 user={}: {}", userId, exception.getMessage());
         }
 
         java.util.LinkedHashSet<String> days = new java.util.LinkedHashSet<>();
@@ -634,7 +648,18 @@ public class CalDavService {
             String ics = fetch(collection, uid);
             if (ics == null) continue;
             try {
-                if (apply(userId, uid, ics, zone)) written += 1;
+                boolean updated = apply(userId, uid, ics, zone);
+                if (updated) {
+                    written += 1;
+                    // 回写成功后立刻刷新 fingerprint，避免紧随其后的推送把客户端刚改的属性重新覆盖
+                    String nextFingerprint = taskFingerprintFor(userId, uid, zone);
+                    if (nextFingerprint != null) {
+                        jdbc.update("UPDATE caldav_event SET etag=?,fingerprint=?,synced_at=CURRENT_TIMESTAMP(3) " +
+                                        "WHERE user_id=? AND event_uid=?",
+                                etag, nextFingerprint, userId, uid);
+                        continue;
+                    }
+                }
                 // 只有成功处理才记录 etag；失败要保留旧值，否则下一轮会被跳过、永远不再重试
                 jdbc.update("UPDATE caldav_event SET etag=? WHERE user_id=? AND event_uid=?", etag, userId, uid);
             } catch (RuntimeException exception) {
@@ -740,9 +765,20 @@ public class CalDavService {
         if (newDue == null) return false;
 
         boolean sameTitle = parsed.summary().equals(currentTitle);
-        boolean sameStart = java.util.Objects.equals(currentStart, newStart);
-        boolean sameDue = currentDue != null && currentDue.equals(newDue);
         boolean sameAllDay = currentAllDay == parsed.allDay();
+        boolean sameStart;
+        boolean sameDue;
+        if (parsed.allDay() && currentAllDay && currentDue != null) {
+            LocalDate currentStartDay = (currentStart == null ? currentDue : currentStart).atZone(zone).toLocalDate();
+            LocalDate currentDueDay = currentDue.atZone(zone).toLocalDate();
+            LocalDate incomingStartDay = newStart.atZone(zone).toLocalDate();
+            LocalDate incomingDueDay = newDue.atZone(zone).toLocalDate();
+            sameStart = currentStartDay.equals(incomingStartDay);
+            sameDue = currentDueDay.equals(incomingDueDay);
+        } else {
+            sameStart = java.util.Objects.equals(currentStart, newStart);
+            sameDue = currentDue != null && currentDue.equals(newDue);
+        }
         if (sameTitle && sameStart && sameDue && sameAllDay) return false;
 
         java.time.Instant finalStart = newStart;
@@ -760,6 +796,46 @@ public class CalDavService {
             tasks.update(publicId, command, String.valueOf(current.revision()));
         });
         return true;
+    }
+
+    private String taskFingerprintFor(long userId, String uid, ZoneId zone) {
+        int at = uid.indexOf('@');
+        if (!uid.startsWith("task-") || at <= "task-".length()) return null;
+        String publicId = uid.substring("task-".length(), at);
+        List<String> rows = jdbc.query("SELECT t.title,t.description,t.start_at,t.due_at,t.all_day,t.priority," +
+                        "l.name," +
+                        "(SELECT COUNT(*) FROM task_checklist_item c WHERE c.task_id=t.id AND c.deleted=FALSE)," +
+                        "(SELECT COUNT(*) FROM task_checklist_item c WHERE c.task_id=t.id AND c.deleted=FALSE" +
+                        " AND c.completed=TRUE) " +
+                        "FROM task t JOIN task_list l ON l.id=t.list_id " +
+                        "WHERE t.public_id=? AND t.user_id=? AND t.deleted=FALSE AND t.due_at IS NOT NULL",
+                (result, index) -> {
+                    String title = result.getString(1);
+                    String description = result.getString(2);
+                    Timestamp startStamp = result.getTimestamp(3);
+                    Instant due = result.getTimestamp(4).toInstant();
+                    boolean allDay = result.getBoolean(5);
+                    String priority = result.getString(6);
+                    String listName = result.getString(7);
+                    int total = result.getInt(8);
+                    int done = result.getInt(9);
+                    Instant start = startStamp == null ? null : startStamp.toInstant();
+                    String note = note(listName, priority, total, done, description);
+                    String summary = title == null ? "任务" : title;
+                    if (allDay) {
+                        LocalDate first = (start == null ? due : start).atZone(zone).toLocalDate();
+                        LocalDate last = due.atZone(zone).toLocalDate();
+                        if (last.isBefore(first)) last = first;
+                        return sha256(String.join("|", "V", summary, note, first.toString(), last.toString()));
+                    }
+                    boolean syntheticPoint = !(start != null && start.isBefore(due));
+                    Instant endsAt = syntheticPoint ? due.plusSeconds(1800) : due;
+                    Instant beginsAt = syntheticPoint ? due : start;
+                    return sha256(String.join("|", "T", summary, note,
+                            String.valueOf(beginsAt.getEpochSecond()), String.valueOf(endsAt.getEpochSecond()),
+                            syntheticPoint ? "P" : "R"));
+                }, publicId, userId);
+        return rows.isEmpty() ? null : rows.get(0);
     }
 
     private void runAs(long userId, Runnable action) {

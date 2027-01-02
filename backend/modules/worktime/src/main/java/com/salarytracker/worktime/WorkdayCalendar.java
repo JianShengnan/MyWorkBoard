@@ -11,6 +11,7 @@ import java.io.InputStream;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -42,6 +43,18 @@ final class WorkdayCalendar {
 
         DayOfWeek day = date.getDayOfWeek();
         return day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY;
+    }
+
+    int workdaysInMonth(YearMonth month) {
+        int count = 0;
+        for (int day = 1; day <= month.lengthOfMonth(); day++) {
+            if (!isOffDay(month.atDay(day))) count++;
+        }
+        return count;
+    }
+
+    void evictYear(int year) {
+        dbByYear.invalidate(year);
     }
 
     private Map<LocalDate, Boolean> loadDbYear(int year) {

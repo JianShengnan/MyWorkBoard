@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TaskSecretCipherTest {
@@ -29,5 +30,28 @@ class TaskSecretCipherTest {
         String legacy = "legacy-plain-token";
         assertFalse(cipher.isEncrypted(legacy));
         assertEquals(legacy, cipher.decrypt(legacy));
+    }
+
+    @Test
+    void encryptsWithPrimaryKeyAndDecryptsLegacyJwtEncryptedCiphertext() {
+        String oldKey = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        String newKey = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
+        TaskSecretCipher legacy = new TaskSecretCipher(oldKey, false);
+        String oldCiphertext = legacy.encrypt("ntfy-secret-token");
+
+        TaskSecretCipher rotated = new TaskSecretCipher(newKey, oldKey, true);
+        assertEquals("ntfy-secret-token", rotated.decrypt(oldCiphertext));
+
+        String newCiphertext = rotated.encrypt("bark-device-key");
+        assertEquals("bark-device-key", rotated.decrypt(newCiphertext));
+        assertThrows(IllegalStateException.class, () -> legacy.decrypt(newCiphertext));
+    }
+
+    @Test
+    void rejectsPlaceholderSecretInStrictMode() {
+        assertThrows(IllegalStateException.class,
+                () -> new TaskSecretCipher("salary-tracker-dev-secret-key-change-me", true));
+        assertThrows(IllegalStateException.class,
+                () -> new TaskSecretCipher("short-key", true));
     }
 }

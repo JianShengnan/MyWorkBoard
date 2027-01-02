@@ -418,8 +418,8 @@ export const useTasksStore = defineStore('tasks', {
      * 看到结果。遇到增删、改状态、改列表归属、改排序这类会影响分组与排序的结构性
      * 变化，仍回退到全量 hydrate 保正确性。
      */
-    async applySyncChanges(changed) {
-      if (!changed) return false
+    async applySyncChanges(changed, scoped = engine, epoch = sessionEpoch) {
+      if (!changed || !scoped) return false
       const stores = Object.keys(changed).filter(name => changed[name]?.length)
       if (!stores.length) return false
       const total = stores.reduce((sum, name) => sum + changed[name].length, 0)
@@ -435,11 +435,12 @@ export const useTasksStore = defineStore('tasks', {
         const collection = this[listKey]
         let records
         try {
-          records = await Promise.all(changed[store].map(key => engine.read(store, key)))
+          records = await Promise.all(changed[store].map(key => scoped.read(store, key)))
         } catch {
           // 读不到就老实退回全量 hydrate，别把一次编辑弄失败
           return false
         }
+        if (epoch !== sessionEpoch || scoped !== engine) return false
         if (store === 'tasks') {
           for (let i = 0; i < records.length; i += 1) {
             const record = records[i]
@@ -622,20 +623,23 @@ export const useTasksStore = defineStore('tasks', {
     },
     async saveEfficiency(type, value, operation = 'UPSERT') {
       const id = value.publicId || value.id || createClientId()
-      const pending = (await engine.pendingOperations(SCOPE)).find(item => item.entityType === type && item.entityId === id)
+      const scoped = engine
+      const epoch = sessionEpoch
+      const pending = (await scoped.pendingOperations(SCOPE)).find(item => item.entityType === type && item.entityId === id)
       if (operation === 'DELETE' && pending && Number(pending.baseRevision || 0) === 0) {
-        await engine.removeStore(engine.storeName(type), `${SCOPE}:${id}`)
-        await engine.removeStore('oplog', pending.opId)
+        await scoped.removeStore(scoped.storeName(type), `${SCOPE}:${id}`)
+        await scoped.removeStore('oplog', pending.opId)
       } else if (operation === 'DELETE') {
-        await engine.remove(type, id, { bookId: SCOPE, opId: pending?.opId, baseRevision: value.revision || 0 })
+        await scoped.remove(type, id, { bookId: SCOPE, opId: pending?.opId, baseRevision: value.revision || 0 })
       } else {
-        await engine.put(type, { ...value, id, publicId: undefined }, { bookId: SCOPE, opId: pending?.opId, baseRevision: value.revision || 0 })
+        await scoped.put(type, { ...value, id, publicId: undefined }, { bookId: SCOPE, opId: pending?.opId, baseRevision: value.revision || 0 })
       }
+      if (epoch !== sessionEpoch || scoped !== engine) return id
       // 习惯/打卡/倒数日都在各自集合里，改一条不该连带把上万条任务重读重渲染
       const patched = operation !== 'DELETE' &&
-        await this.applySyncChanges({ [engine.storeName(type)]: [`${SCOPE}:${id}`] })
-      if (!patched) await this.hydrate()
-      this.scheduleSync()
+        await this.applySyncChanges({ [scoped.storeName(type)]: [`${SCOPE}:${id}`] }, scoped, epoch)
+      if (!patched && epoch === sessionEpoch && scoped === engine) await this.hydrate()
+      if (epoch === sessionEpoch && scoped === engine) this.scheduleSync()
       return id
     },
     createHabit(payload) { return this.saveEfficiency('habit', { ...payload, publicId: createClientId(), revision: 0 }) },
@@ -1163,7 +1167,7 @@ export const useTasksStore = defineStore('tasks', {
               ? Object.keys(result.changed).filter(name => result.changed[name]?.length)
               : []
             const noChange = changedStores.length === 0 && Number(result?.pushed || 0) === 0 && Number(result?.pulled || 0) === 0
-            const patched = noChange || await this.applySyncChanges(result?.changed)
+            const patched = noChange || await this.applySyncChanges(result?.changed, scoped, epoch)
             const conflictsDrifted = Number(result?.conflicts ?? 0) !== this.conflicts.length ||
               Number(result?.rejected ?? 0) !== this.rejected.length
             if (patched && !conflictsDrifted) {

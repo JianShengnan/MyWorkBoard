@@ -11,6 +11,8 @@ import java.util.Map;
 
 import com.salarytracker.worktime.WorktimeModels.SettingsUpdate;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -33,5 +35,15 @@ class WorktimeSettingsTest {
         service.writeSettings(new SettingsUpdate(null, null, null, null, null, null, null, null, Map.of()), "4");
 
         verify(jdbcTemplate).update("DELETE FROM salary_monthly WHERE user_id = ?", 7L);
+    }
+
+    @Test
+    void workdayCalendarCountsMonthWorkdaysExcludingWeekendsAndDbOverrides() {
+        JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
+        WorkdayCalendar calendar = new WorkdayCalendar(jdbcTemplate, new ObjectMapper());
+        // 2026-02 has 28 days: 20 natural weekdays (no DB holiday override in mock)
+        assertEquals(20, calendar.workdaysInMonth(java.time.YearMonth.of(2026, 2)));
+        calendar.evictYear(2026);
+        assertTrue(calendar.workdaysInMonth(java.time.YearMonth.of(2026, 3)) >= 20);
     }
 }

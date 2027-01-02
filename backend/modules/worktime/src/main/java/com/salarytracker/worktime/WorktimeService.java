@@ -28,6 +28,7 @@ import java.sql.Time;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -325,9 +326,14 @@ public class WorktimeService {
         BigDecimal globalSalary = settings.basis() == Basis.PRE ? settings.salaryPre() : settings.salaryPost();
         BigDecimal monthlySalary = monthly == null ? null : (settings.basis() == Basis.PRE ? monthly.pre() : monthly.post());
         BigDecimal salary = (monthlySalary != null && monthlySalary.signum() > 0) ? monthlySalary : globalSalary;
+        BigDecimal effectiveDays = settings.daysPerMonth();
+        if (settings.autoDays()) {
+            int autoWorkdays = workdayCalendar.workdaysInMonth(YearMonth.parse(date.substring(0, 7)));
+            if (autoWorkdays > 0) effectiveDays = BigDecimal.valueOf(autoWorkdays);
+        }
         WorktimeCalculator.Result result = WorktimeCalculator.calculate(
                 startText, endText, lunch, rest, settings.workStart(), settings.workEnd(),
-                salary, settings.daysPerMonth(), workdayCalendar.isOffDay(LocalDate.parse(date, DATE)));
+                salary, effectiveDays, workdayCalendar.isOffDay(LocalDate.parse(date, DATE)));
         return new Calculation(result.overtimeMin(), result.realHourlyWage(), salary);
     }
 
