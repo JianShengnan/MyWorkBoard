@@ -18,7 +18,11 @@
         </div>
         <article class="advanced-filter-card" :class="{ 'is-legacy': condition.type === 'LEGACY' }">
           <template v-if="condition.type === 'LEGACY'">
-            <strong>已保存条件</strong><span>此条件来自旧版高级筛选，将原样保留。</span>
+            <header>
+              <strong>已保存条件</strong>
+              <button type="button" aria-label="删除旧条件" @click="removeCondition(index)"><X :size="14" /></button>
+            </header>
+            <span>此条件来自旧版高级筛选，将原样保留。</span>
           </template>
           <template v-else>
             <header>

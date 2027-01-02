@@ -80,7 +80,7 @@ export function matchesFilterRules(task, root) {
     const due = task.dueAt ? new Date(task.dueAt) : null
     const actual = ({ title: task.title, description: task.description || '', status: task.status, priority: task.priority,
       listId: task.listId, tagId: task.tagIds || [], dueAt: due ? `${due.getFullYear()}-${String(due.getMonth() + 1).padStart(2, '0')}-${String(due.getDate()).padStart(2, '0')}` : '',
-      hasDueDate: Boolean(due), parentId: task.parentId || '', taskType: task.objectType || 'TASK' })[node.field]
+      hasDueDate: Boolean(due), parentId: task.parentId || '', taskType: task.itemKind || task.objectType || 'TASK' })[node.field]
     const expected = node.value
     const text = value => String(value ?? '').toLocaleLowerCase()
     switch (node.operator) {

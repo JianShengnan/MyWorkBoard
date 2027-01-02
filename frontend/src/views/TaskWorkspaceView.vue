@@ -7852,9 +7852,10 @@ async function duplicateFilter() {
 }
 function matchesFilterDraft(task, filter) {
   if (task.deleted) return false;
-  const objectType = store.lists.find(list => list.publicId === task.listId)?.objectType || "TASK";
+  const listObjectType = store.lists.find(list => list.publicId === task.listId)?.objectType || "TASK";
+  const effectiveTaskType = task.itemKind || listObjectType;
   if (filter.mode === "ADVANCED") {
-    try { return matchesFilterRules({ ...task, objectType }, buildAdvancedFilterRules(filter.advanced.conditions, filter.advanced.joins)); }
+    try { return matchesFilterRules({ ...task, objectType: effectiveTaskType }, buildAdvancedFilterRules(filter.advanced.conditions, filter.advanced.joins)); }
     catch { return false; }
   }
   if (filter.status !== "ALL" && task.status !== filter.status) return false;
@@ -7865,7 +7866,7 @@ function matchesFilterDraft(task, filter) {
   if (filter.tagMode === "NO_TAGS" && taskTags.length) return false;
   if (filter.tagMode === "HAS_TAGS" && !taskTags.length) return false;
   if (filter.tagMode === "SELECTED" && filter.tagIds.length && (filter.matchAllTags ? !filter.tagIds.every(id => taskTags.includes(id)) : !filter.tagIds.some(id => taskTags.includes(id)))) return false;
-  if (filter.taskTypes?.length && !filter.taskTypes.includes(objectType)) return false;
+  if (filter.taskTypes?.length && !filter.taskTypes.includes(effectiveTaskType)) return false;
   if (filter.keyword && !`${task.title} ${task.description || ""}`.toLocaleLowerCase().includes(filter.keyword.toLocaleLowerCase())) return false;
   const dueDate = task.dueAt ? new Date(task.dueAt) : null, today = new Date(); today.setHours(0, 0, 0, 0);
   const tomorrow = new Date(today); tomorrow.setDate(tomorrow.getDate() + 1);

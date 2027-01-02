@@ -62,7 +62,10 @@ export function groupTaskItems(tasks, groupBy, lists, today = new Date(), tags =
   if (groupBy === 'created') {
     const buckets = new Map()
     for (const task of tasks) {
-      const value = task.createdAt ? new Date(task.createdAt).toISOString().slice(0, 10) : 'unknown'
+      const created = task.createdAt ? new Date(task.createdAt) : null
+      const value = created && !Number.isNaN(created.getTime())
+        ? `${created.getFullYear()}-${String(created.getMonth() + 1).padStart(2, '0')}-${String(created.getDate()).padStart(2, '0')}`
+        : 'unknown'
       if (!buckets.has(value)) buckets.set(value, [])
       buckets.get(value).push(task)
     }

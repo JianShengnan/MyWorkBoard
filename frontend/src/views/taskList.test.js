@@ -89,6 +89,13 @@ test('groupTaskItems can preserve empty active task lists for the all-tasks boar
   ])
 })
 
+test('groupTaskItems groups created dates by local timezone instead of UTC slice', () => {
+  const created = new Date(2026, 9, 20, 0, 30, 0)
+  const expectedKey = `${created.getFullYear()}-${String(created.getMonth() + 1).padStart(2, '0')}-${String(created.getDate()).padStart(2, '0')}`
+  const groups = groupTaskItems([{ publicId: 'local-early', createdAt: created.toISOString() }], 'created')
+  assert.equal(groups[0].key, `created:${expectedKey}`)
+})
+
 test('groupTaskItems supports tag, priority and creation-date groups', () => {
   const tasks = [
     { publicId: 'a', tagIds: ['focus'], priority: 'LOW', createdAt: '2026-10-20T09:00:00Z' },

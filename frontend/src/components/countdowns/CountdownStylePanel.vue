@@ -200,8 +200,11 @@ function compress(file) {
 
 let cleanup = null
 watch(unitOpen, open => {
-  if (typeof document === 'undefined') return
-  if (!open) return
+  if (cleanup) {
+    cleanup()
+    cleanup = null
+  }
+  if (typeof document === 'undefined' || !open) return
   const closeOnPointer = event => {
     if (event.target.closest('.sp-select') || event.target.closest('.sp-pop')) return
     unitOpen.value = false
@@ -218,7 +221,10 @@ watch(unitOpen, open => {
 })
 onBeforeUnmount(() => {
   unitOpen.value = false
-  if (cleanup) cleanup()
+  if (cleanup) {
+    cleanup()
+    cleanup = null
+  }
 })
 </script>
 

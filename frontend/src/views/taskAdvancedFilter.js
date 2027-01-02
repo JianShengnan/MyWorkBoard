@@ -59,18 +59,22 @@ function criterionRule(condition) {
 }
 
 export function buildAdvancedFilterRules(conditions, joins = []) {
-  const valid = conditions.filter(isValidCondition).map(criterionRule)
+  const valid = conditions
+    .map((condition, originalIndex) => ({ condition, originalIndex }))
+    .filter(({ condition }) => isValidCondition(condition))
+    .map(({ condition, originalIndex }) => ({ rule: criterionRule(condition), originalIndex }))
   if (!valid.length) return { op: 'AND', children: [] }
-  if (valid.length === 1) return { op: 'AND', children: [valid[0]] }
+  if (valid.length === 1) return { op: 'AND', children: [valid[0].rule] }
 
   // AND binds more tightly than OR, matching the visible connector sequence.
   const andGroups = []
-  let current = [valid[0]]
+  let current = [valid[0].rule]
   for (let index = 1; index < valid.length; index += 1) {
-    if ((joins[index - 1] || 'AND') === 'AND') current.push(valid[index])
+    const join = joins[valid[index].originalIndex - 1] || 'AND'
+    if (join === 'AND') current.push(valid[index].rule)
     else {
       andGroups.push(current.length === 1 ? current[0] : { op: 'AND', children: current })
-      current = [valid[index]]
+      current = [valid[index].rule]
     }
   }
   andGroups.push(current.length === 1 ? current[0] : { op: 'AND', children: current })
@@ -94,7 +98,7 @@ function conditionFromRule(node) {
   if (node.op === 'AND' && node.children?.length && node.children.every(child => !child.op && child.field === 'tagId' && child.operator === 'EQ')) {
     return { ...newAdvancedFilterCondition('TAG'), tagIds: node.children.map(child => child.value) }
   }
-  if (node.op === 'AND' && node.children?.every(child => !child.op && child.field === 'listId' && child.operator === 'NE')) {
+  if (node.op === 'AND' && node.children?.length && node.children.every(child => !child.op && child.field === 'listId' && child.operator === 'NE')) {
     return { ...newAdvancedFilterCondition('LIST'), logic: 'NOT', listIds: node.children.map(child => child.value) }
   }
   if (node.op === 'AND' && node.children?.length === 2) {

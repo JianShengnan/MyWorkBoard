@@ -56,3 +56,26 @@ test('converts recognized legacy advanced rules and preserves unknown subtrees i
   }
   assert.equal(converted.conditions[1].type, 'LEGACY')
 })
+
+test('preserves join alignment when an invalid condition precedes a valid one and ignores empty AND groups', () => {
+  const conditions = [
+    { ...newAdvancedFilterCondition('PRIORITY'), priorities: ['HIGH'] },
+    newAdvancedFilterCondition('LIST'), // invalid (empty listIds)
+    { ...newAdvancedFilterCondition('TASK_TYPE'), taskTypes: ['NOTE'] },
+  ]
+  const rules = buildAdvancedFilterRules(conditions, ['AND', 'OR'])
+  assert.equal(rules.op, 'OR')
+  assert.equal(rules.children.length, 2)
+
+  const convertedEmpty = advancedFilterConditionsFromRules({ op: 'AND', children: [{ op: 'AND', children: [] }] })
+  assert.notEqual(convertedEmpty.conditions[0]?.type, 'LIST')
+
+  assert.equal(
+    matchesFilterRules({ objectType: 'TASK', itemKind: 'NOTE' }, { op: 'AND', children: [{ field: 'taskType', operator: 'IN', value: ['NOTE'] }] }),
+    true,
+  )
+  assert.equal(
+    matchesFilterRules({ objectType: 'NOTE', itemKind: 'TASK' }, { op: 'AND', children: [{ field: 'taskType', operator: 'IN', value: ['NOTE'] }] }),
+    false,
+  )
+})
