@@ -148,9 +148,7 @@ public class McpOAuthPublicController {
         }
     }
     private McpOperationsService.RequestContext requestContext(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        String ip = forwarded == null || forwarded.isBlank() ? request.getRemoteAddr() : forwarded.split(",")[0].trim();
-        return new McpOperationsService.RequestContext(ip, request.getHeader("User-Agent"));
+        return new McpOperationsService.RequestContext(request.getRemoteAddr(), request.getHeader("User-Agent"));
     }
     private void requireEnabled() { if (!enabled) throw new ResponseStatusException(HttpStatus.NOT_FOUND); }
 }

@@ -112,9 +112,11 @@ public class AgentOrchestrator {
                 return response(context, message, content, turn.provider(), true, usage, modelExecutions,
                         executions, actionRequests, startedAt, 0);
             }
-            if (callCount >= MAX_TOOL_CALLS) {
-                return response(context, message, "本轮查询需要的工具调用过多，请缩小问题范围后重试。",
-                        turn.provider(), true, usage, modelExecutions, executions, actionRequests, startedAt, 0);
+            if (finalRound) {
+                // 终轮禁止继续执行任何工具调用（含正文 DSML 解析出的调用），防止绕过轮次/确认护栏
+                String content = turn.content().isBlank() ? "本轮已生成待处理操作或达到查询上限，请确认后继续。" : turn.content();
+                return response(context, message, content, turn.provider(), true, usage, modelExecutions,
+                        executions, actionRequests, startedAt, 0);
             }
 
             messages.add(LlmGateway.AgentMessage.assistant(

@@ -1066,7 +1066,8 @@ public class TaskService {
             propagateChecklistToNextInstance(userId, publicId, seriesId, sequence);
         }
         if (!"COMPLETED".equals(before.status()) && "COMPLETED".equals(normalizedStatus)) {
-            generateNextInstance(userId, before, Instant.now());
+            TaskItem latestForRecurrence = taskForUser(userId, publicId);
+            generateNextInstance(userId, latestForRecurrence, Instant.now());
             jdbcTemplate.update("UPDATE task_reminder r JOIN task t ON t.id=r.task_id SET r.cancelled_at=CURRENT_TIMESTAMP(3),r.revision=r.revision+1 " +
                     "WHERE t.public_id=? AND t.user_id=? AND r.cancelled_at IS NULL AND (r.sent_at IS NULL OR r.daily_until_done=TRUE)", publicId, userId);
         }
@@ -1185,9 +1186,26 @@ public class TaskService {
                 Long listDbId = resolveListId(userId, listId);
                 String priority = "PRIORITY".equals(action) ? enumValue(command.priority(), null, List.of("NONE", "LOW", "MEDIUM", "HIGH"), "priority") : before.priority();
                 String dueAt = "RESCHEDULE".equals(action) ? command.dueAt() : before.dueAt();
+                Timestamp dueTimestamp;
+                try {
+                    dueTimestamp = dueAt == null || dueAt.isBlank() ? null : Timestamp.from(Instant.parse(dueAt));
+                } catch (RuntimeException exception) {
+                    throw new IllegalArgumentException("dueAt 时间格式无效，应为 ISO-8601 UTC 时间");
+                }
                 int updated = jdbcTemplate.update("UPDATE task SET list_id=?,priority=?,due_at=?,revision=revision+1 WHERE public_id=? AND user_id=? AND deleted=FALSE AND revision=?",
-                        listDbId, priority, dueAt == null || dueAt.isBlank() ? null : Timestamp.from(Instant.parse(dueAt)), target.publicId(), userId, target.revision());
+                        listDbId, priority, dueTimestamp, target.publicId(), userId, target.revision());
                 ensureUpdated(updated, userId, target.publicId());
+                if ("MOVE".equals(action) && !before.listId().equals(listId)) {
+                    List<String> children = jdbcTemplate.query("WITH RECURSIVE tree AS (" +
+                                    "SELECT id,public_id FROM task WHERE public_id=? AND user_id=? UNION ALL " +
+                                    "SELECT t.id,t.public_id FROM task t JOIN tree p ON t.parent_id=p.id WHERE t.user_id=?) " +
+                                    "SELECT public_id FROM tree WHERE public_id<>?",
+                            (result, rowNum) -> result.getString(1), target.publicId(), userId, userId, target.publicId());
+                    for (String child : children) {
+                        jdbcTemplate.update("UPDATE task SET list_id=?,revision=revision+1 WHERE public_id=? AND user_id=?",
+                                listDbId, child, userId);
+                    }
+                }
                 if ("TAGS".equals(action)) {
                     List<String> tags = new ArrayList<>(before.tagIds());
                     if (command.tagIds() != null) command.tagIds().stream().filter(tag -> !tags.contains(tag)).forEach(tags::add);

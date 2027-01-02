@@ -236,8 +236,8 @@ public class TaskEfficiencyService {
         String requestTask = command == null ? null : command.taskId();
         String requestHabit = command == null ? null : command.habitId();
         if (requestTask == null && requestHabit == null) {
-            taskId = before.taskId() == null || before.taskId().isBlank() ? null : taskId(userId, before.taskId());
-            habitId = before.habitId() == null || before.habitId().isBlank() ? null : habitId(userId, before.habitId());
+            taskId = existingTaskId(userId, before.taskId());
+            habitId = existingHabitId(userId, before.habitId());
         } else if (requestHabit != null && !requestHabit.isBlank()) {
             habitId = habitId(userId, requestHabit);
             taskId = null;
@@ -277,7 +277,7 @@ public class TaskEfficiencyService {
                 Timestamp.from(started), ended == null ? null : Timestamp.from(ended), actual, planned, status, publicId, userId, expected);
         if (changed == 0) throw new ConflictException("专注记录版本已变化", before.revision());
         // 任务上的累计专注时长要跟着任务换绑与时长变化精确同步，避免残留旧任务时长或算错差值
-        Long beforeTaskId = before.taskId() == null || before.taskId().isBlank() ? null : taskId(userId, before.taskId());
+        Long beforeTaskId = existingTaskId(userId, before.taskId());
         int beforeMinutes = "COMPLETED".equals(before.status()) ? before.actualMinutes() : 0;
         int afterMinutes = "COMPLETED".equals(status) ? actual : 0;
         if (java.util.Objects.equals(beforeTaskId, taskId)) {
@@ -1356,7 +1356,24 @@ public class TaskEfficiencyService {
 
     private boolean value(Boolean input, boolean fallback) { return input == null ? fallback : input; }
     private String instant(Timestamp value) { return value == null ? null : value.toInstant().toString(); }
-    private String zoneOffset(ZoneId zone) { return LocalDateTime.now(zone).atZone(zone).getOffset().getId(); }
+    private Long existingTaskId(long userId, String publicId) {
+        if (publicId == null || publicId.isBlank()) return null;
+        List<Long> rows = jdbc.query("SELECT id FROM task WHERE public_id=? AND user_id=?",
+                (row, number) -> row.getLong(1), publicId, userId);
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    private Long existingHabitId(long userId, String publicId) {
+        if (publicId == null || publicId.isBlank()) return null;
+        List<Long> rows = jdbc.query("SELECT id FROM habit WHERE public_id=? AND user_id=?",
+                (row, number) -> row.getLong(1), publicId, userId);
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    private String zoneOffset(ZoneId zone) {
+        String id = LocalDateTime.now(zone).atZone(zone).getOffset().getId();
+        return "Z".equals(id) ? "+00:00" : id;
+    }
     private String joinDays(List<Integer> days) { return days == null || days.isEmpty() ? null : String.join(",", days.stream().map(String::valueOf).toList()); }
     private List<Integer> parseDays(String value) {
         if (value == null || value.isBlank()) return List.of();

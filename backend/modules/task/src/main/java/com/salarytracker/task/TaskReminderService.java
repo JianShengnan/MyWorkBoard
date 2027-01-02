@@ -81,6 +81,11 @@ public class TaskReminderService {
                 values.kind(), values.offsetMinutes(), Timestamp.from(values.remindAt()), values.channel(), values.daily(),
                 uuid(publicId), userId, revision);
         if (changed == 0) throw new ConflictException("提醒版本已变化", before.revision());
+        // 改期后清理对应日期的已触发去重记录，否则会被 task_reminder_fire 唯一键静默吞掉
+        LocalDate newFireDate = values.remindAt().atZone(safeZone(task.timezone())).toLocalDate();
+        jdbc.update("DELETE f FROM task_reminder_fire f JOIN task_reminder r ON r.id=f.reminder_id " +
+                        "WHERE r.public_id=? AND f.user_id=? AND f.fire_date=?",
+                uuid(publicId), userId, newFireDate);
         return get(userId, publicId);
     }
 
@@ -330,8 +335,10 @@ public class TaskReminderService {
     }
 
     private TaskRef task(long userId, String publicId) {
-        List<TaskRef> rows = jdbc.query("SELECT id,due_at FROM task WHERE public_id=? AND user_id=? AND deleted=FALSE",
-                (row, number) -> new TaskRef(row.getLong(1), row.getTimestamp(2) == null ? null : row.getTimestamp(2).toInstant()),
+        List<TaskRef> rows = jdbc.query("SELECT id,due_at,timezone FROM task WHERE public_id=? AND user_id=? AND deleted=FALSE",
+                (row, number) -> new TaskRef(row.getLong(1),
+                        row.getTimestamp(2) == null ? null : row.getTimestamp(2).toInstant(),
+                        row.getString(3)),
                 uuid(publicId), userId);
         if (rows.isEmpty()) throw new NotFoundException("任务不存在");
         return rows.get(0);
@@ -360,7 +367,7 @@ public class TaskReminderService {
 
     private String uuid(String raw) { try { return UUID.fromString(raw).toString(); }
         catch (Exception exception) { throw new IllegalArgumentException("ID 必须是 UUID"); } }
-    private record TaskRef(long id, Instant dueAt) { }
+    private record TaskRef(long id, Instant dueAt, String timezone) { }
     private record Values(String kind, Integer offsetMinutes, Instant remindAt, String channel, boolean daily) { }
     private record FireRef(long id, long userId, String channel, Instant remindAt, boolean daily, long taskId,
                            String taskPublicId, String title, String timezone) { }

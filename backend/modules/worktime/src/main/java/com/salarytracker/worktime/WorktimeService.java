@@ -110,8 +110,8 @@ public class WorktimeService {
                         userId, month, nonNegative(salary.pre(), BigDecimal.ZERO), nonNegative(salary.post(), BigDecimal.ZERO));
             });
         }
-        settingsCache.invalidate(userId);
-        return readSettings();
+        invalidateSettingsAfterCommit(userId);
+        return querySettings(userId);
     }
 
     @Transactional
@@ -130,9 +130,23 @@ public class WorktimeService {
         }
         jdbcTemplate.update("INSERT INTO work_setting (user_id, lunch_min, revision) VALUES (?, ?, 1) " +
                 "ON DUPLICATE KEY UPDATE lunch_min = VALUES(lunch_min), revision = revision + 1", userId, lunch);
-        settingsCache.invalidate(userId);
+        invalidateSettingsAfterCommit(userId);
         int recalculated = scope == LunchRecalculationScope.NONE ? 0 : recalculateHistory(userId, lunch, fromDate);
-        return new LunchUpdateResult(readSettings(), recalculated, fromDate == null ? null : fromDate.toString());
+        return new LunchUpdateResult(querySettings(userId), recalculated, fromDate == null ? null : fromDate.toString());
+    }
+
+    private void invalidateSettingsAfterCommit(long userId) {
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                    new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            settingsCache.invalidate(userId);
+                        }
+                    });
+            return;
+        }
+        settingsCache.invalidate(userId);
     }
 
     public List<WorkRecord> listRecords(String from, String to, int limit) {
@@ -198,11 +212,13 @@ public class WorktimeService {
     public RecordPreview previewUpdateRecord(long id, RecordCommand body) {
         WorkRecord current = record(id);
         RecordCommand update = body == null ? new RecordCommand(null, null, null, null, null) : body;
-        return previewCreateRecord(new RecordCommand(
-                defaultText(update.date(), current.date()), defaultText(update.start(), current.start()),
-                update.end() == null ? current.end() : update.end(),
-                update.rest() == null ? current.rest() : update.rest(),
-                update.note() == null ? current.note() : update.note()));
+        String date = defaultText(update.date(), current.date());
+        String start = validTime(defaultText(update.start(), current.start()), false);
+        String end = validTime(update.end() == null ? current.end() : update.end(), true);
+        int rest = bounded(update.rest() == null ? current.rest() : update.rest(), 0, 0, 600);
+        String note = update.note() == null ? current.note() : update.note();
+        Calculation calculation = calculate(date, start, end, rest, current.lunchMin(), readSettings());
+        return new RecordPreview(date, start, end, rest, calculation.overtimeMin(), calculation.realHourlyWage(), note);
     }
 
     @Transactional
@@ -242,9 +258,9 @@ public class WorktimeService {
     public WorkRecord updateRecord(long id, RecordCommand body, String ifMatch) {
         long userId = currentUser.id();
         List<CurrentRecord> rows = jdbcTemplate.query(
-                "SELECT date, TIME_FORMAT(start_time, '%H:%i') start_time, IFNULL(TIME_FORMAT(end_time, '%H:%i'), '') end_time, rest_min, note, revision FROM work_record WHERE id = ? AND user_id = ? AND deleted = FALSE",
+                "SELECT date, TIME_FORMAT(start_time, '%H:%i') start_time, IFNULL(TIME_FORMAT(end_time, '%H:%i'), '') end_time, rest_min, lunch_min, note, revision FROM work_record WHERE id = ? AND user_id = ? AND deleted = FALSE",
                 (result, rowNum) -> new CurrentRecord(result.getString("date"), result.getString("start_time"),
-                        result.getString("end_time"), result.getInt("rest_min"), result.getString("note"), result.getLong("revision")),
+                        result.getString("end_time"), result.getInt("rest_min"), result.getInt("lunch_min"), result.getString("note"), result.getLong("revision")),
                 id, userId);
         if (rows.isEmpty()) throw new IllegalArgumentException("记录不存在");
         CurrentRecord current = rows.get(0);
@@ -255,7 +271,7 @@ public class WorktimeService {
                 update.end() == null ? current.end() : update.end(),
                 update.rest() == null ? current.rest() : update.rest(),
                 update.note() == null ? current.note() : update.note());
-        return saveRecord(userId, id, merged);
+        return saveRecord(userId, id, merged, current.lunchMin());
     }
 
     @Transactional
@@ -272,13 +288,17 @@ public class WorktimeService {
     }
 
     private WorkRecord saveRecord(long userId, Long id, RecordCommand body) {
+        return saveRecord(userId, id, body, null);
+    }
+
+    private WorkRecord saveRecord(long userId, Long id, RecordCommand body, Integer preservedLunchMin) {
         String date = requiredDate(body == null ? null : body.date());
         String start = validTime(body.start(), false);
         String end = validTime(body.end(), true);
         int rest = bounded(body.rest(), 0, 0, 600);
         String note = body.note() == null ? "" : body.note();
         Settings settings = readSettings();
-        int lunch = settings.lunchMin();
+        int lunch = preservedLunchMin != null ? preservedLunchMin : settings.lunchMin();
         Calculation calculation = calculate(date, start, end, rest, lunch, settings);
         SalarySnapshot snapshot = new SalarySnapshot(settings.basis(), calculation.salary());
         if (id == null) {
@@ -302,9 +322,9 @@ public class WorktimeService {
 
     private Calculation calculate(String date, String startText, String endText, int rest, int lunch, Settings settings) {
         MonthlySalary monthly = settings.salaries().get(date.substring(0, 7));
-        BigDecimal salary = monthly == null
-                ? (settings.basis() == Basis.PRE ? settings.salaryPre() : settings.salaryPost())
-                : (settings.basis() == Basis.PRE ? monthly.pre() : monthly.post());
+        BigDecimal globalSalary = settings.basis() == Basis.PRE ? settings.salaryPre() : settings.salaryPost();
+        BigDecimal monthlySalary = monthly == null ? null : (settings.basis() == Basis.PRE ? monthly.pre() : monthly.post());
+        BigDecimal salary = (monthlySalary != null && monthlySalary.signum() > 0) ? monthlySalary : globalSalary;
         WorktimeCalculator.Result result = WorktimeCalculator.calculate(
                 startText, endText, lunch, rest, settings.workStart(), settings.workEnd(),
                 salary, settings.daysPerMonth(), workdayCalendar.isOffDay(LocalDate.parse(date, DATE)));
@@ -420,7 +440,7 @@ public class WorktimeService {
     private record MonthlySalaryRow(String month, MonthlySalary salary) {
     }
 
-    private record CurrentRecord(String date, String start, String end, int rest, String note, long revision) {
+    private record CurrentRecord(String date, String start, String end, int rest, int lunchMin, String note, long revision) {
     }
 
     private record Calculation(int overtimeMin, BigDecimal realHourlyWage, BigDecimal salary) {

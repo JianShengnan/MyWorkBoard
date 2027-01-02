@@ -174,7 +174,7 @@ public class TaskStatsService {
                 span = 1;
             }
         }
-        LocalDate prevFrom = from.minusDays(span);
+        LocalDate prevFrom = "MONTH".equals(normalizedMode) ? from.minusMonths(1) : from.minusDays(span);
         LocalDate prevTo = from;
 
         String fromAt = dayStart(from, zone);
@@ -527,7 +527,8 @@ public class TaskStatsService {
     }
 
     private String userOffset(ZoneId zone) {
-        return LocalDateTime.now(zone).atZone(zone).getOffset().getId();
+        String id = LocalDateTime.now(zone).atZone(zone).getOffset().getId();
+        return "Z".equals(id) ? "+00:00" : id;
     }
 
     /**

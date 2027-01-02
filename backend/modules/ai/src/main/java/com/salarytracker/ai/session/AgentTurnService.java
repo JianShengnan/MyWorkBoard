@@ -50,7 +50,7 @@ public class AgentTurnService {
                     thread.setDaemon(true);
                     return thread;
                 },
-                new ThreadPoolExecutor.CallerRunsPolicy());
+                new ThreadPoolExecutor.AbortPolicy());
         pool.allowCoreThreadTimeOut(true);
         return pool;
     }
@@ -186,19 +186,27 @@ public class AgentTurnService {
         String key = userId + ":" + sessionId;
         AtomicBoolean lock = dispatching.computeIfAbsent(key, ignored -> new AtomicBoolean());
         if (!lock.compareAndSet(false, true)) return;
-        executor.submit(() -> {
-            try {
-                while (true) {
-                    AgentTurnRepository.AgentTurnView next = turns.claimNext(sessionId, userId).orElse(null);
-                    if (next == null) return;
-                    execute(next, userId, subscribers.getOrDefault(next.id(), NO_EVENTS));
+        try {
+            executor.submit(() -> {
+                try {
+                    while (true) {
+                        AgentTurnRepository.AgentTurnView next = turns.claimNext(sessionId, userId).orElse(null);
+                        if (next == null) return;
+                        execute(next, userId, subscribers.getOrDefault(next.id(), NO_EVENTS));
+                    }
+                } finally {
+                    lock.set(false);
+                    dispatching.remove(key, lock);
+                    boolean hasQueued = turns.listQueue(sessionId, userId).stream()
+                            .anyMatch(item -> item.status() == AgentTurnStatus.QUEUED);
+                    if (hasQueued) dispatch(sessionId, userId);
                 }
-            } finally {
-                lock.set(false);
-                dispatching.remove(key, lock);
-                if (!turns.listQueue(sessionId, userId).isEmpty()) dispatch(sessionId, userId);
-            }
-        });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException exception) {
+            lock.set(false);
+            dispatching.remove(key, lock);
+            throw new com.salarytracker.platform.TooManyRequestsException("当前 AI 任务繁忙，请稍后重试");
+        }
     }
 
     private void execute(AgentTurnRepository.AgentTurnView turn, long userId, TurnEvents events) {

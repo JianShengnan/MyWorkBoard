@@ -56,6 +56,10 @@ public class AgentController {
     @Operation(operationId = "invokeAgentTool")
     public ApiResponse<ToolResult> invoke(@PathVariable String toolName,
                                           @RequestBody(required = false) JsonNode input) {
+        if (toolName != null && toolName.endsWith(".commit")
+                && tools.definition(toolName).riskLevel() == com.salarytracker.ai.tool.ToolRisk.R4) {
+            throw new com.salarytracker.platform.ForbiddenException("R4 操作必须在站内审批中心处理");
+        }
         return ApiResponse.ok(tools.invoke(toolName,
                 input == null ? JsonNodeFactory.instance.objectNode() : input));
     }
@@ -93,9 +97,19 @@ public class AgentController {
             throw new IllegalStateException("action 当前不可编辑");
         }
         try {
-            com.fasterxml.jackson.databind.node.ObjectNode merged = (com.fasterxml.jackson.databind.node.ObjectNode)
-                    JsonNodeFactory.instance.objectNode().setAll(
-                            (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(action.inputSnapshot()));
+            com.fasterxml.jackson.databind.node.ObjectNode merged = JsonNodeFactory.instance.objectNode();
+            JsonNode snapshot = mapper.readTree(action.inputSnapshot());
+            JsonNode allowedProperties = tools.definition(action.toolName()).inputSchema().path("properties");
+            if (snapshot != null && snapshot.isObject()) {
+                Iterator<java.util.Map.Entry<String, JsonNode>> snapFields = snapshot.fields();
+                while (snapFields.hasNext()) {
+                    var field = snapFields.next();
+                    // 仅保留目标工具 schema 声明的入参，剔除冻结快照中的衍生字段（防止编辑补参触发未知字段拒绝）
+                    if (allowedProperties.has(field.getKey())) {
+                        merged.set(field.getKey(), field.getValue());
+                    }
+                }
+            }
             JsonNode values = answer == null ? JsonNodeFactory.instance.objectNode() : answer;
             if (!values.isObject()) throw new IllegalArgumentException("补充输入必须是 JSON object");
             Iterator<java.util.Map.Entry<String, JsonNode>> fields = values.fields();

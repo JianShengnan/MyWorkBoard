@@ -56,16 +56,30 @@ public class ReportToolsConfiguration {
     private Map<String, Object> build(ReportService reports, ReportSummaryService summaries,
                                       CurrentUserResolver currentUser, ObjectMapper mapper,
                                       String type, JsonNode input) {
-        long userId = currentUser.id();
+        var user = currentUser.required();
+        long userId = user.id();
+        var mcpToken = com.salarytracker.ai.mcp.McpServerConfiguration.currentToken();
+        boolean includeLedger = user.authorities().contains("ledger:read")
+                && (mcpToken == null || mcpToken.scopes().contains(
+                com.salarytracker.ai.mcp.McpPersonalTokenService.LEDGER_READ));
+        boolean includeWorktime = user.authorities().contains("worktime:read")
+                && (mcpToken == null || mcpToken.scopes().contains(
+                com.salarytracker.ai.mcp.McpPersonalTokenService.WORKTIME_READ));
+        Set<String> allowedBookIds = mcpToken == null ? Set.of() : mcpToken.bookIds();
+
         String raw = input == null ? null : input.path("date").asText(null);
         LocalDate day = raw == null || raw.isBlank() ? LocalDate.now() : LocalDate.parse(raw);
         boolean withSummary = input != null && input.path("withSummary").asBoolean(false);
+        if (withSummary && mcpToken != null && !(includeLedger && includeWorktime)) {
+            // 只读受限 MCP Token 不允许通过 withSummary 隐式触发跨领域 LLM 生成
+            withSummary = false;
+        }
 
-        ReportService.Report report = reports.build(userId, type, day);
+        ReportService.Report report = reports.build(userId, type, day, includeLedger, includeWorktime, allowedBookIds);
         LocalDate start = LocalDate.parse(report.start());
-        ReportSummaryService.Summary summary = withSummary
-                ? summaries.get(userId, type, start, false)
-                : summaries.cached(userId, type, start);
+        ReportSummaryService.Summary summary = (mcpToken != null && !(includeLedger && includeWorktime))
+                ? null
+                : (withSummary ? summaries.get(userId, type, start, false) : summaries.cached(userId, type, start));
 
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("report", report);

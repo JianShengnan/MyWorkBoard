@@ -1,5 +1,6 @@
 package com.salarytracker.calendar;
 
+import com.salarytracker.identity.CurrentUserResolver;
 import com.salarytracker.ledger.LedgerModels;
 import com.salarytracker.ledger.LedgerTransactionService;
 import com.salarytracker.service.HolidayService;
@@ -40,10 +41,19 @@ public class TaskCalendarService {
     private final HolidayService holidays;
     private final LunarCalendar lunarCalendar;
     private final TaskEfficiencyService efficiency;
+    private final CurrentUserResolver currentUser;
     private final boolean lunarEnabled;
 
     public TaskCalendarService(TaskService tasks, WorktimeService worktime, LedgerTransactionService ledger,
                                HolidayService holidays, LunarCalendar lunarCalendar, TaskEfficiencyService efficiency,
+                               boolean lunarEnabled) {
+        this(tasks, worktime, ledger, holidays, lunarCalendar, efficiency, null, lunarEnabled);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public TaskCalendarService(TaskService tasks, WorktimeService worktime, LedgerTransactionService ledger,
+                               HolidayService holidays, LunarCalendar lunarCalendar, TaskEfficiencyService efficiency,
+                               CurrentUserResolver currentUser,
                                @Value("${task.lunar-enabled:true}") boolean lunarEnabled) {
         this.tasks = tasks;
         this.worktime = worktime;
@@ -51,6 +61,7 @@ public class TaskCalendarService {
         this.holidays = holidays;
         this.lunarCalendar = lunarCalendar;
         this.efficiency = efficiency;
+        this.currentUser = currentUser;
         this.lunarEnabled = lunarEnabled;
     }
 
@@ -67,11 +78,13 @@ public class TaskCalendarService {
         } catch (Exception ignored) {
             taskZone = ZoneId.of("Asia/Shanghai");
         }
+        var authorities = currentUser == null ? Set.<String>of("worktime:read", "ledger:read")
+                : currentUser.required().authorities();
         List<TaskModels.CalendarItem> taskItems = tasks.calendarItems(
                 from.atStartOfDay(taskZone).toInstant(), toExclusive.atStartOfDay(taskZone).toInstant());
-        List<WorktimeModels.CalendarItem> worktimeItems = selected.contains("worktime")
+        List<WorktimeModels.CalendarItem> worktimeItems = selected.contains("worktime") && authorities.contains("worktime:read")
                 ? layer("worktime", statuses, () -> worktime.calendarItems(from, inclusiveEnd)) : List.of();
-        List<LedgerDay> ledgerItems = selected.contains("ledger")
+        List<LedgerDay> ledgerItems = selected.contains("ledger") && authorities.contains("ledger:read")
                 ? layer("ledger", statuses, () -> ledger.calendarDailyTotals(from, inclusiveEnd).stream()
                     .map(item -> new LedgerDay(item.date().toString(), item.income(), item.expense(),
                             item.income().subtract(item.expense()))).toList()) : List.of();

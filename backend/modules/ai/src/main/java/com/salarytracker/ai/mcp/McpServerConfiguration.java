@@ -57,7 +57,22 @@ public class McpServerConfiguration {
     private static final String FOCUS_PREFIX = "focus.";
     private static final String COUNTDOWN_PREFIX = "countdown.";
     private static final String REPORT_PREFIX = "report.";
-    private final List<McpSyncServer> servers = new ArrayList<>();
+    private static final ThreadLocal<McpPersonalTokenService.AuthenticatedToken> CURRENT_TOKEN = new ThreadLocal<>();
+    private final com.github.benmanes.caffeine.cache.Cache<String, ProviderEntry> providerCache =
+            com.github.benmanes.caffeine.cache.Caffeine.newBuilder()
+                    .maximumSize(64)
+                    .removalListener((String key, ProviderEntry entry, com.github.benmanes.caffeine.cache.RemovalCause cause) -> {
+                        if (entry != null && entry.server() != null) {
+                            try { entry.server().closeGracefully(); } catch (Exception ignored) { }
+                        }
+                    })
+                    .build();
+
+    public static McpPersonalTokenService.AuthenticatedToken currentToken() {
+        return CURRENT_TOKEN.get();
+    }
+
+    private record ProviderEntry(HttpServletStreamableServerTransportProvider transport, McpSyncServer server) { }
 
     @Bean
     ServletRegistrationBean<HttpServlet> mcpServletRegistration(
@@ -67,24 +82,13 @@ public class McpServerConfiguration {
             @Value("${app.mcp.enabled:true}") boolean enabled,
             @Value("${app.mcp.write-enabled:false}") boolean writeEnabled,
             @Value("${app.mcp.oauth-enabled:false}") boolean oauthEnabled) {
-        Map<String, HttpServletStreamableServerTransportProvider> providers = new LinkedHashMap<>();
-        List<String> enabledScopes = new ArrayList<>(List.of(
-                McpPersonalTokenService.LEDGER_READ, McpPersonalTokenService.WORKTIME_READ,
-                McpPersonalTokenService.TASK_READ));
-        if (writeEnabled) enabledScopes.addAll(List.of(
-                McpPersonalTokenService.LEDGER_PREPARE, McpPersonalTokenService.WORKTIME_PREPARE,
-                McpPersonalTokenService.TASK_PREPARE, McpPersonalTokenService.LEDGER_COMMIT,
-                McpPersonalTokenService.WORKTIME_COMMIT, McpPersonalTokenService.TASK_COMMIT));
-        int combinations = 1 << enabledScopes.size();
-        for (int mask = 0; mask < combinations; mask++) {
-            Set<String> scopes = new java.util.LinkedHashSet<>();
-            for (int index = 0; index < enabledScopes.size(); index++) {
-                if ((mask & (1 << index)) != 0) scopes.add(enabledScopes.get(index));
-            }
-            providers.put(scopeKey(scopes), provider(registry, tokens, mapper, contentService,
-                    externalActions, Set.copyOf(scopes)));
-        }
-        McpRoutingServlet servlet = new McpRoutingServlet(tokens, operations, providers, enabled, writeEnabled, oauthEnabled);
+        // 按请求 scopeKey 懒加载并有界缓存（避免启动期预建 2^N = 512 个 McpSyncServer）
+        McpRoutingServlet servlet = new McpRoutingServlet(
+                tokens, operations,
+                scopes -> providerCache.get(scopeKey(scopes),
+                        ignored -> createProvider(registry, tokens, mapper, contentService,
+                                externalActions, Set.copyOf(scopes))).transport(),
+                enabled, writeEnabled, oauthEnabled);
         ServletRegistrationBean<HttpServlet> registration = new ServletRegistrationBean<>(servlet, "/mcp", "/mcp/*");
         registration.setName("mcpStreamableHttp");
         registration.setAsyncSupported(true);
@@ -92,7 +96,7 @@ public class McpServerConfiguration {
         return registration;
     }
 
-    private HttpServletStreamableServerTransportProvider provider(
+    private ProviderEntry createProvider(
             DomainToolRegistry registry, McpPersonalTokenService tokens, ObjectMapper mapper,
             McpContentService contentService,
             McpExternalActionService externalActions, Set<String> scopes) {
@@ -132,8 +136,7 @@ public class McpServerConfiguration {
                 .resourceTemplates(resourceTemplateSpecifications)
                 .prompts(promptSpecifications)
                 .build();
-        servers.add(server);
-        return transport;
+        return new ProviderEntry(transport, server);
     }
 
     List<McpServerFeatures.SyncToolSpecification> domainSpecifications(
@@ -181,10 +184,15 @@ public class McpServerConfiguration {
             validateQueryBounds(input);
             if (definition.name().startsWith(LEDGER_PREFIX)) {
                 tokens.requireBook(token, input.path("bookId").asText(null));
+                String sourceBookId = input.path("sourceBookId").asText(null);
+                if (sourceBookId != null && !sourceBookId.isBlank()) {
+                    tokens.requireBook(token, sourceBookId);
+                }
             }
             var authorities = token.user().authorities().stream().map(SimpleGrantedAuthority::new).toList();
             SecurityContextHolder.getContext().setAuthentication(
                     new UsernamePasswordAuthenticationToken(token.user(), null, authorities));
+            CURRENT_TOKEN.set(token);
             ToolResult result = registry.invoke(definition.name(), input);
             JsonNode structured = scopedContent(definition.name(), result.structuredContent(), token, mapper);
             if (definition.name().startsWith(LEDGER_PREFIX) && result.actionId() != null) {
@@ -225,6 +233,7 @@ public class McpServerConfiguration {
             errorCode = "TOOL_EXECUTION_FAILED";
             return error(summary, errorCode);
         } finally {
+            CURRENT_TOKEN.remove();
             SecurityContextHolder.clearContext();
             if (token != null) {
                 try {
@@ -383,6 +392,7 @@ public class McpServerConfiguration {
             summary = exception.getMessage(); errorCode = "INVALID_ACTION";
             return error(summary, errorCode);
         } finally {
+            CURRENT_TOKEN.remove();
             SecurityContextHolder.clearContext();
             if (token != null) {
                 try { tokens.audit(token, name, status, elapsed(startedAt), safeArguments(arguments, mapper), summary, errorCode); }
@@ -452,12 +462,15 @@ public class McpServerConfiguration {
     private long elapsed(long startedAt) { return Math.max(0, (System.nanoTime() - startedAt) / 1_000_000); }
 
     @PreDestroy
-    void close() { servers.forEach(server -> server.closeGracefully()); }
+    void close() {
+        providerCache.invalidateAll();
+        providerCache.cleanUp();
+    }
 
     static final class McpRoutingServlet extends HttpServlet {
         private final McpPersonalTokenService tokens;
         private final McpOperationsService operations;
-        private final Map<String, HttpServletStreamableServerTransportProvider> providers;
+        private final java.util.function.Function<Set<String>, HttpServletStreamableServerTransportProvider> providerResolver;
         private final boolean enabled;
         private final boolean writeEnabled;
         private final boolean oauthEnabled;
@@ -466,9 +479,15 @@ public class McpServerConfiguration {
         McpRoutingServlet(McpPersonalTokenService tokens, McpOperationsService operations,
                           Map<String, HttpServletStreamableServerTransportProvider> providers,
                           boolean enabled, boolean writeEnabled, boolean oauthEnabled) {
+            this(tokens, operations, scopes -> providers.get(scopeKey(scopes)), enabled, writeEnabled, oauthEnabled);
+        }
+
+        McpRoutingServlet(McpPersonalTokenService tokens, McpOperationsService operations,
+                          java.util.function.Function<Set<String>, HttpServletStreamableServerTransportProvider> providerResolver,
+                          boolean enabled, boolean writeEnabled, boolean oauthEnabled) {
             this.tokens = tokens;
             this.operations = operations;
-            this.providers = providers;
+            this.providerResolver = providerResolver;
             this.enabled = enabled;
             this.writeEnabled = writeEnabled;
             this.oauthEnabled = oauthEnabled;
@@ -517,7 +536,7 @@ public class McpServerConfiguration {
                 httpRequest.setAttribute(BASE_URL_CONTEXT_KEY, baseUrl(httpRequest));
                 httpRequest.setAttribute(CLIENT_CONTEXT_KEY, httpRequest.getHeader("User-Agent") == null
                         ? "MCP Client" : httpRequest.getHeader("User-Agent"));
-                providers.get(key).service(request, response);
+                providerResolver.apply(effectiveScopes).service(request, response);
                 operations.event(token.user().id(), token.oauthClientId(), token.id(), "mcp.request", "ACCEPTED",
                         new McpOperationsService.RequestContext(requestIp, userAgent),
                         Map.of("protocolVersion", protocolVersion == null || protocolVersion.isBlank()
@@ -533,17 +552,17 @@ public class McpServerConfiguration {
         }
 
         private String requestIp(HttpServletRequest request) {
-            String forwarded = request.getHeader("X-Forwarded-For");
-            return forwarded == null || forwarded.isBlank()
-                    ? request.getRemoteAddr() : forwarded.split(",")[0].trim();
+            return request.getRemoteAddr();
         }
 
         private String baseUrl(HttpServletRequest request) {
-            String scheme = request.getHeader("X-Forwarded-Proto");
-            if (scheme == null || scheme.isBlank()) scheme = request.getScheme();
-            String host = request.getHeader("X-Forwarded-Host");
-            if (host == null || host.isBlank()) host = request.getHeader("Host");
-            return scheme + "://" + host;
+            String scheme = request.getScheme();
+            String host = request.getServerName();
+            int port = request.getServerPort();
+            boolean defaultPort = ("http".equalsIgnoreCase(scheme) && port == 80)
+                    || ("https".equalsIgnoreCase(scheme) && port == 443)
+                    || port <= 0;
+            return scheme + "://" + host + (defaultPort ? "" : ":" + port);
         }
 
         private boolean allow(String tokenId, int limit) {

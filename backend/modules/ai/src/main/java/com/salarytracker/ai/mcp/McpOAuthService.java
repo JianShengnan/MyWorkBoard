@@ -255,11 +255,26 @@ public class McpOAuthService {
     private TokenResponse refresh(TokenRequest request) {
         String clientId = required(request.clientId(), "client_id");
         String rawRefresh = required(request.refreshToken(), "refresh_token");
+        String refreshHash = hash(rawRefresh);
         OAuthTokenRow row = jdbc.query("""
                 SELECT * FROM mcp_personal_token WHERE token_type='OAUTH' AND oauth_client_id=?
                   AND refresh_token_hash=? AND revoked_at IS NULL FOR UPDATE
-                """, (result, rowNum) -> oauthToken(result), clientId, hash(rawRefresh)).stream()
-                .findFirst().orElseThrow(() -> oauth("invalid_grant", "refresh token 无效或已轮换"));
+                """, (result, rowNum) -> oauthToken(result), clientId, refreshHash).stream()
+                .findFirst().orElse(null);
+        if (row == null) {
+            // 检测到已撤销/旧 refresh token 复用时，尝试吊销所属 grant 下的所有活跃令牌。
+            jdbc.query("""
+                    SELECT oauth_grant_id FROM mcp_personal_token
+                    WHERE token_type='OAUTH' AND oauth_client_id=? AND refresh_token_hash=?
+                    LIMIT 1
+                    """, (rs, i) -> rs.getString(1), clientId, refreshHash)
+                    .stream().filter(g -> g != null && !g.isBlank()).findFirst()
+                    .ifPresent(grantId -> jdbc.update(
+                            "UPDATE mcp_personal_token SET revoked_at=CURRENT_TIMESTAMP(6) " +
+                                    "WHERE token_type='OAUTH' AND oauth_client_id=? AND oauth_grant_id=? AND revoked_at IS NULL",
+                            clientId, grantId));
+            throw oauth("invalid_grant", "refresh token 无效或已轮换");
+        }
         if (row.refreshExpiresAt() == null || !row.refreshExpiresAt().isAfter(Instant.now()))
             throw oauth("invalid_grant", "refresh token 已过期");
         requireActiveClientAndGrant(clientId, row.grantId());
@@ -341,9 +356,11 @@ public class McpOAuthService {
             }
             URI uri = uri(value);
             String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
-            boolean loopback = "http".equals(scheme) && ("localhost".equalsIgnoreCase(uri.getHost())
-                    || "127.0.0.1".equals(uri.getHost()) || "::1".equals(uri.getHost()));
-            boolean custom = !Set.of("http", "https", "javascript", "data", "file").contains(scheme);
+            String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase();
+            boolean loopback = "http".equals(scheme) && ("localhost".equals(host)
+                    || "127.0.0.1".equals(host) || "::1".equals(host) || "[::1]".equals(host));
+            boolean forbiddenScheme = Set.of("http", "https", "javascript", "data", "file", "vbscript", "blob", "about").contains(scheme);
+            boolean custom = !forbiddenScheme && scheme.matches("[a-z][a-z0-9+.-]*");
             if (uri.getFragment() != null || uri.getUserInfo() != null || !("https".equals(scheme) || loopback || custom))
                 throw oauth("invalid_redirect_uri", "redirect_uri 必须是 HTTPS、环回 HTTP 或安全自定义 scheme");
             result.add(uri.toString());

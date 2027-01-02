@@ -28,8 +28,20 @@ public class ModelEndpointPolicy {
                         throw new IllegalArgumentException("模型端点不能指向本机或私有网络");
                     }
                     byte[] bytes = address.getAddress();
-                    if (bytes.length == 4 && (bytes[0] & 255) == 169 && (bytes[1] & 255) == 254) {
-                        throw new IllegalArgumentException("模型端点不能访问链路本地地址");
+                    if (bytes.length == 4) {
+                        int b0 = bytes[0] & 0xFF;
+                        int b1 = bytes[1] & 0xFF;
+                        if (b0 == 0 || (b0 == 100 && b1 >= 64 && b1 <= 127)
+                                || (b0 == 169 && b1 == 254)
+                                || (b0 == 192 && b1 == 0 && (bytes[2] & 0xFF) == 0)
+                                || (b0 == 198 && (b1 == 18 || b1 == 19))) {
+                            throw new IllegalArgumentException("模型端点不能访问内网或保留地址");
+                        }
+                    } else if (bytes.length == 16) {
+                        int b0 = bytes[0] & 0xFF;
+                        if ((b0 & 0xFE) == 0xFC) {
+                            throw new IllegalArgumentException("模型端点不能访问 IPv6 私有地址");
+                        }
                     }
                 }
             }

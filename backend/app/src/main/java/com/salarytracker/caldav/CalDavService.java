@@ -64,17 +64,20 @@ public class CalDavService {
     private final String username;
     private final String password;
     private final TaskService tasks;
+    private final com.salarytracker.identity.AuthService authService;
     private final java.util.concurrent.ConcurrentHashMap<Long, java.util.concurrent.locks.ReentrantLock> userLocks =
             new java.util.concurrent.ConcurrentHashMap<>();
 
     @org.springframework.beans.factory.annotation.Autowired
     public CalDavService(JdbcTemplate jdbc, TaskService tasks,
+                         com.salarytracker.identity.AuthService authService,
                          @Value("${app.caldav.url:}") String baseUrl,
                          @Value("${app.caldav.public-url:}") String publicBaseUrl,
                          @Value("${app.caldav.username:}") String username,
                          @Value("${app.caldav.password:}") String password) {
         this.jdbc = jdbc;
         this.tasks = tasks;
+        this.authService = authService;
         this.baseUrl = baseUrl == null ? "" : baseUrl.trim();
         this.publicBaseUrl = publicBaseUrl == null ? "" : publicBaseUrl.trim();
         this.username = username == null ? "" : username.trim();
@@ -89,7 +92,7 @@ public class CalDavService {
     }
 
     public CalDavService(JdbcTemplate jdbc, TaskService tasks, String baseUrl, String username, String password) {
-        this(jdbc, tasks, baseUrl, "", username, password);
+        this(jdbc, tasks, null, baseUrl, "", username, password);
     }
 
     public record SyncStatus(boolean configured, boolean enabled, String url, String username,
@@ -334,11 +337,13 @@ public class CalDavService {
                                 first.toString(), last.toString()));
                         ics = allDayEvent(uid, summary, note, first, last, revision);
                     } else {
-                        Instant endsAt = (start != null && start.isBefore(due)) ? due : due.plusSeconds(1800);
-                        Instant beginsAt = (start != null && start.isBefore(due)) ? start : due;
+                        boolean syntheticPoint = !(start != null && start.isBefore(due));
+                        Instant endsAt = syntheticPoint ? due.plusSeconds(1800) : due;
+                        Instant beginsAt = syntheticPoint ? due : start;
                         fingerprint = sha256(String.join("|", "T", summary, note,
-                                String.valueOf(beginsAt.getEpochSecond()), String.valueOf(endsAt.getEpochSecond())));
-                        ics = timedEvent(uid, summary, note, beginsAt, endsAt, revision);
+                                String.valueOf(beginsAt.getEpochSecond()), String.valueOf(endsAt.getEpochSecond()),
+                                syntheticPoint ? "P" : "R"));
+                        ics = timedEvent(uid, summary, note, beginsAt, endsAt, revision, syntheticPoint);
                     }
                     return new Desired(uid, "TASK", ics, fingerprint);
                 }, userId, Timestamp.from(from), Timestamp.from(to));
@@ -559,6 +564,11 @@ public class CalDavService {
 
     private String timedEvent(String uid, String summary, String description,
                               Instant beginsAt, Instant endsAt, int revision) {
+        return timedEvent(uid, summary, description, beginsAt, endsAt, revision, false);
+    }
+
+    private String timedEvent(String uid, String summary, String description,
+                              Instant beginsAt, Instant endsAt, int revision, boolean syntheticPoint) {
         StringBuilder sb = calendar();
         sb.append("BEGIN:VEVENT\r\n")
                 .append("UID:").append(uid).append("\r\n")
@@ -570,8 +580,12 @@ public class CalDavService {
         }
         // 用 UTC 而不是 TZID：省掉 VTIMEZONE 定义，客户端会按本地时区正确换算
         sb.append("DTSTART:").append(UTC.format(beginsAt)).append("\r\n")
-                .append("DTEND:").append(UTC.format(endsAt)).append("\r\n")
-                .append("TRANSP:TRANSPARENT\r\n")
+                .append("DTEND:").append(UTC.format(endsAt)).append("\r\n");
+        if (syntheticPoint) {
+            // 标记由服务端补齐的 30 分钟默认时长，避免回写时把截止时间每次 +30 分钟漂移
+            sb.append("X-WORKBOARD-POINT:1\r\n");
+        }
+        sb.append("TRANSP:TRANSPARENT\r\n")
                 .append("STATUS:CONFIRMED\r\n")
                 .append("END:VEVENT\r\n")
                 .append("END:VCALENDAR\r\n");
@@ -715,12 +729,18 @@ public class CalDavService {
         } else {
             newStart = parseInstant(parsed.dtStart(), parsed.startTzid(), zone);
             newDue = parseInstant(parsed.dtEnd(), parsed.endTzid(), zone);
-            if (newDue == null) newDue = newStart;
+            if (parsed.point() && newStart != null) {
+                newDue = newStart;
+                if (currentStart == null) newStart = null;
+            } else if (newDue == null) {
+                newDue = newStart;
+            }
         }
-        if (newStart == null) return false;
+        if (!parsed.point() && newStart == null) return false;
+        if (newDue == null) return false;
 
         boolean sameTitle = parsed.summary().equals(currentTitle);
-        boolean sameStart = currentStart != null && currentStart.equals(newStart);
+        boolean sameStart = java.util.Objects.equals(currentStart, newStart);
         boolean sameDue = currentDue != null && currentDue.equals(newDue);
         boolean sameAllDay = currentAllDay == parsed.allDay();
         if (sameTitle && sameStart && sameDue && sameAllDay) return false;
@@ -732,7 +752,7 @@ public class CalDavService {
             TaskModels.TaskItem current = tasks.get(publicId);
             TaskModels.TaskCommand command = new TaskModels.TaskCommand(
                     current.listId(), parsed.summary(), current.description(), current.priority(),
-                    finalStart.toString(), finalDue.toString(), finalAllDay, current.timezone(),
+                    finalStart == null ? null : finalStart.toString(), finalDue.toString(), finalAllDay, current.timezone(),
                     null, current.parentId(), current.tagIds(),
                     current.checklist().stream().map(item -> new TaskModels.ChecklistCommand(
                             item.publicId(), item.title(), item.completed(), item.sortOrder(), item.remindAt())).toList(),
@@ -743,11 +763,19 @@ public class CalDavService {
     }
 
     private void runAs(long userId, Runnable action) {
-        List<Object[]> users = jdbc.query("SELECT username,nickname FROM app_user WHERE id=?",
-                (rs, i) -> new Object[]{rs.getString(1), rs.getString(2)}, userId);
-        String username = users.isEmpty() ? "caldav" : (String) users.get(0)[0];
-        String nickname = users.isEmpty() ? "caldav" : (String) users.get(0)[1];
-        CurrentUser user = new CurrentUser(userId, username, nickname, Set.of("task:read", "task:write"));
+        CurrentUser user;
+        if (authService != null) {
+            user = authService.loadUser(userId);
+            if (user == null || !user.authorities().contains("task:write") || !user.authorities().contains("task:read")) {
+                log.debug("跳过 CalDAV 回写：用户不可用或缺少任务权限 userId={}", userId);
+                return;
+            }
+        } else {
+            List<Object[]> users = jdbc.query("SELECT username,nickname FROM app_user WHERE id=? AND status='ACTIVE'",
+                    (rs, i) -> new Object[]{rs.getString(1), rs.getString(2)}, userId);
+            if (users.isEmpty()) return;
+            user = new CurrentUser(userId, (String) users.get(0)[0], (String) users.get(0)[1], Set.of("task:read", "task:write"));
+        }
         SecurityContext previous = SecurityContextHolder.getContext();
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(new UsernamePasswordAuthenticationToken(user, null,
@@ -760,7 +788,8 @@ public class CalDavService {
         }
     }
 
-    private record Parsed(String summary, String dtStart, String startTzid, String dtEnd, String endTzid, boolean allDay) {
+    private record Parsed(String summary, String dtStart, String startTzid, String dtEnd, String endTzid,
+                          boolean allDay, boolean point) {
     }
 
     /** 只解析 VEVENT 的顶层属性；续行（以空格开头）先拼回去，否则长标题会被截断。 */
@@ -773,6 +802,7 @@ public class CalDavService {
         String end = null;
         String endTzid = null;
         boolean allDay = false;
+        boolean point = false;
         boolean inEvent = false;
         for (String line : unfolded.split("\\r?\\n")) {
             if (line.startsWith("BEGIN:VEVENT")) {
@@ -782,6 +812,7 @@ public class CalDavService {
             if (line.startsWith("END:VEVENT")) break;
             if (!inEvent) continue;
             if (line.startsWith("SUMMARY:")) summary = unescape(line.substring(8));
+            else if (line.startsWith("X-WORKBOARD-POINT:1")) point = true;
             else if (line.startsWith("DTSTART")) {
                 int idx = line.indexOf(':');
                 if (idx > 0) {
@@ -799,7 +830,7 @@ public class CalDavService {
             }
         }
         if (start == null) return null;
-        return new Parsed(summary, start, startTzid, end, endTzid, allDay);
+        return new Parsed(summary, start, startTzid, end, endTzid, allDay, point);
     }
 
     private static String extractTzid(String meta) {

@@ -113,6 +113,12 @@ public class ReportService {
     }
 
     public Report build(long userId, String periodType, LocalDate anyDay) {
+        return build(userId, periodType, anyDay, true, true, java.util.Set.of());
+    }
+
+    public Report build(long userId, String periodType, LocalDate anyDay,
+                        boolean includeLedger, boolean includeWorktime,
+                        java.util.Set<String> allowedBookPublicIds) {
         PeriodType type = PeriodType.parse(periodType);
         Span current = span(type, anyDay);
         Span prev = previous(type, current);
@@ -128,33 +134,47 @@ public class ReportService {
         double currentWorkNetMinutes = 0;
         int currentWorkDays = 0;
         int currentOvertime = 0;
-        try {
-            List<WorkRow> workRows = jdbc.query(
-                    "SELECT date,TIMESTAMPDIFF(MINUTE,start_time,end_time)-COALESCE(lunch_min,0)-COALESCE(rest_min,0) net," +
-                            "COALESCE(overtime_min,0) ot,note FROM work_record " +
-                            "WHERE user_id=? AND deleted=FALSE AND date>=? AND date<? ORDER BY date ASC",
-                    (rs, i) -> new WorkRow(rs.getDate(1).toString(), Math.max(0, rs.getInt(2)),
-                            rs.getInt(3), blank(rs.getString(4))),
-                    userId, date(current.start()), date(effectiveEnd));
-            for (WorkRow row : workRows) {
-                workDaily.add(new DayPoint(row.date(), hours(row.netMinutes())));
-                currentWorkNetMinutes += row.netMinutes();
-                currentOvertime += row.overtimeMin();
-                currentWorkDays += 1;
+        if (includeWorktime) {
+            try {
+                List<WorkRow> workRows = jdbc.query(
+                        "SELECT date," +
+                                "CASE WHEN end_time IS NULL THEN 0 " +
+                                "WHEN TIMESTAMPDIFF(MINUTE,start_time,end_time) < 0 THEN TIMESTAMPDIFF(MINUTE,start_time,end_time)+1440 " +
+                                "ELSE TIMESTAMPDIFF(MINUTE,start_time,end_time) END - COALESCE(lunch_min,0) - COALESCE(rest_min,0) net," +
+                                "COALESCE(overtime_min,0) ot,note FROM work_record " +
+                                "WHERE user_id=? AND deleted=FALSE AND end_time IS NOT NULL AND date>=? AND date<? ORDER BY date ASC",
+                        (rs, i) -> new WorkRow(rs.getDate(1).toString(), Math.max(0, rs.getInt(2)),
+                                rs.getInt(3), blank(rs.getString(4))),
+                        userId, date(current.start()), date(effectiveEnd));
+                for (WorkRow row : workRows) {
+                    workDaily.add(new DayPoint(row.date(), hours(row.netMinutes())));
+                    currentWorkNetMinutes += row.netMinutes();
+                    currentOvertime += row.overtimeMin();
+                    currentWorkDays += 1;
+                }
+                for (int i = workRows.size() - 1; i >= 0 && workItems.size() < 31; i--) {
+                    WorkRow row = workRows.get(i);
+                    workItems.add(new Item(row.date(),
+                            hours(row.netMinutes()) + "h" + (row.overtimeMin() > 0 ? " · 加班 " + row.overtimeMin() + " 分钟" : ""),
+                            row.note(), "/records"));
+                }
+            } catch (RuntimeException ignored) {
+                // 工时表缺失时保持空
             }
-            for (int i = workRows.size() - 1; i >= 0 && workItems.size() < 31; i--) {
-                WorkRow row = workRows.get(i);
-                workItems.add(new Item(row.date(),
-                        hours(row.netMinutes()) + "h" + (row.overtimeMin() > 0 ? " · 加班 " + row.overtimeMin() + " 分钟" : ""),
-                        row.note(), "/records"));
-            }
-        } catch (RuntimeException ignored) {
-            // 工时表缺失时保持空
         }
+
+        java.util.List<Long> scopedBookIds = includeLedger ? resolveAllowedBookInternalIds(userId, allowedBookPublicIds) : java.util.List.of();
+        boolean ledgerEnabled = includeLedger && (allowedBookPublicIds == null || allowedBookPublicIds.isEmpty() || !scopedBookIds.isEmpty());
+        String bookFilter = (allowedBookPublicIds == null || allowedBookPublicIds.isEmpty())
+                ? ""
+                : " AND x.book_id IN (" + String.join(",", java.util.Collections.nCopies(scopedBookIds.size(), "?")) + ")";
+        String bookFilterPlain = (allowedBookPublicIds == null || allowedBookPublicIds.isEmpty())
+                ? ""
+                : " AND book_id IN (" + String.join(",", java.util.Collections.nCopies(scopedBookIds.size(), "?")) + ")";
 
         // 合并当期与对比期的 task 扫描为单次 SQL，并直接复用已读出的当期 work_record 汇总
         KpiPair kpis = buildKpis(userId, current.start(), effectiveEnd, prev.start(), prev.endExclusive(),
-                currentWorkNetMinutes, currentWorkDays, currentOvertime);
+                currentWorkNetMinutes, currentWorkDays, currentOvertime, ledgerEnabled, includeWorktime, scopedBookIds, bookFilterPlain);
         Kpi kpi = kpis.current();
         Kpi previous = kpis.previous();
 
@@ -169,30 +189,37 @@ public class ReportService {
         List<Item> expenseItems = new ArrayList<>();
         List<Bucket> expenseCategories = new ArrayList<>();
         List<DayPoint> expenseDaily = new ArrayList<>();
-        try {
-            expenseItems = jdbc.query(
-                    "SELECT x.public_id,COALESCE(c.name,'未分类'),x.occurred_on,x.amount,x.note " +
-                            "FROM ledger_transaction x LEFT JOIN ledger_category c ON c.id=x.category_id " +
-                            "WHERE x.user_id=? AND x.deleted=FALSE AND x.kind='EXPENSE' AND x.occurred_on>=? AND x.occurred_on<? " +
-                            "ORDER BY x.amount DESC LIMIT " + ITEM_LIMIT,
-                    (rs, i) -> new Item(rs.getString(2), "¥" + money(rs.getBigDecimal(4)) + " · " + rs.getDate(3),
-                            blank(rs.getString(5)), "/ledger/transactions"),
-                    userId, date(current.start()), date(effectiveEnd));
-            expenseCategories = jdbc.query(
-                    "SELECT COALESCE(c.name,'未分类') n, SUM(x.amount) amt, COUNT(*) c " +
-                            "FROM ledger_transaction x LEFT JOIN ledger_category c ON c.id=x.category_id " +
-                            "WHERE x.user_id=? AND x.deleted=FALSE AND x.kind='EXPENSE' AND x.occurred_on>=? AND x.occurred_on<? " +
-                            "GROUP BY n ORDER BY amt DESC LIMIT 8",
-                    (rs, i) -> new Bucket(rs.getString(1), decimal(rs.getBigDecimal(2)), rs.getInt(3)),
-                    userId, date(current.start()), date(effectiveEnd));
-            expenseDaily = jdbc.query(
-                    "SELECT occurred_on d, SUM(amount) amt FROM ledger_transaction " +
-                            "WHERE user_id=? AND deleted=FALSE AND kind='EXPENSE' AND occurred_on>=? AND occurred_on<? " +
-                            "GROUP BY occurred_on ORDER BY d",
-                    (rs, i) -> new DayPoint(rs.getDate(1).toString(), decimal(rs.getBigDecimal(2))),
-                    userId, date(current.start()), date(effectiveEnd));
-        } catch (RuntimeException ignored) {
-            // 账本表未初始化时该段退化为空
+        if (ledgerEnabled) {
+            try {
+                List<Object> args = new ArrayList<>();
+                args.add(userId);
+                args.add(date(current.start()));
+                args.add(date(effectiveEnd));
+                args.addAll(scopedBookIds);
+                expenseItems = jdbc.query(
+                        "SELECT x.public_id,COALESCE(c.name,'未分类'),x.occurred_on,x.amount,x.note " +
+                                "FROM ledger_transaction x LEFT JOIN ledger_category c ON c.id=x.category_id " +
+                                "WHERE x.user_id=? AND x.deleted=FALSE AND x.kind='EXPENSE' AND x.occurred_on>=? AND x.occurred_on<?" +
+                                bookFilter + " ORDER BY x.amount DESC LIMIT " + ITEM_LIMIT,
+                        (rs, i) -> new Item(rs.getString(2), "¥" + money(rs.getBigDecimal(4)) + " · " + rs.getDate(3),
+                                blank(rs.getString(5)), "/ledger/transactions"),
+                        args.toArray());
+                expenseCategories = jdbc.query(
+                        "SELECT COALESCE(c.name,'未分类') n, SUM(x.amount) amt, COUNT(*) c " +
+                                "FROM ledger_transaction x LEFT JOIN ledger_category c ON c.id=x.category_id " +
+                                "WHERE x.user_id=? AND x.deleted=FALSE AND x.kind='EXPENSE' AND x.occurred_on>=? AND x.occurred_on<?" +
+                                bookFilter + " GROUP BY n ORDER BY amt DESC LIMIT 8",
+                        (rs, i) -> new Bucket(rs.getString(1), decimal(rs.getBigDecimal(2)), rs.getInt(3)),
+                        args.toArray());
+                expenseDaily = jdbc.query(
+                        "SELECT occurred_on d, SUM(amount) amt FROM ledger_transaction " +
+                                "WHERE user_id=? AND deleted=FALSE AND kind='EXPENSE' AND occurred_on>=? AND occurred_on<?" +
+                                bookFilterPlain + " GROUP BY occurred_on ORDER BY d",
+                        (rs, i) -> new DayPoint(rs.getDate(1).toString(), decimal(rs.getBigDecimal(2))),
+                        args.toArray());
+            } catch (RuntimeException ignored) {
+                // 账本表未初始化时该段退化为空
+            }
         }
 
         List<Bucket> habitStats = new ArrayList<>();
@@ -246,9 +273,27 @@ public class ReportService {
     private record KpiPair(Kpi current, Kpi previous) {
     }
 
+    private List<Long> resolveAllowedBookInternalIds(long userId, java.util.Set<String> allowedPublicIds) {
+        if (allowedPublicIds == null || allowedPublicIds.isEmpty()) return List.of();
+        String placeholders = String.join(",", java.util.Collections.nCopies(allowedPublicIds.size(), "?"));
+        List<Object> args = new ArrayList<>();
+        args.add(userId);
+        args.addAll(allowedPublicIds);
+        try {
+            return jdbc.queryForList(
+                    "SELECT b.id FROM ledger_book b JOIN ledger_book_member m ON m.book_id=b.id " +
+                            "WHERE m.user_id=? AND m.deleted=FALSE AND b.deleted=FALSE AND b.public_id IN (" + placeholders + ")",
+                    Long.class, args.toArray());
+        } catch (RuntimeException ignored) {
+            return List.of();
+        }
+    }
+
     private KpiPair buildKpis(long userId, LocalDate curStart, LocalDate curEnd,
                               LocalDate prevStart, LocalDate prevEnd,
-                              double curWorkNetMinutes, int curWorkDays, int curOvertime) {
+                              double curWorkNetMinutes, int curWorkDays, int curOvertime,
+                              boolean ledgerEnabled, boolean worktimeEnabled,
+                              List<Long> scopedBookIds, String bookFilterPlain) {
         Timestamp curFrom = ts(curStart);
         Timestamp curTo = ts(curEnd);
         Timestamp prevFrom = ts(prevStart);
@@ -268,47 +313,60 @@ public class ReportService {
         Kpi currentKpi = finishKpi(userId, curStart, curEnd,
                 number(taskCounts.get("cur_completed")), number(taskCounts.get("cur_created")),
                 number(taskCounts.get("cur_overdue")), number(taskCounts.get("open_cnt")),
-                curWorkNetMinutes, curWorkDays, curOvertime, true);
+                curWorkNetMinutes, curWorkDays, curOvertime, true,
+                ledgerEnabled, worktimeEnabled, scopedBookIds, bookFilterPlain);
         Kpi prevKpi = finishKpi(userId, prevStart, prevEnd,
                 number(taskCounts.get("prev_completed")), number(taskCounts.get("prev_created")),
                 number(taskCounts.get("prev_overdue")), number(taskCounts.get("open_cnt")),
-                0, 0, 0, false);
+                0, 0, 0, false,
+                ledgerEnabled, worktimeEnabled, scopedBookIds, bookFilterPlain);
         return new KpiPair(currentKpi, prevKpi);
     }
 
     private Kpi finishKpi(long userId, LocalDate start, LocalDate end,
                           int completed, int created, int overdue, int openCnt,
                           double precomputedWorkNet, int precomputedWorkDays, int precomputedOvertime,
-                          boolean hasWorkSummary) {
+                          boolean hasWorkSummary, boolean ledgerEnabled, boolean worktimeEnabled,
+                          List<Long> scopedBookIds, String bookFilterPlain) {
         double expense = 0;
         double income = 0;
         int expenseCount = 0;
-        try {
-            List<Object[]> sums = jdbc.query(
-                    "SELECT kind, COALESCE(SUM(amount),0) amt, COUNT(*) c FROM ledger_transaction " +
-                            "WHERE user_id=? AND deleted=FALSE AND occurred_on>=? AND occurred_on<? AND kind IN ('EXPENSE','INCOME') GROUP BY kind",
-                    (rs, i) -> new Object[]{rs.getString(1), rs.getBigDecimal(2), rs.getInt(3)},
-                    userId, date(start), date(end));
-            for (Object[] row : sums) {
-                if ("EXPENSE".equals(row[0])) {
-                    expense += decimal(row[1]);
-                    expenseCount = (Integer) row[2];
-                } else {
-                    income += decimal(row[1]);
+        if (ledgerEnabled) {
+            try {
+                List<Object> args = new ArrayList<>();
+                args.add(userId);
+                args.add(date(start));
+                args.add(date(end));
+                args.addAll(scopedBookIds);
+                List<Object[]> sums = jdbc.query(
+                        "SELECT kind, COALESCE(SUM(amount),0) amt, COUNT(*) c FROM ledger_transaction " +
+                                "WHERE user_id=? AND deleted=FALSE AND occurred_on>=? AND occurred_on<? AND kind IN ('EXPENSE','INCOME')" +
+                                bookFilterPlain + " GROUP BY kind",
+                        (rs, i) -> new Object[]{rs.getString(1), rs.getBigDecimal(2), rs.getInt(3)},
+                        args.toArray());
+                for (Object[] row : sums) {
+                    if ("EXPENSE".equals(row[0])) {
+                        expense += decimal(row[1]);
+                        expenseCount = (Integer) row[2];
+                    } else {
+                        income += decimal(row[1]);
+                    }
                 }
+            } catch (RuntimeException ignored) {
             }
-        } catch (RuntimeException ignored) {
         }
 
         double netMinutes = precomputedWorkNet;
         int workDays = precomputedWorkDays;
         int overtime = precomputedOvertime;
-        if (!hasWorkSummary) {
+        if (worktimeEnabled && !hasWorkSummary) {
             try {
                 List<Object[]> records = jdbc.query(
-                        "SELECT TIMESTAMPDIFF(MINUTE,start_time,end_time)-COALESCE(lunch_min,0)-COALESCE(rest_min,0) net," +
+                        "SELECT CASE WHEN end_time IS NULL THEN 0 " +
+                                "WHEN TIMESTAMPDIFF(MINUTE,start_time,end_time) < 0 THEN TIMESTAMPDIFF(MINUTE,start_time,end_time)+1440 " +
+                                "ELSE TIMESTAMPDIFF(MINUTE,start_time,end_time) END - COALESCE(lunch_min,0) - COALESCE(rest_min,0) net," +
                                 "COALESCE(overtime_min,0) ot FROM work_record " +
-                                "WHERE user_id=? AND deleted=FALSE AND date>=? AND date<?",
+                                "WHERE user_id=? AND deleted=FALSE AND end_time IS NOT NULL AND date>=? AND date<?",
                         (rs, i) -> new Object[]{rs.getInt(1), rs.getInt(2)},
                         userId, date(start), date(end));
                 for (Object[] row : records) {

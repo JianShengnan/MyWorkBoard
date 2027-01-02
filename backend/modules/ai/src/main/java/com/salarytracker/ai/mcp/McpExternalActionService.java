@@ -42,6 +42,7 @@ public class McpExternalActionService {
                         ToolResult result, String clientName, String baseUrl) {
         if (result.actionId() == null || result.actionId().isBlank()) return new Binding(null, null);
         String rawConfirmation = result.status() == com.salarytracker.ai.tool.ToolStatus.NEEDS_CONFIRMATION
+                && definition.riskLevel() != ToolRisk.R4
                 ? randomToken() : null;
         Instant confirmationExpiresAt = rawConfirmation == null || result.expiresAt() == null
                 ? null : Instant.parse(result.expiresAt());
@@ -53,7 +54,9 @@ public class McpExternalActionService {
                 definition.name(), definition.riskLevel().name(), truncate(result.summary(), 500),
                 json(result.structuredContent()), rawConfirmation == null ? null : hash(rawConfirmation),
                 confirmationExpiresAt == null ? null : Timestamp.from(confirmationExpiresAt));
-        String confirmationUrl = rawConfirmation == null ? null
+        String confirmationUrl = definition.riskLevel() == ToolRisk.R4
+                ? result.confirmationUrl()
+                : rawConfirmation == null ? null
                 : normalizeBaseUrl(baseUrl) + "/mcp/actions/confirm?token=" + rawConfirmation;
         return new Binding(result.actionId(), confirmationUrl);
     }
@@ -61,9 +64,14 @@ public class McpExternalActionService {
     public void requireActionBook(McpPersonalTokenService.AuthenticatedToken token, String actionId,
                                   McpPersonalTokenService tokens) {
         PendingAction action = actions.getForUser(actionId, token.user().id());
-        String bookId = parse(action.inputSnapshot()).path("bookId").asText(null);
+        JsonNode snapshot = parse(action.inputSnapshot());
+        String bookId = snapshot.path("bookId").asText(null);
+        String sourceBookId = snapshot.path("sourceBookId").asText(null);
         try {
             tokens.requireBook(token, bookId);
+            if (sourceBookId != null && !sourceBookId.isBlank()) {
+                tokens.requireBook(token, sourceBookId);
+            }
         } catch (SecurityException exception) {
             if (!action.isTerminal()) actions.transition(actionId, token.user().id(), ActionStatus.CANCELLED);
             throw exception;

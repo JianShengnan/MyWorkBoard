@@ -18,9 +18,13 @@ public class McpOAuthUrls {
     }
 
     public String requestBaseUrl(HttpServletRequest request) {
-        String scheme = first(request.getHeader("X-Forwarded-Proto"), request.getScheme());
-        String host = first(request.getHeader("X-Forwarded-Host"), request.getHeader("Host"));
-        return trim(scheme + "://" + host);
+        String scheme = request.getScheme();
+        String host = request.getServerName();
+        int port = request.getServerPort();
+        boolean defaultPort = ("http".equalsIgnoreCase(scheme) && port == 80)
+                || ("https".equalsIgnoreCase(scheme) && port == 443)
+                || port <= 0;
+        return trim(scheme + "://" + host + (defaultPort ? "" : ":" + port));
     }
 
     public String resource(HttpServletRequest request) { return baseUrl(request) + "/mcp"; }
