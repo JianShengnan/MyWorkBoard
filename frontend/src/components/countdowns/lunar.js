@@ -112,7 +112,9 @@ export function lunarToSolar(year, month, day, leap = false) {
     if (leapOfYear === cursor) offset += leapDays(targetYear)
   }
   if (leap) offset += monthDays(targetYear, Number(month))
-  offset += Number(day) - 1
+  const maxDay = leap ? leapDays(targetYear) : monthDays(targetYear, Number(month))
+  const clampedDay = Math.min(Math.max(1, Number(day)), maxDay)
+  offset += clampedDay - 1
   return new Date(BASE_DATE.getFullYear(), BASE_DATE.getMonth(), BASE_DATE.getDate() + offset)
 }
 
@@ -168,8 +170,9 @@ export function nextLunarOccurrence(value, today = new Date()) {
   const base = toDate(today)
   if (!lunar) return null
   const currentYear = solarToLunar(base)?.year || base.getFullYear()
-  for (let year = currentYear; year <= currentYear + 2; year += 1) {
-    const date = lunarToSolar(year, lunar.month, lunar.day, lunar.leap)
+  for (let year = currentYear; year <= currentYear + 4; year += 1) {
+    const useLeap = lunar.leap && leapMonth(year) === lunar.month
+    const date = lunarToSolar(year, lunar.month, lunar.day, useLeap)
     if (date && date >= base) return date
   }
   return null

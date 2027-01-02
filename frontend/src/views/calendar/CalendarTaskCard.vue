@@ -396,6 +396,7 @@ function applyRepeat(value) {
   emit('update', { rrule: next })
 }
 
+let reminderSeq = 0
 async function toggleReminder() {
   const next = !reminderOpen.value
   reminderOpen.value = next
@@ -403,9 +404,12 @@ async function toggleReminder() {
   if (!next) return
   reminderError.value = ''
   if (reminder.value || reminderForm.enabled) return
+  const taskId = props.task.publicId
+  const seq = ++reminderSeq
   reminderLoading.value = true
   try {
-    const list = await apiListTaskReminders(props.task.publicId)
+    const list = await apiListTaskReminders(taskId)
+    if (seq !== reminderSeq || props.task.publicId !== taskId) return
     const found = list?.[0] || null
     reminder.value = found
     if (found) {
@@ -418,9 +422,11 @@ async function toggleReminder() {
       })
     }
   } catch (cause) {
-    reminderError.value = cause?.response?.data?.detail || cause?.message || '提醒读取失败'
+    if (seq === reminderSeq && props.task.publicId === taskId) {
+      reminderError.value = cause?.response?.data?.detail || cause?.message || '提醒读取失败'
+    }
   } finally {
-    reminderLoading.value = false
+    if (seq === reminderSeq) reminderLoading.value = false
   }
 }
 
@@ -522,25 +528,36 @@ function moveList(list) {
   emit('update', { listId: list.publicId })
 }
 
+function addMonthsClamped(date, delta) {
+  const targetYear = date.getFullYear()
+  const targetMonth = date.getMonth() + delta
+  const maxDay = new Date(targetYear, targetMonth + 1, 0).getDate()
+  return new Date(targetYear, targetMonth, Math.min(date.getDate(), maxDay))
+}
+
 function toggleDate() {
   const next = !dateOpen.value
   dateOpen.value = next
   listMenu.value = false
   tagMenu.value = false
   if (!next) return
+  const raw = endKeyModel.value || startKeyModel.value || ''
+  const parsedYear = Number(raw.slice(0, 4))
+  const parsedMonth = Number(raw.slice(5, 7))
+  const now = new Date()
   dateMonth.value = new Date(
-    Number((endKeyModel.value || startKeyModel.value || '').slice(0, 4)) || new Date().getFullYear(),
-    Number((endKeyModel.value || startKeyModel.value || '').slice(5, 7)) - 1 || new Date().getMonth(),
+    Number.isFinite(parsedYear) && parsedYear > 0 ? parsedYear : now.getFullYear(),
+    Number.isFinite(parsedMonth) && parsedMonth >= 1 && parsedMonth <= 12 ? parsedMonth - 1 : now.getMonth(),
     1
   )
 }
 
 function onQuickDate(kind) {
   const today = new Date()
-  const target = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+  let target = new Date(today.getFullYear(), today.getMonth(), today.getDate())
   if (kind === 'TOMORROW') target.setDate(target.getDate() + 1)
   if (kind === 'NEXT_WEEK') target.setDate(target.getDate() + 7)
-  if (kind === 'NEXT_MONTH') target.setMonth(target.getMonth() + 1)
+  if (kind === 'NEXT_MONTH') target = addMonthsClamped(target, 1)
   const key = toKey(target)
   startKeyModel.value = key
   endKeyModel.value = key
@@ -548,8 +565,18 @@ function onQuickDate(kind) {
 }
 
 function onSelectDate(key) {
-  if (dateMode.value === 'RANGE' && startKeyModel.value && !endKeyModel.value) {
-    endKeyModel.value = key
+  if (dateMode.value === 'RANGE') {
+    if (!startKeyModel.value || endKeyModel.value) {
+      startKeyModel.value = key
+      endKeyModel.value = ''
+      return
+    }
+    if (key < startKeyModel.value) {
+      endKeyModel.value = startKeyModel.value
+      startKeyModel.value = key
+    } else {
+      endKeyModel.value = key
+    }
     return
   }
   startKeyModel.value = key
@@ -577,7 +604,8 @@ function applyDate() {
   }
   const start = build(startKey, startTime.value || '09:00')
   let due = build(endKey || startKey, dueTime.value || startTime.value || '10:00')
-  if (due.getTime() <= start.getTime()) due = new Date(start.getTime() + 30 * 60000)
+  if (!allDayModel.value && due.getTime() <= start.getTime()) due = new Date(start.getTime() + 30 * 60000)
+  if (allDayModel.value && due.getTime() < start.getTime()) due = start
   dateOpen.value = false
   emit('update', {
     startAt: start.toISOString(),

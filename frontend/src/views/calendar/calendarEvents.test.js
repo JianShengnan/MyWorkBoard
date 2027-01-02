@@ -243,6 +243,8 @@ test('跨夜但有实际时刻的任务仍留在时间轴并裁切', () => {
   assert.equal(dayEvents(result, '2026-10-19').allDay.length, 0)
   assert.equal(dayEvents(result, '2026-10-19').timed.length, 1)
   assert.equal(dayEvents(result, '2026-10-19').timed[0].promoted, false)
+  assert.equal(dayEvents(result, '2026-10-19').timed[0].endMinutes, 1440)
+  assert.equal(dayEvents(result, '2026-10-19').timed[0].endLabel, '24:00')
 })
 
 test('起止都是 00:00 的任务按当天全天处理而不是 15 分钟时间块', () => {

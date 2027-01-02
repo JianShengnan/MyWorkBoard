@@ -816,8 +816,8 @@ test('task sync waits for an idle window and is manually available from the modu
   assert.match(store, /activeSyncPromise\?\.rerun && !syncHoldTokens\.size/)
   assert.match(rail, /class="task-rail-sync"[\s\S]*@click="requestSync"/)
   assert.match(workspaceView, /function handleManualSync\(event\)[\s\S]*await saveInlineDescription\(\);[\s\S]*await store\.syncNow\(\)/)
-  assert.match(workspaceView, /let inlineDescriptionQueued = null/)
-  assert.match(workspaceView, /while \(inlineDescriptionQueued\)/)
+  assert.match(workspaceView, /const inlineDescriptionQueuedMap = new Map\(\)/)
+  assert.match(workspaceView, /while \(inlineDescriptionQueuedMap\.size\)/)
   assert.match(workspaceView, /if \(selectedTask\.value\?\.publicId === queued\.taskId && inlineDescriptionVersion !== queued\.version\)/)
   assert.match(rail, /\.task-rail-sync\.is-syncing svg\{animation:task-rail-sync-spin/)
   assert.doesNotMatch(workspaceView, /clone-sync-state|class="clone-status"/)
@@ -1297,7 +1297,7 @@ test('摘要页布局：整块编辑器 + 顶部图标（分组/显示内容）+
   assert.match(summaryView, /draftListIds\.includes\(list\.publicId\)/)
   assert.match(summaryView, /draftTagIds\.includes\(tag\.publicId\)/)
   // 报告自动写入整块编辑器（Markdown 实时渲染），不再是独立报告区 + 补充内容区
-  assert.match(summaryView, /watch\(autoMarkdown, value => \{ draft\.value = value \}, \{ immediate: true \}\)/)
+  assert.match(summaryView, /watch\(autoMarkdown, value => \{\s*if \(!manualDirty\.value\) applyAutoMarkdown\(value\)\s*\}, \{ immediate: true \}\)/)
   assert.match(summaryView, /<TaskMilkdownEditor v-model="draft" label="摘要报告"/)
   assert.doesNotMatch(summaryView, /summary-notes/)
   assert.doesNotMatch(summaryView, /class="summary-report"/)
@@ -1310,7 +1310,7 @@ test('摘要页布局：整块编辑器 + 顶部图标（分组/显示内容）+
   assert.match(summaryView, /@click="saveAsImage">保存为图片/)
   assert.match(summaryView, /async function saveAsImage\(\)[\s\S]*import\('html2canvas'\)/)
   assert.match(summaryView, /@click="saveToNote\(list\)">保存到笔记清单/)
-  assert.match(summaryView, /async function saveToNote\(list\)[\s\S]*store\.create\(\{ title: reportTitle\(\), listId: list\.publicId, description \}\)/)
+  assert.match(summaryView, /async function saveToNote\(list\)[\s\S]*store\.create\(\{ title: reportTitle\(\), listId: list\.publicId, description: draft\.value \}\)/)
   assert.match(summaryView, /objectType === 'NOTE'/)
 })
 

@@ -232,8 +232,12 @@ function habitDone(habit) {
 async function toggleHabit(habit) {
   try {
     const done = habitDone(habit)
-    const amount = done ? 0 : (habit.targetType === 'QUANTITY' ? Math.max(1, Number(habit.dailyTimes) || 1) : 0)
-    await store.checkinHabit(habit, { date: todayKey(), count: done ? 0 : 1, status: done ? 'SKIP' : 'DONE', amount })
+    if (done) {
+      await store.uncheckHabit(habit, todayKey())
+      return
+    }
+    const amount = habit.targetType === 'QUANTITY' ? Math.max(1, Number(habit.dailyTimes) || 1) : 0
+    await store.checkinHabit(habit, { date: todayKey(), count: 1, status: 'DONE', amount })
   } catch (error) { store.error = detail(error, '习惯打卡失败') }
 }
 async function clearTaskDue(task) { taskMenuId.value = ''; try { await store.update(task, { startAt: '', dueAt: '' }) } catch (error) { store.error = detail(error, '清除日期失败') } }

@@ -1658,6 +1658,7 @@ import {
   apiUpdateTaskFilter,
   apiDeleteTaskFilter,
   apiCreateTaskListGroup,
+  apiUpdateTaskListGroup,
   apiUpdateTaskTag,
   apiDeleteTaskTag,
   apiMergeTaskTag,
@@ -2153,7 +2154,7 @@ const detailChecklistEditingIndex = ref(-1);
 const detailChecklistDraft = ref("");
 let inlineDescriptionTimer = null;
 let inlineDescriptionSavePromise = null;
-let inlineDescriptionQueued = null;
+const inlineDescriptionQueuedMap = new Map();
 let inlineDescriptionVersion = 0;
 let inlineDescriptionSyncHold = null;
 const dragged = ref(null);
@@ -2898,6 +2899,30 @@ const visibleTasks = computed(() => {
     values = values.filter((task) => matchesTimeScope(task, tomorrow, addDays(tomorrow, 1), today));
   else if (route.name === "tasks-next7")
     values = values.filter((task) => matchesTimeScope(task, today, end, today));
+  else if (route.name === "tasks-filter") {
+    const activeFilter = filters.value.find(item => item.publicId === route.params.publicId);
+    if (!activeFilter) values = [];
+    else {
+      const filterDraft = {
+        mode: activeFilter.mode || "BASIC",
+        listIds: [...(activeFilter.listIds || [])],
+        tagIds: [...(activeFilter.tagIds || [])],
+        tagMode: activeFilter.tagMode || (activeFilter.tagIds?.length ? "SELECTED" : "ALL"),
+        taskTypes: [...(activeFilter.taskTypes || [])],
+        priorities: [...(activeFilter.priorities || [])],
+        status: activeFilter.status || "OPEN",
+        dueRange: activeFilter.dueRange || "ANY",
+        dueStart: activeFilter.dueStart || "",
+        dueEnd: activeFilter.dueEnd || "",
+        keyword: activeFilter.keyword || "",
+        includeSubtasks: activeFilter.includeSubtasks !== false,
+        matchAllTags: Boolean(activeFilter.matchAllTags),
+        rules: activeFilter.rules || null,
+        advanced: advancedFilterConditionsFromRules(activeFilter.rules),
+      };
+      values = values.filter((task) => matchesFilterDraft(task, filterDraft));
+    }
+  }
   else if (route.name === "tasks-shortcut") {
     const shortcut = route.params.shortcut;
     const archivedIds = new Set(archivedLists.value.map(list => list.publicId));
@@ -2919,8 +2944,8 @@ const visibleTasks = computed(() => {
     });
   }
   if (isCompletionRoute.value && sort.value === "time") {
-    // 已完成/已放弃默认按“完成时间”从新到旧，而不是按到期日
-    return sortTaskItems(values, { sortBy: "completedAt", direction: "desc" });
+    // 已完成/已放弃默认按“完成时间/放弃时间”从新到旧，而不是按到期日
+    return sortTaskItems(values, { sortBy: isAbandonedRoute.value ? "abandonedAt" : "completedAt", direction: "desc" });
   }
   return sortTaskItems(values, { sortBy: sort.value, direction: sortDirection.value });
 });
@@ -2930,7 +2955,15 @@ const openTasks = computed(() =>
     : visibleTasks.value.filter((task) => !["COMPLETED", "ABANDONED"].includes(task.status)),
 );
 const completedTasks = computed(() =>
-  isSearchRoute.value ? [] : visibleTasks.value.filter((task) => task.status === "COMPLETED"),
+  isSearchRoute.value
+    ? []
+    : visibleTasks.value.filter((task) =>
+        isAbandonedRoute.value
+          ? task.status === "ABANDONED"
+          : isTrashRoute.value
+            ? ["COMPLETED", "ABANDONED"].includes(task.status)
+            : task.status === "COMPLETED",
+      ),
 );
 /**
  * 已完成/已放弃清单按完成日分组：一条任务只属于它完成的那一天。
@@ -3384,8 +3417,9 @@ function saveSearchAsFilter() {
   });
 }
 function startOfDay(date) {
-  date.setHours(0, 0, 0, 0);
-  return date;
+  const next = new Date(date);
+  next.setHours(0, 0, 0, 0);
+  return next;
 }
 function addDays(date, days) {
   const next = new Date(date);
@@ -3884,7 +3918,7 @@ function refreshAttributePopoverLayout() {
 }
 function handleViewportPopoverLayout() {
   // 无属性浮层或标签浮窗打开时，滚动/缩放不做任何响应式写入或布局测量
-  if (!datePopoverOpen.value && !priorityPopoverOpen.value && !tagFlyout.open) return;
+  if (!datePopoverOpen.value && !priorityPopoverOpen.value && !tagFlyout.value.taskId) return;
   refreshAttributePopoverLayout();
 }
 function attributePopoverStyle(kind) {
@@ -5198,18 +5232,22 @@ function reminderPresetFromTask(reminder, dueAt) {
   if (!Number.isFinite(offset) || offset < 0) return "";
   return { 0: "ON_TIME", 5: "5_MIN", 30: "30_MIN", 60: "1_HOUR", 1440: "1_DAY" }[offset] ?? `CUSTOM:${offset}:MINUTE`;
 }
+let rowReminderLoadSeq = 0;
 async function loadRowReminders(task) {
   rowReminderExisting.value = [];
   rowReminderConfig.presets = [];
   rowReminderDirty.value = false;
   if (!store.online || !task?.publicId) return;
+  const seq = ++rowReminderLoadSeq;
+  const taskId = task.publicId;
   rowReminderLoading.value = true;
   try {
-    const reminders = await apiListTaskReminders(task.publicId);
+    const reminders = await apiListTaskReminders(taskId);
+    if (seq !== rowReminderLoadSeq || rowDateTarget.value?.publicId !== taskId) return;
     rowReminderExisting.value = reminders || [];
     rowReminderConfig.presets = (reminders || []).map(reminder => reminderPresetFromTask(reminder, task.dueAt)).filter(Boolean);
   } catch { /* 读取失败时按无提醒展示，保存日期不受影响 */ }
-  finally { rowReminderLoading.value = false; }
+  finally { if (seq === rowReminderLoadSeq) rowReminderLoading.value = false; }
 }
 async function syncRowReminders(taskPublicId, dueAt, allDay) {
   if (!rowReminderDirty.value) return;
@@ -5530,20 +5568,20 @@ function scheduleInlineDescriptionSave(value) {
   }, 650);
 }
 async function persistInlineDescription(task, value) {
-  if (!task) return;
-  inlineDescriptionQueued = { taskId: task.publicId, value, version: inlineDescriptionVersion, fallback: task };
+  if (!task?.publicId) return;
+  inlineDescriptionQueuedMap.set(task.publicId, { taskId: task.publicId, value, version: inlineDescriptionVersion, fallback: task });
   if (inlineDescriptionSavePromise) return inlineDescriptionSavePromise;
   const promise = (async () => {
-    while (inlineDescriptionQueued) {
-      const queued = inlineDescriptionQueued;
-      inlineDescriptionQueued = null;
+    while (inlineDescriptionQueuedMap.size) {
+      const [firstKey, queued] = inlineDescriptionQueuedMap.entries().next().value;
+      inlineDescriptionQueuedMap.delete(firstKey);
       const latest = store.tasks.find(item => item.publicId === queued.taskId) || queued.fallback;
       if (queued.value === (latest.description || "")) continue;
       try {
         const updated = await store.update(latest, { description: queued.value });
         if (selectedTask.value?.publicId === queued.taskId && inlineDescriptionVersion === queued.version) selectedTask.value = updated;
         if (selectedTask.value?.publicId === queued.taskId && inlineDescriptionVersion !== queued.version) {
-          inlineDescriptionQueued = { taskId: queued.taskId, value: inlineDescriptionDraft.value, version: inlineDescriptionVersion, fallback: selectedTask.value };
+          inlineDescriptionQueuedMap.set(queued.taskId, { taskId: queued.taskId, value: inlineDescriptionDraft.value, version: inlineDescriptionVersion, fallback: selectedTask.value });
         }
       } catch (error) {
         inlineDescriptionError.value = error?.response?.data?.detail || error?.message || "描述保存失败";
@@ -5931,9 +5969,12 @@ async function openEdit(task) {
   priorityPopoverOpen.value = false;
   void loadActivity(task);
   void loadCollaboration(task);
+  const editLoadSeq = reminderLoadSequence;
+  const editTaskId = task.publicId;
   if (store.online) {
     try {
-      const reminders = await apiListTaskReminders(task.publicId);
+      const reminders = await apiListTaskReminders(editTaskId);
+      if (editLoadSeq !== reminderLoadSequence || editing.value?.publicId !== editTaskId) return;
       const reminder = reminders?.[0];
       if (reminder)
         Object.assign(draft, {
@@ -5945,8 +5986,10 @@ async function openEdit(task) {
           reminder,
         });
     } catch (error) {
-      store.error =
-        error?.response?.data?.detail || error?.message || "提醒加载失败";
+      if (editLoadSeq === reminderLoadSequence && editing.value?.publicId === editTaskId) {
+        store.error =
+          error?.response?.data?.detail || error?.message || "提醒加载失败";
+      }
     }
   }
 }
@@ -6104,8 +6147,16 @@ function closeAttributePopovers() {
   repeatPopoverOpen.value = false;
   priorityPopoverOpen.value = false;
 }
-// 换一条任务时把日期/优先级/重复浮层收掉，避免浮层跟着新任务悬在半空
-watch(() => selectedTask.value?.publicId || "", () => closeAttributePopovers());
+// 换一条任务时把日期/优先级/重复浮层收掉，并 flush 上一条任务尚未落库的行内描述防抖
+watch(() => selectedTask.value?.publicId || "", (_nextId, prevId) => {
+  closeAttributePopovers();
+  if (inlineDescriptionTimer && prevId) {
+    clearTimeout(inlineDescriptionTimer);
+    inlineDescriptionTimer = null;
+    const prevTask = store.tasks.find(item => item.publicId === prevId);
+    if (prevTask) void persistInlineDescription(prevTask, inlineDescriptionDraft.value).catch(() => {});
+  }
+});
 function closeAttributePopoversOnOutsidePointer(event) {
   // 日期/重复浮层整体（含浮层内的页签、日历、时间输入）都算「里面」，否则一点页签就自己关了。
   // .clone-quick-flyout 是日期面板里「提醒/重复/结束」的二级菜单，它被 teleport 到 body，
@@ -7164,11 +7215,14 @@ function openHabitLog(habit, checkin) {
 }
 async function toggleHabitToday(habit) {
   const done = habitDone(habit);
-  const isQuantity = habit.targetType === "QUANTITY";
   const key = todayKey();
-  await store.checkinHabit(habit, { date: key, count: done ? 0 : 1, status: done ? "SKIP" : "DONE",
-    amount: done ? 0 : (isQuantity ? Math.max(1, Number(habit.dailyTimes) || 1) : 0) });
-  if (done) return;
+  if (done) {
+    await store.uncheckHabit(habit, key);
+    return;
+  }
+  const isQuantity = habit.targetType === "QUANTITY";
+  await store.checkinHabit(habit, { date: key, count: 1, status: "DONE",
+    amount: isQuantity ? Math.max(1, Number(habit.dailyTimes) || 1) : 0 });
   playCompleteSound(localSettings.completeSound);
   // 习惯里开了「完成后记录日志」就在这里弹，和习惯页保持一致
   if (habit.autoPopupLog) openHabitLog(habit, todayCheckinOf(habit));

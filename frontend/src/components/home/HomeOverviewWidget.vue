@@ -458,15 +458,18 @@ const ringCircumference = 2 * Math.PI * 20
 const taskSummary = computed(() => {
   const buckets = taskBuckets(tasksStore.tasks, today)
   const completedTodayList = completedTasksOnDay(tasksStore.tasks, today)
-  const remaining = buckets.today.length
+  const overdueList = buckets.overdue || []
+  const todayIds = new Set(buckets.today.map(t => t.id))
+  const pendingList = [...overdueList.filter(t => !todayIds.has(t.id)), ...buckets.today]
+  const remaining = pendingList.length
   const total = remaining + completedTodayList.length
   return {
     done: completedTodayList.length,
     remaining,
     total,
-    overdue: buckets.overdue.length,
-    pendingList: buckets.today,
-    overdueSet: new Set(buckets.overdue.map(t => t.id)),
+    overdue: overdueList.length,
+    pendingList,
+    overdueSet: new Set(overdueList.map(t => t.id)),
     completedList: completedTodayList
   }
 })
@@ -495,8 +498,8 @@ const taskRingOffset = computed(() => {
 })
 
 const habitSummary = computed(() => {
-  const due = (tasksStore.habits || []).filter(h => !h.archived && scheduledOn(h, todayKey))
-  const done = due.filter(h => dayState(h, tasksStore.habitLogsByHabit?.[h.id] || [], todayKey) === 'COMPLETED').length
+  const due = (tasksStore.habits || []).filter(h => !h.deleted && !h.archived && scheduledOn(h, todayKey))
+  const done = due.filter(h => dayState(h, tasksStore.habitCheckins, todayKey, todayKey) === 'done').length
   return { done, total: due.length }
 })
 

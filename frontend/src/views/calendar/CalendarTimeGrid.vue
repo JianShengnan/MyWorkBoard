@@ -118,7 +118,7 @@
             class="cal-block"
             :class="[`kind-${block.event.kind}`, {
               'is-done': block.event.done,
-              'is-dragging': dragPreview?.id === block.event.id,
+              'is-dragging': dragPreview?.key === blockKey(block.event),
               'is-short': block.geometry.height < 34,
               'is-clipped-top': block.geometry.clippedStart,
               'is-clipped-bottom': block.geometry.clippedEnd,
@@ -304,8 +304,12 @@ function blocksOf(day) {
   })
 }
 
+function blockKey(event) {
+  return `${event.id}:${event.segmentKey || event.startKey || ''}`
+}
+
 function blockTimes(block) {
-  const preview = dragPreview.value?.id === block.event.id ? dragPreview.value : null
+  const preview = dragPreview.value?.key === blockKey(block.event) ? dragPreview.value : null
   const startMinutes = preview ? preview.startMinutes : block.event.startMinutes
   const endMinutes = preview ? preview.endMinutes : block.event.endMinutes
   return { startMinutes, endMinutes, preview: Boolean(preview) }
@@ -398,9 +402,11 @@ function startBlockGesture(block, mode, event, touch = false) {
   const originStart = block.event.startMinutes
   const originEnd = block.event.endMinutes
   let moved = false
+  const key = blockKey(block.event)
+  const dayKey = block.event.segmentKey || block.event.startKey || ''
   startGesture(event, {
     activate: () => {
-      if (touch) dragPreview.value = { id: block.event.id, startMinutes: originStart, endMinutes: originEnd }
+      if (touch) dragPreview.value = { key, dayKey, startMinutes: originStart, endMinutes: originEnd }
     },
     move: moveEvent => {
       if (Math.abs(moveEvent.clientY - startY) > 3) moved = true
@@ -409,14 +415,14 @@ function startBlockGesture(block, mode, event, touch = false) {
       const next = mode === 'move'
         ? moveBlock(originStart, originEnd - originStart, delta)
         : resizeBlock(originStart, originEnd, mode, delta)
-      dragPreview.value = { id: block.event.id, ...next }
+      dragPreview.value = { key, dayKey, ...next }
     },
     end: () => {
       const preview = dragPreview.value
       dragPreview.value = null
       if (!moved || !preview) return
       gesture.suppressClick()
-      emit(mode === 'move' ? 'move-block' : 'resize-block', block.event, preview.startMinutes, preview.endMinutes)
+      emit(mode === 'move' ? 'move-block' : 'resize-block', block.event, preview.startMinutes, preview.endMinutes, dayKey)
     },
     cancel: () => { dragPreview.value = null }
   }, touch)

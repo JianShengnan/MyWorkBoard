@@ -732,7 +732,7 @@ async function checkinCard() {
 async function undoCheckinCard() {
   const habit = cardHabit.value
   if (!habit || !eventCard.event) return
-  await tasksStore.checkinHabit(habit, { date: eventCard.event.startKey, status: 'NONE', count: 0 })
+  await tasksStore.uncheckHabit(habit, eventCard.event.startKey)
 }
 
 function dayEvents(day) {
@@ -1028,13 +1028,15 @@ function createSpan(startKey, endKey) {
   void openQuickAdd(start, null, { spanEnd: end })
 }
 
-async function rescheduleBlock(event, startMinutes, endMinutes) {
+async function rescheduleBlock(event, startMinutes, endMinutes, dayKey = '') {
   if (!event || event.kind !== 'task') return
   const task = tasksStore.tasks.find(item => item.publicId === event.id)
   if (!task) return
-  const day = fromDateKey(event.startKey)
+  const day = fromDateKey(dayKey || event.segmentKey || event.startKey)
   const start = new Date(day.getFullYear(), day.getMonth(), day.getDate(), Math.floor(startMinutes / 60), startMinutes % 60, 0)
-  const end = new Date(day.getFullYear(), day.getMonth(), day.getDate(), Math.floor(endMinutes / 60), endMinutes % 60, 0)
+  const endDay = endMinutes >= 1440 ? addDays(day, 1) : day
+  const normalizedEnd = endMinutes >= 1440 ? endMinutes - 1440 : endMinutes
+  const end = new Date(endDay.getFullYear(), endDay.getMonth(), endDay.getDate(), Math.floor(normalizedEnd / 60), normalizedEnd % 60, 0)
   try {
     await tasksStore.update(task, { startAt: start.toISOString(), dueAt: end.toISOString(), allDay: false })
     message.success(`已改到 ${minutesToLabel(startMinutes)} – ${minutesToLabel(endMinutes)}`)
@@ -1170,7 +1172,7 @@ async function saveQuickAdd() {
       const startMinutes = snapMinutes(quickAdd.startMinutes, 15)
       const endMinutes = Math.max(startMinutes + 15, snapMinutes(quickAdd.endMinutes ?? startMinutes + 30, 15))
       const start = new Date(day.getFullYear(), day.getMonth(), day.getDate(), Math.floor(startMinutes / 60), startMinutes % 60, 0)
-      const endDay = endMinutes >= 1440 ? new Date(day.getTime() + 86400000) : day
+      const endDay = endMinutes >= 1440 ? addDays(day, 1) : day
       const normalizedEnd = endMinutes >= 1440 ? endMinutes - 1440 : endMinutes
       const end = new Date(endDay.getFullYear(), endDay.getMonth(), endDay.getDate(), Math.floor(normalizedEnd / 60), normalizedEnd % 60, 0)
       payload = { allDay: false, startAt: start.toISOString(), dueAt: end.toISOString() }

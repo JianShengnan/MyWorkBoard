@@ -163,7 +163,8 @@ import Sheet from '../components/ui/Sheet.vue'
 import Table from '../components/ui/Table.vue'
 import Toggle from '../components/ui/Toggle.vue'
 
-const today = new Date().toISOString().slice(0, 10)
+const nowDate = new Date()
+const today = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, '0')}-${String(nowDate.getDate()).padStart(2, '0')}`
 const monthStart = `${today.slice(0, 7)}-01`
 const route = useRoute()
 const resolvingConflictId = ref('')

@@ -152,12 +152,17 @@ export function buildCalendarEvents(options = {}) {
       const segmentStart = window.start > dayStart ? window.start : dayStart
       const segmentEnd = window.end < dayEnd ? window.end : dayEnd
       if (segmentEnd.getTime() <= segmentStart.getTime()) continue
+      const startMinutes = minutesOfDay(segmentStart)
+      const rawEndMinutes = segmentEnd.getTime() === dayEnd.getTime() ? 1440 : minutesOfDay(segmentEnd)
       byDay.get(key).timed.push({
         ...base,
-        startMinutes: minutesOfDay(segmentStart),
-        endMinutes: Math.max(minutesOfDay(segmentEnd), minutesOfDay(segmentStart) + 15),
+        segmentKey: key,
+        startMinutes,
+        endMinutes: Math.max(rawEndMinutes, startMinutes + 15),
         startLabel: `${String(segmentStart.getHours()).padStart(2, '0')}:${String(segmentStart.getMinutes()).padStart(2, '0')}`,
-        endLabel: `${String(segmentEnd.getHours()).padStart(2, '0')}:${String(segmentEnd.getMinutes()).padStart(2, '0')}`,
+        endLabel: segmentEnd.getTime() === dayEnd.getTime()
+          ? '24:00'
+          : `${String(segmentEnd.getHours()).padStart(2, '0')}:${String(segmentEnd.getMinutes()).padStart(2, '0')}`,
         continuesBefore: key !== startKey, continuesAfter: key !== endKey,
         spanStart: key === startKey, spanEnd: key === endKey
       })
@@ -275,14 +280,18 @@ export function buildCalendarEvents(options = {}) {
         const segmentStart = start > dayStart ? start : dayStart
         const segmentEnd = end < dayEnd ? end : dayEnd
         if (segmentEnd.getTime() <= segmentStart.getTime()) continue
+        const startMinutes = minutesOfDay(segmentStart)
+        const rawEndMinutes = segmentEnd.getTime() === dayEnd.getTime() ? 1440 : minutesOfDay(segmentEnd)
         byDay.get(key).timed.push({
           id: `focus:${session.publicId}:${key}`, kind: EVENT_KINDS.FOCUS,
           title: session.taskTitle || '专注', color: 'var(--accent)', done: session.status === 'COMPLETED',
-          session, startKey: key, endKey: key, allDay: false, recurring: false,
-          startMinutes: minutesOfDay(segmentStart),
-          endMinutes: Math.max(minutesOfDay(segmentEnd), minutesOfDay(segmentStart) + 10),
+          session, segmentKey: key, startKey: key, endKey: key, allDay: false, recurring: false,
+          startMinutes,
+          endMinutes: Math.max(rawEndMinutes, startMinutes + 10),
           startLabel: `${String(segmentStart.getHours()).padStart(2, '0')}:${String(segmentStart.getMinutes()).padStart(2, '0')}`,
-          endLabel: `${String(segmentEnd.getHours()).padStart(2, '0')}:${String(segmentEnd.getMinutes()).padStart(2, '0')}`,
+          endLabel: segmentEnd.getTime() === dayEnd.getTime()
+            ? '24:00'
+            : `${String(segmentEnd.getHours()).padStart(2, '0')}:${String(segmentEnd.getMinutes()).padStart(2, '0')}`,
           spanStart: true, spanEnd: true, continuesBefore: false, continuesAfter: false
         })
       }

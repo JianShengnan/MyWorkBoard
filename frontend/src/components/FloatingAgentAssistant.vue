@@ -325,7 +325,9 @@ function scheduleModalCheck(records) {
     const record = records[i]
     if (root.value?.contains(record.target)) continue
     if (record.type === 'attributes') {
-      if (record.target?.matches?.(MODAL_SELECTOR)) { relevant = true; break }
+      // 当模态通过移除属性/隐藏关闭时，变更后 target 不再匹配 MODAL_SELECTOR；
+      // 只要当前处于被遮蔽态且收到相关属性变化，就强制重新校验一次。
+      if (modalObscured.value || record.target?.matches?.(MODAL_SELECTOR)) { relevant = true; break }
     } else if (record.type === 'childList') {
       for (const node of record.addedNodes) { if (nodeTouchesModal(node)) { relevant = true; break } }
       if (relevant) break
@@ -339,7 +341,7 @@ function scheduleModalCheck(records) {
 onMounted(() => {
   document.addEventListener('pointerdown', handleOutsidePointer)
   modalObserver = new MutationObserver(scheduleModalCheck)
-  modalObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'aria-hidden', 'aria-modal', 'data-state'] })
+  modalObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'open', 'aria-hidden', 'aria-modal', 'data-state'] })
   syncModalObscured()
 })
 onBeforeUnmount(() => {

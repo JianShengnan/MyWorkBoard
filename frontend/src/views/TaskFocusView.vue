@@ -261,7 +261,7 @@
 <script setup>
 import { downloadBlob } from '../utils/fileDownload.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ChartPie, Check, ChevronRight, Download, ListChecks, MoreHorizontal, PanelRightOpen, Play, Plus, Settings2, Square, Trash2, Volume2, VolumeX, X } from 'lucide-vue-next'
 import { apiListFocusSessions } from '../../packages/api-client/src/index.js'
 import { useTaskFocusStore } from '../stores/taskFocus.js'
@@ -278,6 +278,7 @@ import {
 } from '../utils/focusSound.js'
 import { message } from '../services/message.js'
 
+const route = useRoute()
 const router = useRouter()
 const focus = useTaskFocusStore()
 const tasksStore = useTasksStore()
@@ -642,7 +643,7 @@ async function finishFocus(kind) {
   const before = focus.current
   if (!before) return
   try {
-    if (kind === 'COMPLETED') await focus.complete()
+    if (kind === 'COMPLETED') await focus.complete({ manual: true })
     else await focus.abort()
   } finally {
     stopFocusNoise()
@@ -820,8 +821,15 @@ watch(() => focus.settings, value => {
   })
 }, { immediate: true })
 
-watch(() => focus.current, value => {
-  if (value) mode.value = Number(value.plannedMinutes) ? 'POMODORO' : 'STOPWATCH'
+watch(() => focus.current, (value, previous) => {
+  if (value) {
+    mode.value = Number(value.plannedMinutes) ? 'POMODORO' : 'STOPWATCH'
+  } else if (previous && !focus.error) {
+    // 番茄钟自然到期自动完成时，停止白噪音并播放提示音
+    stopFocusNoise()
+    noisePreviewing.value = false
+    if (sound.enabled) playFocusChime(sound.chime, sound.volume)
+  }
 })
 
 const onNarrowChange = event => syncNarrow(event.matches)
@@ -840,6 +848,15 @@ onMounted(async () => {
   await focus.refresh()
   // 已有进行中的会话时，模式要跟它一致（正计时/番茄）
   if (focus.current) mode.value = Number(focus.current.plannedMinutes) ? 'POMODORO' : 'STOPWATCH'
+  else {
+    const queryMode = String(route.query.mode || '').toUpperCase()
+    if (queryMode === 'STOPWATCH' || queryMode === 'POMODORO') mode.value = queryMode
+    const queryTask = String(route.query.task || '')
+    const queryHabit = String(route.query.habit || '')
+    const queryTitle = String(route.query.title || '')
+    if (queryTask) focusTarget.value = { kind: 'task', id: queryTask, title: queryTitle || '任务' }
+    else if (queryHabit) focusTarget.value = { kind: 'habit', id: queryHabit, title: queryTitle || '习惯' }
+  }
   if (focus.presets.length) activePresetId.value = focus.presets[0].id
   await fillRecords()
 })

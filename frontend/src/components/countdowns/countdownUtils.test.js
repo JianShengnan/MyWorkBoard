@@ -267,11 +267,11 @@ test('精确到秒：日级刻度末尾附时钟段，未开启时不附', () =>
 test('精确到秒：分/时在关闭时只到分，开启后补到秒', () => {
   const base = { targetDate: '2026-11-07', preciseTime: '09:00' }
   assert.deepEqual(countParts({ ...base, unit: 'HOUR' }, '2026-11-02', NOW), [
-    { value: '13', unit: '时' },
+    { value: '109', unit: '时' },
     { value: '30', unit: '分' }
   ])
   assert.deepEqual(countParts({ ...base, unit: 'HOUR', preciseSeconds: true }, '2026-11-02', NOW), [
-    { value: '22', unit: '时' },
+    { value: '118', unit: '时' },
     { value: '30', unit: '分' },
     { value: '00', unit: '秒' }
   ])
@@ -280,6 +280,20 @@ test('精确到秒：分/时在关闭时只到分，开启后补到秒', () => {
     { value: '7110', unit: '分' },
     { value: '00', unit: '秒' }
   ])
+})
+
+test('精确到秒：天刻度保留总天数，不按月借位截断', () => {
+  const far = { targetDate: '2027-03-01', unit: 'DAY', preciseSeconds: true, preciseTime: '09:00' }
+  const parts = countParts(far, '2026-11-02', NOW)
+  assert.equal(parts[0].value, '118')
+  assert.equal(parts[1].clock, true)
+})
+
+test('重复规则：DAILY/WEEKLY/MONTHLY 过期后滚动推算', () => {
+  assert.equal(effectiveTarget({ targetDate: '2026-10-01', repeatRule: 'DAILY' }, '2026-11-02'), '2026-11-02')
+  assert.equal(effectiveTarget({ targetDate: '2026-10-20', repeatRule: 'WEEKLY' }, '2026-11-02'), '2026-11-03')
+  assert.equal(effectiveTarget({ targetDate: '2026-01-31', repeatRule: 'MONTHLY' }, '2026-02-10'), '2026-02-28')
+  assert.equal(effectiveTarget({ targetDate: '2026-01-31', repeatRule: 'MONTHLY' }, '2026-03-01'), '2026-03-31')
 })
 
 test('精确到秒：秒刻度本身不再叠加', () => {

@@ -74,14 +74,18 @@ const loading = ref(true)
 const saving = ref(false)
 const formOpen = ref(false)
 const weekdays = [{value:1,label:'星期一'},{value:2,label:'星期二'},{value:3,label:'星期三'},{value:4,label:'星期四'},{value:5,label:'星期五'},{value:6,label:'星期六'},{value:7,label:'星期日'}]
-const form = reactive({ name:'', taskType:'RECURRING_TRANSACTION', scheduleMode:'CALENDAR', frequency:'MONTHLY', intervalValue:1, startOn:new Date().toISOString().slice(0,10), calendarRule:defaultCalendarRule() })
+function localTodayKey() {
+  const date = new Date()
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+const form = reactive({ name:'', taskType:'RECURRING_TRANSACTION', scheduleMode:'CALENDAR', frequency:'MONTHLY', intervalValue:1, startOn:localTodayKey(), calendarRule:defaultCalendarRule() })
 const payload = reactive({ kind:'EXPENSE', amount:null, accountId:'', categoryId:'', note:'' })
 const intervalUnitLabel = computed(() => ({DAILY:'天',WEEKLY:'周',MONTHLY:'个月',YEARLY:'年',ONCE:'次'}[form.frequency] || '个周期'))
 const maxYearlyDay = computed(() => [4,6,9,11].includes(Number(form.calendarRule.month)) ? 30 : Number(form.calendarRule.month) === 2 ? 29 : 31)
 
 function defaultCalendarRule() { return { monthlyMode:'DAY_OF_MONTH', dayOfMonth:1, weekOfMonth:1, dayOfWeek:1, month:1 } }
 async function load() { loading.value=true; try { await ledger.init({waitForRemote:false}); tasks.value=ledger.online ? await apiListLedgerScheduledTasks(ledger.currentBookId) : [] } catch(error) { message.error(error.response?.data?.detail || error.message || '定时任务读取失败') } finally { loading.value=false } }
-function openCreate() { Object.assign(form,{name:'',taskType:'RECURRING_TRANSACTION',scheduleMode:'CALENDAR',frequency:'MONTHLY',intervalValue:1,startOn:new Date().toISOString().slice(0,10),calendarRule:defaultCalendarRule()}); Object.assign(payload,{kind:'EXPENSE',amount:null,accountId:ledger.visibleAccounts[0]?.id||'',categoryId:'',note:''}); formOpen.value=true }
+function openCreate() { Object.assign(form,{name:'',taskType:'RECURRING_TRANSACTION',scheduleMode:'CALENDAR',frequency:'MONTHLY',intervalValue:1,startOn:localTodayKey(),calendarRule:defaultCalendarRule()}); Object.assign(payload,{kind:'EXPENSE',amount:null,accountId:ledger.visibleAccounts[0]?.id||'',categoryId:'',note:''}); formOpen.value=true }
 function setScheduleMode(mode) { form.scheduleMode=mode; form.frequency='MONTHLY'; form.intervalValue=1; form.calendarRule=defaultCalendarRule() }
 function resetCalendarRule() { form.calendarRule=defaultCalendarRule() }
 watch(maxYearlyDay, maximum => {

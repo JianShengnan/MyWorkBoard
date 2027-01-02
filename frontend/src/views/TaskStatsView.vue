@@ -401,28 +401,46 @@ onMounted(() => {
   else void loadOverview()
 })
 
+let overviewLoadSeq = 0
+let taskLoadSeq = 0
+let focusLoadSeq = 0
+
+function shiftNaturalMonth(key, offset) {
+  const [year, month, day] = String(key || '').slice(0, 10).split('-').map(Number)
+  if (!year || !month || !day) return shiftKey(key, offset * 30)
+  const targetYear = year + Math.floor((month - 1 + offset) / 12)
+  const targetMonthIndex = ((month - 1 + offset) % 12 + 12) % 12
+  const maxDay = new Date(targetYear, targetMonthIndex + 1, 0).getDate()
+  return `${targetYear}-${String(targetMonthIndex + 1).padStart(2, '0')}-${String(Math.min(day, maxDay)).padStart(2, '0')}`
+}
+
 async function loadOverview() {
+  const seq = ++overviewLoadSeq
   error.value = ''
   try {
-    overview.value = await apiGetStatsOverview()
+    const data = await apiGetStatsOverview()
+    if (seq === overviewLoadSeq) overview.value = data
   } catch (e) {
-    error.value = message(e)
+    if (seq === overviewLoadSeq) error.value = message(e)
   }
 }
 
 async function loadTask() {
+  const seq = ++taskLoadSeq
   error.value = ''
   try {
-    task.value = await apiGetStatsTaskPage({ mode: taskMode.value, date: taskDate.value, groupMode: 'LIST' })
+    const data = await apiGetStatsTaskPage({ mode: taskMode.value, date: taskDate.value, groupMode: 'LIST' })
+    if (seq === taskLoadSeq) task.value = data
   } catch (e) {
-    error.value = message(e)
+    if (seq === taskLoadSeq) error.value = message(e)
   }
 }
 
 async function loadFocus() {
+  const seq = ++focusLoadSeq
   error.value = ''
   try {
-    focusPage.value = await apiGetStatsFocusPage({
+    const data = await apiGetStatsFocusPage({
       date: focusDetailDate.value,
       groupMode: 'LIST',
       trendMode: trendMode.value,
@@ -431,8 +449,9 @@ async function loadFocus() {
       month: monthDate.value,
       year: yearValue.value
     })
+    if (seq === focusLoadSeq) focusPage.value = data
   } catch (e) {
-    error.value = message(e)
+    if (seq === focusLoadSeq) error.value = message(e)
   }
 }
 
@@ -452,7 +471,9 @@ function setTaskMode(key) {
 }
 
 function shiftTask(offset) {
-  taskDate.value = shiftKey(taskDate.value, taskMode.value === 'MONTH' ? offset * 30 : offset * (taskMode.value === 'WEEK' ? 7 : 1))
+  taskDate.value = taskMode.value === 'MONTH'
+    ? shiftNaturalMonth(taskDate.value, offset)
+    : shiftKey(taskDate.value, offset * (taskMode.value === 'WEEK' ? 7 : 1))
   task.value = null
   void loadTask()
 }
@@ -463,7 +484,9 @@ function shiftDetail(offset) {
 }
 
 function shiftTrend(offset) {
-  trendDate.value = shiftKey(trendDate.value, trendMode.value === 'MONTH' ? offset * 30 : offset * 7)
+  trendDate.value = trendMode.value === 'MONTH'
+    ? shiftNaturalMonth(trendDate.value, offset)
+    : shiftKey(trendDate.value, offset * 7)
   void loadFocus()
 }
 

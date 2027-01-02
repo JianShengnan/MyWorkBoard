@@ -174,6 +174,33 @@ export function effectiveTarget(item, today = todayKey()) {
     const gap = Math.ceil((base - source) / 86400000 / every) * every
     return dateKey(new Date(source.getFullYear(), source.getMonth(), source.getDate() + gap))
   }
+  if (rule === 'DAILY' && item.targetDate) {
+    const source = parseKey(item.targetDate)
+    if (Number.isNaN(source.getTime())) return item.targetDate
+    return dateKey(source >= base ? source : base)
+  }
+  if (rule === 'WEEKLY' && item.targetDate) {
+    const source = parseKey(item.targetDate)
+    if (Number.isNaN(source.getTime())) return item.targetDate
+    if (source >= base) return dateKey(source)
+    const gap = Math.ceil((base - source) / 86400000 / 7) * 7
+    return dateKey(new Date(source.getFullYear(), source.getMonth(), source.getDate() + gap))
+  }
+  if (rule === 'MONTHLY' && item.targetDate) {
+    const source = parseKey(item.targetDate)
+    if (Number.isNaN(source.getTime())) return item.targetDate
+    if (source >= base) return dateKey(source)
+    const dayOfMonth = source.getDate()
+    let year = base.getFullYear()
+    let month = base.getMonth()
+    let candidate = new Date(year, month, Math.min(dayOfMonth, new Date(year, month + 1, 0).getDate()))
+    if (candidate < base) {
+      month += 1
+      if (month > 11) { month = 0; year += 1 }
+      candidate = new Date(year, month, Math.min(dayOfMonth, new Date(year, month + 1, 0).getDate()))
+    }
+    return dateKey(candidate)
+  }
   if (item.calendarType === 'LUNAR' && item.lunarDate && yearly) {
     const next = nextLunarOccurrence(item.lunarDate, base)
     if (next) return dateKey(next)
@@ -290,11 +317,12 @@ export function countParts(item, today = todayKey(), now = new Date()) {
     ]
   }
   if (unit === 'HOUR') {
+    const totalHours = Math.floor(totalSeconds / 3600)
     if (!precise) {
-      return [{ value: String(momentParts.hours), unit: '时' }, { value: pad(momentParts.minutes), unit: '分' }]
+      return [{ value: String(totalHours), unit: '时' }, { value: pad(momentParts.minutes), unit: '分' }]
     }
     return [
-      { value: String(momentParts.hours), unit: '时' },
+      { value: String(totalHours), unit: '时' },
       { value: pad(momentParts.minutes), unit: '分' },
       { value: pad(momentParts.seconds), unit: '秒' }
     ]
@@ -342,7 +370,7 @@ export function countParts(item, today = todayKey(), now = new Date()) {
     parts.push({ value: String(gap.days), unit: '天' })
     return parts
   }
-  if (precise) return [{ value: String(momentParts.days), unit: '' }, clockPart(momentParts)]
+  if (precise) return [{ value: String(Math.floor(Math.abs(signedMs) / 86400000)), unit: '' }, clockPart(momentParts)]
   return [{ value: String(abs), unit: '' }]
 }
 

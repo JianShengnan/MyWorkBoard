@@ -10,7 +10,7 @@
               <button v-for="option in SUMMARY_GROUPS" :key="option.key" type="button" :class="{ active: groupBy === option.key }" @click="groupBy = option.key">{{ option.label }}<Check v-if="groupBy === option.key" :size="14" /></button>
             </div>
           </details>
-          <details class="summary-icon-menu" data-pop="fields">
+          <details class="summary-icon-menu" data-pop="fields" @toggle="onPopoverToggle">
             <summary aria-label="显示内容" title="显示内容"><FileText :size="17" /></summary>
             <div class="summary-menu summary-icon-panel summary-fields-menu">
               <label v-for="field in SUMMARY_FIELDS" :key="field.key" class="summary-check-option"><input type="checkbox" :checked="draftFields.includes(field.key)" @change="toggleDraftField(field.key, $event.target.checked)" />{{ field.label }}</label>
@@ -49,7 +49,7 @@
       </div>
     </header>
     <div ref="editorArea" class="summary-editor-area">
-      <TaskMilkdownEditor v-model="draft" label="摘要报告" placeholder="筛选后自动生成报告，可直接编辑" />
+      <TaskMilkdownEditor v-model="draft" label="摘要报告" placeholder="筛选后自动生成报告，可直接编辑" @update:model-value="onDraftEdited" />
     </div>
     <footer class="summary-foot">
       <small v-if="feedback" class="summary-feedback" role="status">{{ feedback }}</small>
@@ -75,8 +75,6 @@
 import { downloadBlob } from '../utils/fileDownload.js'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { CalendarDays, Check, ChevronDown, CircleCheck, FileText, ListFilter, ListTodo, SlidersHorizontal, Tag } from 'lucide-vue-next'
-import DOMPurify from 'dompurify'
-import { marked } from 'marked'
 import TaskMilkdownEditor from '../components/tasks/TaskMilkdownEditor.vue'
 import { useTasksStore } from '../stores/tasks.js'
 import { copyText } from '../utils/clipboard.js'
@@ -106,6 +104,8 @@ const groupBy = ref('status')
 const fields = ref(['status', 'progress', 'completedAt', 'taskTime', 'title'])
 const draftFields = ref([...fields.value])
 const draft = ref('')
+const manualDirty = ref(false)
+let applyingAutoMarkdown = false
 const feedback = ref('')
 const saveMenuOpen = ref(false)
 let feedbackTimer = null
@@ -203,9 +203,27 @@ const autoMarkdown = computed(() => {
     : summaryRangeLabel(dateRange.value)
   return `# ${rangeLabel}\n\n${buildSummaryMarkdown(groups.value, fields.value, { status: { OPEN: '未完成', COMPLETED: '已完成', DONE: '已完成', ABANDONED: '已放弃' } })}`
 })
-// 报告即编辑器内容：筛选变化时自动重建，用户可在编辑器里继续编辑补充
-watch(autoMarkdown, value => { draft.value = value }, { immediate: true })
-function chooseListMode(value) { listMode.value = value; if (value !== 'SELECTED') listIds.value = [] }
+// 报告即编辑器内容：用户未手工修改前随筛选变化自动重建；手工编辑后不再被后台同步静默覆盖
+function applyAutoMarkdown(value = autoMarkdown.value) {
+  applyingAutoMarkdown = true
+  draft.value = value
+  manualDirty.value = false
+  queueMicrotask(() => { applyingAutoMarkdown = false })
+}
+function onDraftEdited(value) {
+  if (applyingAutoMarkdown) return
+  if (value !== autoMarkdown.value) manualDirty.value = true
+}
+function rebuildIfCleanOrAllowed() {
+  if (manualDirty.value) {
+    if (!window.confirm('当前摘要有手工编辑内容，是否按新筛选条件重新生成？')) return
+  }
+  applyAutoMarkdown(autoMarkdown.value)
+}
+watch(autoMarkdown, value => {
+  if (!manualDirty.value) applyAutoMarkdown(value)
+}, { immediate: true })
+function chooseListMode(value) { listMode.value = value; if (value !== 'SELECTED') listIds.value = []; rebuildIfCleanOrAllowed() }
 function chooseDatePreset(value, event) {
   if (value === 'CUSTOM') {
     presetBeforeCustom = datePreset.value === 'CUSTOM' ? presetBeforeCustom : datePreset.value
@@ -215,6 +233,7 @@ function chooseDatePreset(value, event) {
   } else {
     customOpen.value = false
     datePreset.value = value
+    rebuildIfCleanOrAllowed()
   }
   event.currentTarget.closest('details').open = false
 }
@@ -224,13 +243,14 @@ function applyCustomRange() {
   customRange.to = customDraft.to
   datePreset.value = 'CUSTOM'
   customOpen.value = false
+  rebuildIfCleanOrAllowed()
 }
 function cancelCustomRange() {
   customOpen.value = false
   if (datePreset.value === 'CUSTOM' && (!customRange.from || !customRange.to)) datePreset.value = presetBeforeCustom
 }
-function chooseStatus(value, event) { status.value = value; event.currentTarget.closest('details').open = false }
-function chooseTagMode(value) { tagMode.value = value; if (value !== 'SELECTED') tagIds.value = [] }
+function chooseStatus(value, event) { status.value = value; event.currentTarget.closest('details').open = false; rebuildIfCleanOrAllowed() }
+function chooseTagMode(value) { tagMode.value = value; if (value !== 'SELECTED') tagIds.value = []; rebuildIfCleanOrAllowed() }
 function onPopoverToggle(event) {
   if (!event.target.open) return
   const kind = event.target.dataset.pop
@@ -253,20 +273,24 @@ function applyListDraft() {
   if (draftListIds.value.length) listMode.value = 'SELECTED'
   else if (listMode.value === 'SELECTED') listMode.value = 'ALL'
   dismissPopover()
+  rebuildIfCleanOrAllowed()
 }
 function applyTagDraft() {
   tagIds.value = draftTagIds.value
   if (draftTagIds.value.length) tagMode.value = 'SELECTED'
   else if (tagMode.value === 'SELECTED') tagMode.value = 'ALL'
   dismissPopover()
+  rebuildIfCleanOrAllowed()
 }
 function applyPriorityDraft() {
   priorities.value = draftPriorities.value
   dismissPopover()
+  rebuildIfCleanOrAllowed()
 }
 function applyFieldsDraft() {
   fields.value = [...draftFields.value]
   dismissPopover()
+  rebuildIfCleanOrAllowed()
 }
 function dismissPopover(event) {
   const target = event?.target instanceof Element ? event.target : null
@@ -344,8 +368,8 @@ async function saveAsImage() {
 async function saveToNote(list) {
   saveMenuOpen.value = false
   try {
-    const description = DOMPurify.sanitize(marked.parse(draft.value, { async: false }), { ALLOWED_URI_REGEXP: /^(?:https?:|mailto:)/i })
-    await store.create({ title: reportTitle(), listId: list.publicId, description })
+    // 笔记正文保存原始 Markdown（而非渲染后的 HTML）
+    await store.create({ title: reportTitle(), listId: list.publicId, description: draft.value })
     showFeedback(`已保存到「${list.name}」`)
   } catch (error) {
     showFeedback(error?.response?.data?.detail || error?.message || '保存到笔记清单失败')

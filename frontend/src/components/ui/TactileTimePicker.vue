@@ -93,7 +93,7 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue', 'change'])
 
 const HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'))
-const MINUTES = ['00', '15', '30', '45']
+const MINUTES = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'))
 
 const rootRef = ref(null)
 const triggerRef = ref(null)
@@ -108,10 +108,7 @@ function parseHm(value) {
   if (!match) return { hour: '09', minute: '00' }
   const h = Math.min(23, Math.max(0, Number(match[1])))
   const rawMin = Math.min(59, Math.max(0, Number(match[2])))
-  // 对齐到最近的 15 分钟档用于高亮
-  const nearest = MINUTES.reduce((best, cur) =>
-    Math.abs(Number(cur) - rawMin) < Math.abs(Number(best) - rawMin) ? cur : best, '00')
-  return { hour: String(h).padStart(2, '0'), minute: nearest }
+  return { hour: String(h).padStart(2, '0'), minute: String(rawMin).padStart(2, '0') }
 }
 
 const initial = parseHm(props.modelValue)

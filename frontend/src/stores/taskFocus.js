@@ -239,9 +239,9 @@ export const useTaskFocusStore = defineStore('task-focus', {
         this.loading = false
       }
     },
-    async complete() {
+    async complete({ manual = false } = {}) {
       if (!this.current || this.loading) return
-      if (autoCompleteAttemptedId === this.current.publicId) return
+      if (!manual && autoCompleteAttemptedId === this.current.publicId) return
       autoCompleteAttemptedId = this.current.publicId
       try {
         await this.finish('COMPLETED')
