@@ -46,18 +46,11 @@ class TaskRetentionScheduler {
                 "DELETE FROM task_activity WHERE created_at < TIMESTAMPADD(MONTH, -12, CURRENT_TIMESTAMP(3)) LIMIT " + BATCH_SIZE);
         int pushDeliveries = deleteBatched("push_delivery",
                 "DELETE FROM push_delivery WHERE created_at < TIMESTAMPADD(DAY, -30, CURRENT_TIMESTAMP(3)) LIMIT " + BATCH_SIZE);
-        int feishuEvents = deleteBatched("feishu_event",
-                "DELETE FROM feishu_event WHERE created_at < TIMESTAMPADD(DAY, -7, CURRENT_TIMESTAMP(3)) LIMIT " + BATCH_SIZE);
-        int feishuActions = deleteBatched("feishu_card_action",
-                "DELETE FROM feishu_card_action WHERE created_at < TIMESTAMPADD(DAY, -90, CURRENT_TIMESTAMP(3)) LIMIT " + BATCH_SIZE);
-        int feishuCodes = deleteBatched("feishu_bind_code",
-                "DELETE FROM feishu_bind_code WHERE expires_at < CURRENT_TIMESTAMP(3) LIMIT " + BATCH_SIZE);
         int attachments = purgeDeletedAttachments();
-        int total = oplog + imports + inbox + fires + activity + pushDeliveries
-                + feishuEvents + feishuActions + feishuCodes + attachments;
+        int total = oplog + imports + inbox + fires + activity + pushDeliveries + attachments;
         if (total > 0) {
-            log.info("任务域保留清理完成: oplog={} import={} inbox={} reminderFire={} activity={} push={} feishuEvent={} feishuAction={} feishuCode={} attachment={}",
-                    oplog, imports, inbox, fires, activity, pushDeliveries, feishuEvents, feishuActions, feishuCodes, attachments);
+            log.info("任务域保留清理完成: oplog={} import={} inbox={} reminderFire={} activity={} push={} attachment={}",
+                    oplog, imports, inbox, fires, activity, pushDeliveries, attachments);
         }
     }
 

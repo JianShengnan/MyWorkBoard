@@ -4,7 +4,7 @@
     <div class="notification-tabs" role="tablist"><button :class="{ active: filter === 'all' }" @click="filter = 'all'">全部 {{ inbox.total }}</button><button :class="{ active: filter === 'unread' }" @click="filter = 'unread'">未读 {{ inbox.unread }}</button><span :class="{ online: inbox.connected }">{{ inbox.connected ? '实时连接' : '轮询中' }}</span></div>
     <router-link class="notification-push-hint" to="/settings?module=push">
       <Smartphone :size="14" />
-      <span>关掉网页就收不到提醒，去配置手机推送（飞书 / Bark / 邮件）</span>
+      <span>关掉网页就收不到提醒，去配置手机推送（Bark / ntfy / 邮件）</span>
       <ChevronRight :size="14" />
     </router-link>
     <p v-if="inbox.error" class="tasks-error" role="alert">{{ inbox.error }}</p>

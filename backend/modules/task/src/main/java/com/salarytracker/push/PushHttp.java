@@ -12,8 +12,6 @@ import java.util.Set;
 
 /** 推送用的 HTTP 客户端与出站 URL 安全校验：防 SSRF、禁重定向、限超时。 */
 final class PushHttp {
-    static final Set<String> FEISHU_ALLOWED_HOSTS = Set.of("open.feishu.cn", "open.larksuite.com");
-
     private PushHttp() {
     }
 

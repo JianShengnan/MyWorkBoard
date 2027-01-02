@@ -397,7 +397,7 @@ export const apiPutToolPreference = async (tool, payload, currentRevision) =>
   data(await api.put(`/api/v1/tools/${encodeURIComponent(tool)}/preference`, payload,
     { headers: { 'If-Match': revision(currentRevision) } }))
 
-// 站外推送：飞书 / Bark / 邮件。配置只在服务端保存，网页不落 localStorage。
+// 站外推送：Bark / ntfy / 邮件。配置只在服务端保存，网页不落 localStorage。
 export async function apiListPushChannels() { return data(await api.get('/api/v1/push/channels')) }
 export async function apiSavePushChannel(kind, payload) { return data(await api.put(`/api/v1/push/channels/${kind}`, payload)) }
 export async function apiDeletePushChannel(kind) { return data(await api.delete(`/api/v1/push/channels/${kind}`)) }
@@ -405,18 +405,6 @@ export async function apiTestPushChannel(kind) { return data(await api.post(`/ap
 export async function apiGetPushPreference() { return data(await api.get('/api/v1/push/preference')) }
 export async function apiSavePushPreference(payload) { return data(await api.put('/api/v1/push/preference', payload)) }
 export async function apiListPushDeliveries(limit = 20) { return data(await api.get('/api/v1/push/deliveries', { params: { limit } })) }
-
-// 飞书自建应用：双向对话。凭证在服务端环境变量里，网页只负责绑定账号。
-export async function apiFeishuStatus() { return data(await api.get('/api/v1/feishu/status')) }
-export async function apiFeishuBindCode() { return data(await api.post('/api/v1/feishu/bind-code')) }
-export async function apiFeishuUnbind() { return data(await api.delete('/api/v1/feishu/binding')) }
-
-// 飞书日历同步：飞书不支持 ICS 订阅，改由应用把任务/倒数日写进共享日历
-export async function apiFeishuCalendarStatus() { return data(await api.get('/api/v1/feishu/calendar/status')) }
-export async function apiFeishuCalendarEnable() { return data(await api.post('/api/v1/feishu/calendar/enable')) }
-export async function apiFeishuCalendarSync() { return data(await api.post('/api/v1/feishu/calendar/sync')) }
-export async function apiFeishuCalendarScope(payload) { return data(await api.put('/api/v1/feishu/calendar/scope', payload)) }
-export async function apiFeishuCalendarDisable() { return data(await api.delete('/api/v1/feishu/calendar')) }
 
 export async function apiReport(type = 'WEEK', date) {
   const path = type === 'MONTH' ? '/api/v1/reports/monthly' : '/api/v1/reports/weekly'

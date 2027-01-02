@@ -4,7 +4,7 @@ import java.util.Map;
 
 /** 一个外部通道的发送器；新增通道只需实现本接口并注册为 Bean。 */
 public interface PushSender {
-    /** FEISHU / BARK / EMAIL */
+    /** BARK / NTFY / EMAIL */
     String kind();
 
     /** 必填配置是否齐全；缺配置时不算错误，只是不参与发送 */
@@ -12,7 +12,7 @@ public interface PushSender {
 
     void send(Map<String, String> config, PushModels.Message message) throws Exception;
 
-    /** 带事件类型的重载：飞书按事件决定卡片配色，Bark 用来分组 */
+    /** 带事件类型的重载：Bark 用来分组，邮件按事件决定主题样式 */
     default void send(Map<String, String> config, PushModels.Message message, String event) throws Exception {
         send(config, message);
     }

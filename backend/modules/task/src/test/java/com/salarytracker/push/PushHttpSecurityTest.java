@@ -25,15 +25,15 @@ class PushHttpSecurityTest {
     }
 
     @Test
-    void rejectsLocalhostHttpAndNonAllowedFeishuHosts() {
+    void rejectsLocalhostHttpAndNonAllowedHosts() {
+        Set<String> allowed = Set.of("api.day.app", "ntfy.sh");
         assertThrows(IllegalArgumentException.class,
                 () -> PushHttp.validateOutboundUrl("http://127.0.0.1:8080/internal", Set.of(), true));
         assertThrows(IllegalArgumentException.class,
                 () -> PushHttp.validateOutboundUrl("https://localhost/hook", Set.of(), true));
         assertThrows(IllegalArgumentException.class,
-                () -> PushHttp.validateOutboundUrl("https://evil.example.com/hook", PushHttp.FEISHU_ALLOWED_HOSTS, true));
+                () -> PushHttp.validateOutboundUrl("https://evil.example.com/hook", allowed, true));
         assertThrows(IllegalArgumentException.class,
-                () -> PushHttp.validateOutboundUrl("https://user:pass@open.feishu.cn/open-apis/bot/v2/hook/abc",
-                        PushHttp.FEISHU_ALLOWED_HOSTS, true));
+                () -> PushHttp.validateOutboundUrl("https://user:pass@api.day.app/push/abc", allowed, true));
     }
 }

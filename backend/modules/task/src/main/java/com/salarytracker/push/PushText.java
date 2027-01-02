@@ -74,7 +74,7 @@ final class PushText {
         };
     }
 
-    /** 飞书卡片头部的颜色模板 */
+    /** 卡片/消息头部的颜色语义 */
     static String template(String event) {
         return switch (event == null ? "" : event) {
             case "TASK_REMINDER" -> "blue";
@@ -95,7 +95,7 @@ final class PushText {
         };
     }
 
-    /** lark_md 会把 &lt; &gt; &amp; 当标签解析，用户正文里的尖括号必须转义 */
+    /** 转义 HTML/富文本标记中的特殊字符 */
     static String escape(String value) {
         if (value == null) return "";
         return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");

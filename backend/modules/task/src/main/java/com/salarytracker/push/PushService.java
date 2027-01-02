@@ -37,7 +37,7 @@ import java.util.stream.Collectors;
 @Service
 public class PushService {
     private static final Logger log = LoggerFactory.getLogger(PushService.class);
-    private static final Set<String> KINDS = Set.of("FEISHU", "BARK", "NTFY", "EMAIL");
+    private static final Set<String> KINDS = Set.of("BARK", "NTFY", "EMAIL");
     private static final Set<String> SECRET_FIELDS = Set.of("secret", "token", "key");
     private static final String SECRET_MASK = "••••••••";
 
@@ -214,7 +214,7 @@ public class PushService {
     }
 
     /**
-     * 结构化消息版本：飞书渲染成卡片（字段 + 按钮），Bark 用副标题与正文，邮件渲染 HTML。
+     * 结构化消息版本：Bark 用副标题与正文，ntfy 用标题/正文，邮件渲染 HTML。
      * 调用方不必处理异常：任何失败都只落到投递日志。
      */
     public void dispatch(long userId, String event, PushModels.Message payload) {
@@ -264,7 +264,6 @@ public class PushService {
     private void validateChannelTarget(String kind, Map<String, String> config) {
         if (config == null) return;
         switch (kind) {
-            case "FEISHU" -> PushHttp.validateOutboundUrl(config.get("webhook"), PushHttp.FEISHU_ALLOWED_HOSTS, true);
             case "BARK" -> {
                 String server = PushHttp.text(config.get("server"));
                 if (!server.isEmpty()) PushHttp.validateOutboundUrl(server, java.util.Set.of(), true);
@@ -284,23 +283,25 @@ public class PushService {
 
     private List<PushModels.Channel> queryChannels(long userId, String kind, boolean maskSecrets) {
         String sql = "SELECT id,kind,enabled,config,last_test_at,last_test_ok,last_error,last_sent_at,revision " +
-                "FROM push_channel WHERE user_id=?" + (kind == null ? "" : " AND kind=?") + " ORDER BY FIELD(kind,'FEISHU','BARK','NTFY','EMAIL'),id";
+                "FROM push_channel WHERE user_id=?" + (kind == null ? "" : " AND kind=?") + " ORDER BY FIELD(kind,'BARK','NTFY','EMAIL'),id";
         Object[] args = kind == null ? new Object[]{userId} : new Object[]{userId, kind};
         return jdbc.query(sql, (row, number) -> {
-            Map<String, String> decrypted = decryptSecrets(parse(row.getString("config")));
             String rowKind = row.getString("kind");
+            if (!KINDS.contains(rowKind)) return null;
             PushSender sender = senders.get(rowKind);
+            if (sender == null) return null;
+            Map<String, String> decrypted = decryptSecrets(parse(row.getString("config")));
             Timestamp testAt = row.getTimestamp("last_test_at");
             Timestamp sentAt = row.getTimestamp("last_sent_at");
             Object testOk = row.getObject("last_test_ok");
             Map<String, String> exposed = maskSecrets ? maskSecrets(decrypted) : decrypted;
             return new PushModels.Channel(row.getLong("id"), rowKind, row.getBoolean("enabled"),
-                    sender != null && sender.ready(decrypted), exposed,
+                    sender.ready(decrypted), exposed,
                     testAt == null ? null : testAt.toInstant().toString(),
                     testOk == null ? null : row.getBoolean("last_test_ok"),
                     row.getString("last_error"),
                     sentAt == null ? null : sentAt.toInstant().toString(), row.getLong("revision"));
-        }, args);
+        }, args).stream().filter(java.util.Objects::nonNull).toList();
     }
 
     private Map<String, String> mergePreservedSecrets(Map<String, String> input, Map<String, String> existing) {
@@ -354,13 +355,6 @@ public class PushService {
         Map<String, String> input = raw == null ? Map.of() : raw;
         Map<String, String> config = new LinkedHashMap<>();
         switch (kind) {
-            case "FEISHU" -> {
-                String webhook = clean(input.get("webhook"), 500);
-                if (webhook.isEmpty()) throw new IllegalArgumentException("飞书 Webhook 不能为空");
-                PushHttp.validateOutboundUrl(webhook, PushHttp.FEISHU_ALLOWED_HOSTS, true);
-                config.put("webhook", webhook);
-                config.put("secret", clean(input.get("secret"), 200));
-            }
             case "BARK" -> {
                 String key = clean(input.get("key"), 200);
                 if (key.isEmpty()) throw new IllegalArgumentException("Bark Device Key 不能为空");
@@ -458,7 +452,6 @@ public class PushService {
 
     private String label(String kind) {
         return switch (kind) {
-            case "FEISHU" -> "飞书群机器人";
             case "BARK" -> "Bark";
             case "NTFY" -> "ntfy";
             case "EMAIL" -> "邮件";
