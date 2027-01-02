@@ -51,6 +51,20 @@ class TaskSyncIntegrationTest extends MySqlIntegrationTestSupport {
     }
 
     @Test
+    void taskSyncPersistsLongSparseSortOrderWithoutIntOverflow() {
+        Fixture fixture = fixture(createUser("sync-task-rank-"));
+        String taskId = UUID.randomUUID().toString();
+        SyncPayload payload = new SyncPayload(taskId, null, "稀疏排序任务", "", "OPEN", "NONE", null, null, false, "UTC",
+                null, 0L, null, List.of(), List.of(), null, null, null, 3_000_000_000L, false,
+                null, null, Map.of(), null);
+        SyncOperation operation = new SyncOperation("task-rank", "task", taskId,
+                SyncAction.UPSERT, 0L, payload);
+
+        assertEquals(SyncStatus.APPLIED, fixture.sync.push(List.of(operation)).results().get(0).status());
+        assertEquals(3_000_000_000L, fixture.tasks.get(taskId).sortOrder());
+    }
+
+    @Test
     void exposesRevisionConflictAndKeepsServerVersion() {
         Fixture fixture = fixture(createUser("sync-conflict-"));
         String taskId = UUID.randomUUID().toString();

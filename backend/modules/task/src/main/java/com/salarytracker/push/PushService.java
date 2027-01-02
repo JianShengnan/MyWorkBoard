@@ -253,11 +253,17 @@ public class PushService {
             sender.send(channel.config(), message, event);
             jdbc.update("UPDATE push_channel SET last_sent_at=CURRENT_TIMESTAMP(3),last_error=NULL WHERE id=?", channel.id());
             logDelivery(userId, channel.kind(), event, "SENT", message.title(), null);
-        } catch (Exception exception) {
-            String detail = PushHttp.truncate(exception.getMessage(), 300);
+        } catch (IllegalArgumentException exception) {
+            String detail = PushHttp.truncate(exception.getMessage(), 200);
             jdbc.update("UPDATE push_channel SET last_error=? WHERE id=?", detail, channel.id());
             logDelivery(userId, channel.kind(), event, "FAILED", message.title(), detail);
-            log.info("推送失败 userId={} kind={}: {}", userId, channel.kind(), detail);
+            log.info("推送参数校验失败 userId={} kind={}: {}", userId, channel.kind(), detail);
+        } catch (Exception exception) {
+            String internalDetail = PushHttp.truncate(exception.getMessage(), 300);
+            String safeMessage = "推送发送失败，请检查通道配置与网络连通性";
+            jdbc.update("UPDATE push_channel SET last_error=? WHERE id=?", safeMessage, channel.id());
+            logDelivery(userId, channel.kind(), event, "FAILED", message.title(), safeMessage);
+            log.warn("推送失败 userId={} kind={}: {}", userId, channel.kind(), internalDetail);
         }
     }
 
@@ -290,7 +296,15 @@ public class PushService {
             if (!KINDS.contains(rowKind)) return null;
             PushSender sender = senders.get(rowKind);
             if (sender == null) return null;
-            Map<String, String> decrypted = decryptSecrets(parse(row.getString("config")));
+            Map<String, String> parsed = parse(row.getString("config"));
+            boolean needsBackfill = SECRET_FIELDS.stream().anyMatch(field -> {
+                String value = parsed.get(field);
+                return value != null && !value.isEmpty() && !cipher.isEncrypted(value);
+            });
+            Map<String, String> decrypted = decryptSecrets(parsed);
+            if (needsBackfill) {
+                backfillChannelSecrets(row.getLong("id"), decrypted);
+            }
             Timestamp testAt = row.getTimestamp("last_test_at");
             Timestamp sentAt = row.getTimestamp("last_sent_at");
             Object testOk = row.getObject("last_test_ok");
@@ -313,6 +327,15 @@ public class PushService {
             }
         }
         return merged;
+    }
+
+    private void backfillChannelSecrets(long channelId, Map<String, String> decrypted) {
+        try {
+            jdbc.update("UPDATE push_channel SET config=? WHERE id=?",
+                    mapper.writeValueAsString(encryptSecrets(decrypted)), channelId);
+        } catch (Exception exception) {
+            log.warn("回填加密推送密钥失败 channelId={}: {}", channelId, exception.getMessage());
+        }
     }
 
     private Map<String, String> encryptSecrets(Map<String, String> config) {
@@ -378,7 +401,9 @@ public class PushService {
             }
             case "EMAIL" -> {
                 String to = clean(input.get("to"), 300);
-                if (!to.contains("@")) throw new IllegalArgumentException("收件邮箱格式不正确");
+                if (!to.matches("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")) {
+                    throw new IllegalArgumentException("收件邮箱格式不正确");
+                }
                 config.put("to", to);
             }
             default -> throw new IllegalArgumentException("不支持的推送通道");

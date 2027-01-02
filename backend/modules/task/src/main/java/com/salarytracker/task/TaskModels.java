@@ -153,7 +153,7 @@ public final class TaskModels {
                            String parentId, List<String> tagIds, List<ChecklistItem> checklist,
                            int completedSubtasks, int totalSubtasks, boolean deleted, String deletedAt,
                            String rrule, String recurrenceAnchor, String seriesId, Integer seriesSequence,
-                           String plannedDueAt, int sortOrder, int focusMinutes, String createdAt, int attachmentCount,
+                           String plannedDueAt, long sortOrder, int focusMinutes, String createdAt, int attachmentCount,
                            @Schema(type = "string", format = "date-time") String abandonedAt,
                            String itemKind, String updatedAt) {
         public TaskItem(String publicId, String listId, String title, String description, String status,
@@ -162,7 +162,7 @@ public final class TaskModels {
                         String parentId, List<String> tagIds, List<ChecklistItem> checklist,
                         int completedSubtasks, int totalSubtasks, boolean deleted, String deletedAt,
                         String rrule, String recurrenceAnchor, String seriesId, Integer seriesSequence,
-                        String plannedDueAt, int sortOrder, int focusMinutes, String createdAt, int attachmentCount) {
+                        String plannedDueAt, long sortOrder, int focusMinutes, String createdAt, int attachmentCount) {
             this(publicId, listId, title, description, status, priority, startAt, dueAt, allDay, timezone,
                     durationMinutes, source, completedAt, revision, parentId, tagIds, checklist,
                     completedSubtasks, totalSubtasks, deleted, deletedAt, rrule, recurrenceAnchor, seriesId,
@@ -197,7 +197,7 @@ public final class TaskModels {
                               String startAt, String dueAt, Boolean allDay, String timezone,
                               Integer durationMinutes, String parentId, List<String> tagIds,
                               List<ChecklistCommand> checklist, String rrule, String recurrenceAnchor,
-                              Integer sortOrder, String itemKind) {
+                              Long sortOrder, String itemKind) {
         public TaskCommand(String listId, String title, String description, String priority, String startAt,
                            String dueAt, Boolean allDay, String timezone, Integer durationMinutes, String parentId,
                            List<String> tagIds, List<ChecklistCommand> checklist, String rrule, String recurrenceAnchor) {
@@ -231,7 +231,7 @@ public final class TaskModels {
     }
 
     @Schema(name = "TaskSortCommand")
-    public record SortCommand(Integer sortOrder) {
+    public record SortCommand(Long sortOrder) {
     }
 
     @Schema(name = "TaskDeletedResource")

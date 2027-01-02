@@ -34,10 +34,7 @@ import uuid
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 
-DIDA_DEFAULT = os.environ.get(
-    "DIDA_BIN",
-    "/Users/jianshengnan/.workbuddy/binaries/node/versions/22.22.2-6/bin/dida",
-)
+DIDA_DEFAULT = os.environ.get("DIDA_BIN", "dida")
 TZ_SHANGHAI = timezone(timedelta(hours=8))
 
 # 滴答打卡 status：2=完成，1=未完成（当天结束时自动补记），0=未知
@@ -51,7 +48,10 @@ def log(msg: str) -> None:
 
 def run_dida(dida: str, args: list[str]) -> object:
     env = dict(os.environ)
-    env.setdefault("PATH", os.path.dirname(dida) + ":" + env.get("PATH", ""))
+    dida_dir = os.path.dirname(dida)
+    if dida_dir:
+        current_path = env.get("PATH", "")
+        env["PATH"] = f"{dida_dir}:{current_path}" if current_path else dida_dir
     completed = subprocess.run(
         [dida, *args], capture_output=True, text=True, env=env, timeout=180
     )
@@ -143,6 +143,7 @@ def append_start_op(habit_ops: list[dict], app_habit: dict, first_day: date) -> 
         "payload": {"id": app_habit["publicId"], "extra": {"startDate": first_day.isoformat()}},
     })
     app_habit["startDate"] = first_day.isoformat()
+    app_habit["revision"] = int(app_habit.get("revision", 0)) + 1
 
 
 def parse_dida_time(value: str) -> date:
@@ -362,10 +363,20 @@ def push_batches(base_url: str, token: str, operations: list[dict], batch: int) 
     return tally
 
 
+def validate_base_url(base_url: str) -> str:
+    from urllib.parse import urlparse
+    parsed = urlparse(base_url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme == "http" and host not in ("127.0.0.1", "localhost", "::1"):
+        raise SystemExit(f"安全限制：非本机地址禁止使用明文 HTTP，请改用 https://（收到：{base_url}）")
+    if parsed.scheme not in ("http", "https"):
+        raise SystemExit(f"不支持的 URL 协议：{base_url}")
+    return base_url.rstrip("/")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="导入滴答清单习惯打卡到本项目")
-    parser.add_argument("--base-url", default=os.environ.get("APP_BASE_URL", "http://jsn1024.cn"))
-    parser.add_argument("--token", default=os.environ.get("APP_ACCESS_TOKEN", ""))
+    parser.add_argument("--base-url", default=os.environ.get("APP_BASE_URL", "http://127.0.0.1:8080"))
     parser.add_argument("--dida", default=DIDA_DEFAULT)
     parser.add_argument("--from", dest="start", default="20200101")
     parser.add_argument("--to", dest="end", default=datetime.now(TZ_SHANGHAI).strftime("%Y%m%d"))
@@ -378,9 +389,11 @@ def main() -> int:
     parser.add_argument("--dry-run", action="store_true", help="只打印计划，不写库")
     parser.add_argument("--batch", type=int, default=200)
     args = parser.parse_args()
+    args.base_url = validate_base_url(args.base_url)
+    args.token = os.environ.get("APP_ACCESS_TOKEN", "").strip()
 
     if not args.token and not args.dry_run:
-        raise SystemExit("缺少 --token（或环境变量 APP_ACCESS_TOKEN）")
+        raise SystemExit("缺少环境变量 APP_ACCESS_TOKEN（为避免凭据出现在进程参数中，已移除 --token）")
 
     only_names = {item.strip() for item in args.habits.split(",") if item.strip()}
     task_names = {item.strip() for item in args.task_habits.split(",") if item.strip()}
@@ -399,7 +412,7 @@ def main() -> int:
         task_dates = task_dates_by_title(
             args.dida, task_names,
             f"{args.start[:4]}-{args.start[4:6]}-{args.start[6:]}T00:00:00Z",
-            f"{args.end[:4]}-{args.end[4:6]}-{args.end[6:]}T00:00:00Z",
+            f"{args.end[:4]}-{args.end[4:6]}-{args.end[6:]}T23:59:59Z",
         )
         for name in sorted(task_names):
             log(f"      {name}: {len(task_dates.get(name, set()))} 天")
@@ -436,9 +449,17 @@ def main() -> int:
     log("\n4/4 写入…")
     if habit_ops:
         log(f"  先写习惯 {len(habit_ops)} 条")
-        push_batches(args.base_url, args.token, habit_ops, 50)
+        habit_tally = push_batches(args.base_url, args.token, habit_ops, 50)
+        failed_habits = {k: v for k, v in habit_tally.items() if k not in ("APPLIED", "DUPLICATE")}
+        if failed_habits:
+            log("习惯变更存在失败项，已中止后续打卡写入：" + "，".join(f"{k}={v}" for k, v in sorted(failed_habits.items())))
+            return 1
     tally = push_batches(args.base_url, args.token, checkin_ops, args.batch)
     log("\n结果：" + "，".join(f"{key}={value}" for key, value in sorted(tally.items())))
+    failed_checkins = {k: v for k, v in tally.items() if k not in ("APPLIED", "DUPLICATE")}
+    if failed_checkins:
+        log("打卡写入存在失败项：" + "，".join(f"{k}={v}" for k, v in sorted(failed_checkins.items())))
+        return 1
     return 0
 
 

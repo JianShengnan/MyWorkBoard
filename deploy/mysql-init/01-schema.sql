@@ -1,3 +1,5 @@
+-- [仅历史容器首启垫片] 本文件仅为配合脱敏占位 02-data.sql 的旧版 SQLite 兼容表结构，
+-- 非权威应用 Schema；实际全量表结构一律以 Flyway V1–V77 迁移脚本为准。
 -- 真实时薪 · 数据库表结构（MySQL 8）—— 容器首次启动时执行
 CREATE TABLE IF NOT EXISTS settings (
     id   INT  NOT NULL COMMENT '固定为 1（单行配置）',

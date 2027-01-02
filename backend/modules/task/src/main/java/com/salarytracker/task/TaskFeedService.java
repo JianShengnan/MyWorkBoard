@@ -66,11 +66,31 @@ public class TaskFeedService {
      * 订阅状态：库表内以 AES-256-GCM 密文存储令牌，读取时解密拼装链接以兼顾易用性与静态安全。
      */
     public FeedToken status(String baseUrl) {
-        List<FeedToken> rows = jdbc.query("SELECT token_hint,token_value,created_at,last_accessed_at " +
+        List<FeedTokenRow> rows = jdbc.query("SELECT id,token_hint,token_value,created_at,last_accessed_at " +
                         "FROM task_feed_token WHERE user_id=? AND revoked_at IS NULL ORDER BY id DESC LIMIT 1",
-                (result, row) -> new FeedToken(true, result.getString(1), url(baseUrl, cipher.decrypt(result.getString(2))),
-                        instant(result.getTimestamp(3)), instant(result.getTimestamp(4))), currentUser.id());
-        return rows.isEmpty() ? new FeedToken(false, null, null, null, null) : rows.get(0);
+                (result, row) -> new FeedTokenRow(result.getLong(1), result.getString(2), result.getString(3),
+                        instant(result.getTimestamp(4)), instant(result.getTimestamp(5))), currentUser.id());
+        if (rows.isEmpty()) return new FeedToken(false, null, null, null, null);
+        FeedTokenRow entry = rows.get(0);
+        String rawStored = entry.tokenValue();
+        String plain = cipher.decrypt(rawStored);
+        if (rawStored != null && !rawStored.isBlank() && !cipher.isEncrypted(rawStored)) {
+            backfillEncryptedToken(entry.id(), rawStored);
+        }
+        return new FeedToken(true, entry.tokenHint(), url(baseUrl, plain), entry.createdAt(), entry.lastAccessedAt());
+    }
+
+    private void backfillEncryptedToken(long id, String plaintext) {
+        try {
+            jdbc.update("UPDATE task_feed_token SET token_value=? WHERE id=? AND token_value=?",
+                    cipher.encrypt(plaintext), id, plaintext);
+        } catch (Exception exception) {
+            org.slf4j.LoggerFactory.getLogger(TaskFeedService.class)
+                    .warn("回填加密订阅令牌失败 id={}: {}", id, exception.getMessage());
+        }
+    }
+
+    private record FeedTokenRow(long id, String tokenHint, String tokenValue, String createdAt, String lastAccessedAt) {
     }
 
     @Transactional

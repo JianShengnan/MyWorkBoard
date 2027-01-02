@@ -69,6 +69,7 @@ public class TaskService {
     private final CurrentUserResolver currentUser;
     private final TaskChangeLog changeLog;
     private final TaskRecurrenceCalendar recurrenceCalendar;
+    private final org.springframework.transaction.support.TransactionTemplate transactionTemplate;
     /** 已确认初始化过收集箱与任务设置的用户，避免每个读请求都跑 INSERT IGNORE。 */
     private final Set<Long> initializedUsers = ConcurrentHashMap.newKeySet();
     /** 已确认初始化过侧栏偏好的用户，避免每次 GET sidebar-preferences 都执行 INSERT IGNORE。 */
@@ -86,16 +87,25 @@ public class TaskService {
                     .build();
 
     public TaskService(JdbcTemplate jdbcTemplate, CurrentUserResolver currentUser, TaskChangeLog changeLog) {
-        this(jdbcTemplate, currentUser, changeLog, null);
+        this(jdbcTemplate, currentUser, changeLog, null, null);
+    }
+
+    public TaskService(JdbcTemplate jdbcTemplate, CurrentUserResolver currentUser, TaskChangeLog changeLog,
+                       TaskRecurrenceCalendar recurrenceCalendar) {
+        this(jdbcTemplate, currentUser, changeLog, recurrenceCalendar, null);
     }
 
     @Autowired
     public TaskService(JdbcTemplate jdbcTemplate, CurrentUserResolver currentUser, TaskChangeLog changeLog,
-                       TaskRecurrenceCalendar recurrenceCalendar) {
+                       TaskRecurrenceCalendar recurrenceCalendar,
+                       @org.springframework.beans.factory.annotation.Autowired(required = false)
+                       org.springframework.transaction.PlatformTransactionManager transactionManager) {
         this.jdbcTemplate = jdbcTemplate;
         this.currentUser = currentUser;
         this.changeLog = changeLog;
         this.recurrenceCalendar = recurrenceCalendar;
+        this.transactionTemplate = transactionManager == null ? null
+                : new org.springframework.transaction.support.TransactionTemplate(transactionManager);
     }
 
     public List<TaskList> listLists() {
@@ -982,9 +992,9 @@ public class TaskService {
         String seriesId = rrule == null ? null : UUID.randomUUID().toString();
         String itemKind = enumValue(command == null ? null : command.itemKind(), "TASK", List.of("TASK", "NOTE"), "itemKind");
         try {
-            int sortOrder = command.sortOrder() == null ? jdbcTemplate.queryForObject(
-                    "SELECT COALESCE(MAX(sort_order),-1)+1 FROM task WHERE user_id=? AND list_id=? AND deleted=FALSE", Integer.class, userId, listDatabaseId)
-                    : Math.max(0, command.sortOrder());
+            long sortOrder = command.sortOrder() == null ? jdbcTemplate.queryForObject(
+                    "SELECT COALESCE(MAX(sort_order),-1)+1 FROM task WHERE user_id=? AND list_id=? AND deleted=FALSE", Long.class, userId, listDatabaseId)
+                    : Math.max(0L, command.sortOrder());
             jdbcTemplate.update("INSERT INTO task (public_id, user_id, list_id, parent_id, title, description, status, priority, " +
                             "start_at, due_at, all_day, timezone, duration_minutes,sort_order,series_id,series_sequence,planned_due_at,rrule,recurrence_anchor,source, completed_at, abandoned_at, created_by, client_op_key, item_kind) " +
                             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'WEB', ?, ?, ?, ?, ?)",
@@ -1233,7 +1243,8 @@ public class TaskService {
                         "AND deleted=FALSE AND status=? AND public_id<>? ORDER BY sort_order,created_at,id",
                 (row, number) -> new SortSlot(row.getString(1), row.getLong(2)),
                 userId, publicId, userId, before.status(), publicId);
-        int targetIndex = Math.min(command == null || command.sortOrder() == null ? before.sortOrder() : Math.max(0, command.sortOrder()), siblings.size());
+        long requestedSort = command == null || command.sortOrder() == null ? before.sortOrder() : Math.max(0L, command.sortOrder());
+        int targetIndex = (int) Math.min(requestedSort, (long) siblings.size());
         Long prev = targetIndex > 0 ? siblings.get(targetIndex - 1).sortOrder() : null;
         Long next = targetIndex < siblings.size() ? siblings.get(targetIndex).sortOrder() : null;
         Long candidate = computeSparseSortOrder(prev, next);
@@ -1663,7 +1674,12 @@ public class TaskService {
         }
         for (ScheduledRecurrence recurrence : due) {
             try {
-                generateNextInstance(recurrence.userId(), recurrence.task(), Instant.now());
+                if (transactionTemplate != null) {
+                    transactionTemplate.executeWithoutResult(status ->
+                            generateNextInstance(recurrence.userId(), recurrence.task(), Instant.now()));
+                } else {
+                    generateNextInstance(recurrence.userId(), recurrence.task(), Instant.now());
+                }
             } catch (RuntimeException exception) {
                 org.slf4j.LoggerFactory.getLogger(TaskService.class)
                         .warn("扫描生成重复任务下一实例失败 task={}: {}", recurrence.task().publicId(), exception.getMessage());
@@ -2077,7 +2093,7 @@ public class TaskService {
                 result.getBoolean("deleted"), instant(result.getTimestamp("deleted_at")), result.getString("rrule"),
                 result.getString("recurrence_anchor"), result.getString("series_id"),
                 (Integer) result.getObject("series_sequence"), instant(result.getTimestamp("planned_due_at")),
-                result.getInt("sort_order"), result.getInt("focus_minutes"), instant(result.getTimestamp("created_at")),
+                result.getLong("sort_order"), result.getInt("focus_minutes"), instant(result.getTimestamp("created_at")),
                 attachmentCount, instant(result.getTimestamp("abandoned_at")), result.getString("item_kind"),
                 instant(result.getTimestamp("updated_at")));
     }

@@ -33,7 +33,7 @@ class TaskOrganizationIntegrationTest extends MySqlIntegrationTestSupport {
         assertEquals(2, moved.affected());
         assertTrue(moved.items().stream().allMatch(item -> targetList.publicId().equals(item.listId())));
 
-        var sorted = service.sort(second.publicId(), new TaskModels.SortCommand(0),
+        var sorted = service.sort(second.publicId(), new TaskModels.SortCommand(0L),
                 String.valueOf(service.get(second.publicId()).revision()));
         assertTrue(sorted.sortOrder() < service.get(first.publicId()).sortOrder());
         assertEquals(second.publicId(), service.listTasks(targetList.publicId(), null, "ALL", null, 0, 20).items().get(0).publicId());

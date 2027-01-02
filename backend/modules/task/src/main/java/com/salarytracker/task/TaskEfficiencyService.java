@@ -58,6 +58,7 @@ public class TaskEfficiencyService {
     private final CurrentUserResolver currentUser;
     private final TaskService tasks;
     private final TaskChangeLog changeLog;
+    private final org.springframework.transaction.support.TransactionTemplate transactionTemplate;
     /** 缓存已初始化的用户，消除 GET focusSettings / countdownGroups / countdowns 上的重复写事务。 */
     private final Set<Long> initializedFocusUsers = ConcurrentHashMap.newKeySet();
     private final Set<Long> initializedCountdownGroupUsers = ConcurrentHashMap.newKeySet();
@@ -73,10 +74,42 @@ public class TaskEfficiencyService {
 
     public TaskEfficiencyService(JdbcTemplate jdbc, CurrentUserResolver currentUser, TaskService tasks,
                                  TaskChangeLog changeLog) {
+        this(jdbc, currentUser, tasks, changeLog, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public TaskEfficiencyService(JdbcTemplate jdbc, CurrentUserResolver currentUser, TaskService tasks,
+                                 TaskChangeLog changeLog,
+                                 @org.springframework.beans.factory.annotation.Autowired(required = false)
+                                 org.springframework.transaction.PlatformTransactionManager transactionManager) {
         this.jdbc = jdbc;
         this.currentUser = currentUser;
         this.tasks = tasks;
         this.changeLog = changeLog;
+        this.transactionTemplate = transactionManager == null ? null
+                : new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+    }
+
+    private void runInTransaction(Runnable action) {
+        if (transactionTemplate != null) {
+            transactionTemplate.executeWithoutResult(status -> action.run());
+        } else {
+            action.run();
+        }
+    }
+
+    private void afterCommit(Runnable action) {
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                    new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            action.run();
+                        }
+                    });
+        } else {
+            action.run();
+        }
     }
 
     public FocusSettings focusSettings() {
@@ -611,17 +644,19 @@ public class TaskEfficiencyService {
     /** 分组是纯在线配置（低频），首次读取时按用户补建；已有分组则不动 */
     void ensureDefaultGroups(long userId) {
         if (initializedCountdownGroupUsers.contains(userId)) return;
-        Long existing = jdbc.queryForObject("SELECT COUNT(*) FROM countdown_group WHERE user_id=?", Long.class, userId);
-        if (existing != null && existing > 0) {
-            initializedCountdownGroupUsers.add(userId);
-            return;
-        }
-        int order = 0;
-        for (CountdownGroupSeed seed : DEFAULT_GROUPS) {
-            jdbc.update("INSERT INTO countdown_group(public_id,user_id,name,icon,color,sort_order,builtin_key) VALUES(?,?,?,?,?,?,?)",
-                    UUID.randomUUID().toString(), userId, seed.name(), seed.icon(), seed.color(), order++, seed.builtinKey());
-        }
-        initializedCountdownGroupUsers.add(userId);
+        runInTransaction(() -> {
+            Long existing = jdbc.queryForObject("SELECT COUNT(*) FROM countdown_group WHERE user_id=?", Long.class, userId);
+            if (existing != null && existing > 0) {
+                afterCommit(() -> initializedCountdownGroupUsers.add(userId));
+                return;
+            }
+            int order = 0;
+            for (CountdownGroupSeed seed : DEFAULT_GROUPS) {
+                jdbc.update("INSERT INTO countdown_group(public_id,user_id,name,icon,color,sort_order,builtin_key) VALUES(?,?,?,?,?,?,?)",
+                        UUID.randomUUID().toString(), userId, seed.name(), seed.icon(), seed.color(), order++, seed.builtinKey());
+            }
+            afterCommit(() -> initializedCountdownGroupUsers.add(userId));
+        });
     }
 
     @Transactional
@@ -735,46 +770,50 @@ public class TaskEfficiencyService {
     void ensureBuiltinCountdowns(long userId) {
         LocalDate today = LocalDate.now(zone(userId));
         if (today.equals(builtinSyncedDateByUser.get(userId))) return;
-        List<CountdownGroup> groups = jdbc.query(
-                "SELECT * FROM countdown_group WHERE user_id=? AND deleted_at IS NULL ORDER BY sort_order,id",
-                (row, index) -> countdownGroup(row), userId);
-        if (groups.isEmpty()) return;
-        Map<String, String> byBuiltinKey = new HashMap<>();
-        for (CountdownGroup group : groups) {
-            if (!group.builtinKey().isBlank()) byBuiltinKey.putIfAbsent(group.builtinKey(), group.publicId());
-        }
-        String anyGroup = groups.get(0).publicId();
-        Map<LocalDate, Boolean> holidayTable = holidayTable(today);
-        for (BuiltinCountdowns.BuiltinCountdown builtin : BuiltinCountdowns.all(today, holidayTable)) {
-            Date target = Date.valueOf(builtin.targetDate());
-            String groupId = byBuiltinKey.getOrDefault(builtin.kind(), anyGroup);
-            Long existing = jdbc.queryForObject("SELECT COUNT(*) FROM countdown WHERE user_id=? AND builtin_key=?",
-                    Long.class, userId, builtin.key());
-            if (existing != null && existing > 0) {
-                int rolled = jdbc.update("UPDATE countdown SET title=?,target_date=?,icon_value=?,icon_color=?,revision=revision+1 " +
-                                "WHERE user_id=? AND builtin_key=? AND deleted_at IS NULL " +
-                                "AND (title<>? OR target_date<>? OR icon_value<>?)",
-                        builtin.title(), target, builtin.icon(), builtin.color(), userId, builtin.key(),
-                        builtin.title(), target, builtin.icon());
-                if (rolled > 0) {
-                    List<Countdown> refreshed = jdbc.query("SELECT * FROM countdown WHERE user_id=? AND builtin_key=? AND deleted_at IS NULL",
-                            (row, idx) -> countdown(row), userId, builtin.key());
-                    if (!refreshed.isEmpty()) {
-                        Countdown updated = refreshed.get(0);
-                        changeLog.append(userId, UUID.randomUUID().toString(), "countdown", updated.publicId(), "UPSERT", syncEntity(updated, false));
-                    }
-                }
-                continue;
+        runInTransaction(() -> {
+            List<CountdownGroup> groups = jdbc.query(
+                    "SELECT * FROM countdown_group WHERE user_id=? AND deleted_at IS NULL ORDER BY sort_order,id",
+                    (row, index) -> countdownGroup(row), userId);
+            if (groups.isEmpty()) return;
+            Map<String, String> byBuiltinKey = new HashMap<>();
+            for (CountdownGroup group : groups) {
+                if (!group.builtinKey().isBlank()) byBuiltinKey.putIfAbsent(group.builtinKey(), group.publicId());
             }
-            jdbc.update("INSERT INTO countdown(public_id,user_id,title,target_date,kind,group_id,repeat_yearly,is_pinned,color,note," +
-                            "icon_type,icon_value,icon_color,cover,unit,precise_seconds,precise_time,remind,repeat_rule," +
-                            "display_rule,archived,calendar_type,builtin_key,sort_order) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                    UUID.randomUUID().toString(), userId, builtin.title(), target,
-                    builtin.kind(), groupId, false, false, builtin.color(), "", "EMOJI", builtin.icon(), builtin.color(),
-                    "IMAGE", "DAY", false, "", "", "NONE", "SMART", false, "SOLAR", builtin.key(), builtin.sortOrder());
-        }
-        if (builtinSyncedDateByUser.size() > 4096) builtinSyncedDateByUser.clear();
-        builtinSyncedDateByUser.put(userId, today);
+            String anyGroup = groups.get(0).publicId();
+            Map<LocalDate, Boolean> holidayTable = holidayTable(today);
+            for (BuiltinCountdowns.BuiltinCountdown builtin : BuiltinCountdowns.all(today, holidayTable)) {
+                Date target = Date.valueOf(builtin.targetDate());
+                String groupId = byBuiltinKey.getOrDefault(builtin.kind(), anyGroup);
+                Long existing = jdbc.queryForObject("SELECT COUNT(*) FROM countdown WHERE user_id=? AND builtin_key=?",
+                        Long.class, userId, builtin.key());
+                if (existing != null && existing > 0) {
+                    int rolled = jdbc.update("UPDATE countdown SET title=?,target_date=?,icon_value=?,icon_color=?,revision=revision+1 " +
+                                    "WHERE user_id=? AND builtin_key=? AND deleted_at IS NULL " +
+                                    "AND (title<>? OR target_date<>? OR icon_value<>?)",
+                            builtin.title(), target, builtin.icon(), builtin.color(), userId, builtin.key(),
+                            builtin.title(), target, builtin.icon());
+                    if (rolled > 0) {
+                        List<Countdown> refreshed = jdbc.query("SELECT * FROM countdown WHERE user_id=? AND builtin_key=? AND deleted_at IS NULL",
+                                (row, idx) -> countdown(row), userId, builtin.key());
+                        if (!refreshed.isEmpty()) {
+                            Countdown updated = refreshed.get(0);
+                            changeLog.append(userId, UUID.randomUUID().toString(), "countdown", updated.publicId(), "UPSERT", syncEntity(updated, false));
+                        }
+                    }
+                    continue;
+                }
+                jdbc.update("INSERT INTO countdown(public_id,user_id,title,target_date,kind,group_id,repeat_yearly,is_pinned,color,note," +
+                                "icon_type,icon_value,icon_color,cover,unit,precise_seconds,precise_time,remind,repeat_rule," +
+                                "display_rule,archived,calendar_type,builtin_key,sort_order) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        UUID.randomUUID().toString(), userId, builtin.title(), target,
+                        builtin.kind(), groupId, false, false, builtin.color(), "", "EMOJI", builtin.icon(), builtin.color(),
+                        "IMAGE", "DAY", false, "", "", "NONE", "SMART", false, "SOLAR", builtin.key(), builtin.sortOrder());
+            }
+            afterCommit(() -> {
+                if (builtinSyncedDateByUser.size() > 4096) builtinSyncedDateByUser.clear();
+                builtinSyncedDateByUser.put(userId, today);
+            });
+        });
     }
 
     /**
