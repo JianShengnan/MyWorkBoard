@@ -7,6 +7,11 @@
 
 ## 0. 当前实施快照（2026-09-28）
 
+2027-01-02 全量代码审查 C 档前端阶段 5（`F149` `LedgerReportsView.vue` 拆分，本地提交，未推送/部署）：
+- 将 `frontend/src/views/LedgerReportsView.vue`（4,142 行）拆分为瘦编排视图（613 行）、独立样式表 `frontend/src/styles/ledger-reports.css`（1,137 行，全选择器限定 `.ledger-reports`）、纯计算模块 `ledgerReportMetrics.js`（458 行，复用 `ledgerAccounting.js`）、ECharts 配置模块 `ledgerReportCharts.js`（324 行）、导出模块 `ledgerReportExport.js`（139 行）、共享排行组件 `ReportRankings.js`（366 行）、工具栏 `ReportToolbar.vue`（304 行）与 9 个页签子组件（`ReportBasicTab`/`ReportCategoryTab`/`ReportAccountTab`/`ReportAccountDetailTab`/`ReportMerchantTab`/`ReportMonthTab`/`ReportFlowCategoryTab`/`ReportMemberTab`/`ReportProjectTab`，58–151 行），并清理确认死代码（`SummaryCard`/`RankingTable`/`TransactionTable`/`serializeExport`/`loadExportImage` 等）。
+- 同步新增行为单测 `ledgerReportMetrics.test.js`、`ledgerReportCharts.test.js`，并更新 `ledgerSubpagesTactile.test.js` 覆盖拆分后的报表源；同时更新 `tasksEnhanced.test.js` 3 处引用以匹配阶段 4 拆出的 `TaskServiceSupport`/`TaskQueryService`/`TaskBatchAndRecurrenceService`。
+- 验证：前端全量单测 **759/759 通过**、`typecheck` 与 `vite build` 通过；浏览器实机验收 `/ledger/reports` 全部 11 个页签、报表库与日期选择器弹窗、浅色/深色主题及 `1280×800`/`390×844` 响应式通过（0 console error、0 HTTP >= 400、零横向溢出）。
+
 2027-01-02 全量代码审查 C 档后端重构（阶段 1–4，本地提交 `cf24126`、`b534a23`、`449a1ce`、`2f51849`，未推送/部署）：
 - `F094`（`cf24126`）：将 `TaskSecretCipher` 下沉为 `modules/platform` 下的 `SecretCipher`（同步更新 `PushService`、`TaskFeedService` 及测试）；将 `ReportService`、`ReportSummaryService`、`ReportPeriodStartTest` 与 `ReportToolsConfiguration` 收口迁入 `backend/app/.../report/` 彻底消除 `com.salarytracker.report` 拆包；扩充 `ArchitectureBoundaryTest`（新增 4 条规则覆盖 `platform`/`tools`/`push`/`core -> app`，并断言旧 `report` 目录无 Java 源码）；新增 `SqlTableOwnershipTest` 校验各业务模块 SQL 表归属。
 - `F070`（`b534a23`）：在 `com.salarytracker.ai.tool.task` 内将 `TaskToolsConfiguration`（2,114 行）拆分为 `TaskToolsConfiguration`（737 行）、`TaskToolSupport`（508 行）、`FocusCountdownToolsConfiguration`（462 行）、`HabitToolsConfiguration`（310 行）与 `TaskReadToolsConfiguration`（254 行），同步更新 4 个直接实例化测试类。
@@ -130,7 +135,7 @@
 2. **前端聚合口径仍需继续收敛**：已保存工时使用服务端字段，`utils/calc.js` 保留未保存预览和页面周期聚合；后续跨域报表必须只使用服务端事实。
 3. **local-first 尚未扩展到后续领域**：账本已验证该模型，任务等未来领域仍需复用并重新验证同步契约。
 4. **生产运维需要持续证据**：恢复脚本已通过本地旧 schema 演练，仍需按季度在生产备份副本上执行并保存记录。
-5. **大型文件积累维护成本**：后端 `LedgerBookService`（`F035`）、`TaskService`（`F052`）及 `TaskToolsConfiguration`（`F070`）已完成拆分，`F094` 边界与 SQL 表归属守护已收口；剩余大型文件债为前端 `LedgerReportsView.vue`（`F149`）和 `TaskWorkspaceView.vue`（`F137`），将在前端阶段 5–6 按职责渐进拆分。
+5. **大型文件积累维护成本**：后端 `LedgerBookService`（`F035`）、`TaskService`（`F052`）、`TaskToolsConfiguration`（`F070`）及前端 `LedgerReportsView.vue`（`F149`）已完成拆分，`F094` 边界与 SQL 表归属守护已收口；仅余前端 `TaskWorkspaceView.vue`（`F137`）待在阶段 6 按职责渐进拆分。
 
 ---
 
