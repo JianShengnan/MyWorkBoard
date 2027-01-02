@@ -5,6 +5,8 @@ import com.salarytracker.ai.action.InteractionPolicy;
 import com.salarytracker.ai.action.JdbcPendingActionRepository;
 import com.salarytracker.ai.action.PendingActionService;
 import com.salarytracker.ai.tool.ToolStatus;
+import com.salarytracker.ai.tool.task.FocusCountdownToolsConfiguration;
+import com.salarytracker.ai.tool.task.HabitToolsConfiguration;
 import com.salarytracker.ai.tool.task.TaskToolsConfiguration;
 import com.salarytracker.identity.CurrentUserResolver;
 import com.salarytracker.integration.MySqlIntegrationTestSupport;
@@ -31,6 +33,8 @@ class TaskManageToolsIntegrationTest extends MySqlIntegrationTestSupport {
 
     private final ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
     private final TaskToolsConfiguration tools = new TaskToolsConfiguration();
+    private final HabitToolsConfiguration habitTools = new HabitToolsConfiguration();
+    private final FocusCountdownToolsConfiguration focusTools = new FocusCountdownToolsConfiguration();
 
     @Test
     void restoreOnlyWorksForDeletedTasks() {
@@ -187,39 +191,39 @@ class TaskManageToolsIntegrationTest extends MySqlIntegrationTestSupport {
         PendingActionService actions = actions();
         CurrentUserResolver user = currentUser(userId);
 
-        var custom = assertThrows(IllegalArgumentException.class, () -> tools.habitCreatePrepareTool(efficiency, tasks, actions, user, mapper)
+        var custom = assertThrows(IllegalArgumentException.class, () -> habitTools.habitCreatePrepareTool(efficiency, tasks, actions, user, mapper)
                 .execute(mapper.createObjectNode().put("name", "晨跑").put("frequency", "CUSTOM")));
         assertTrue(custom.getMessage().contains("至少要选一天"));
 
         var createInput = mapper.createObjectNode().put("name", "晨跑").put("frequency", "WEEKLY_N")
                 .put("targetCount", 3).put("remindAt", "07:00");
-        var created = tools.habitCreatePrepareTool(efficiency, tasks, actions, user, mapper).execute(createInput);
+        var created = habitTools.habitCreatePrepareTool(efficiency, tasks, actions, user, mapper).execute(createInput);
         assertEquals("每周 3 次", created.structuredContent().path("preview").path("frequency").asText());
         actions.approve(created.actionId(), userId);
-        var habit = tools.habitCreateCommitTool(efficiency, actions, user, mapper)
+        var habit = habitTools.habitCreateCommitTool(efficiency, actions, user, mapper)
                 .execute(mapper.createObjectNode().put("actionId", created.actionId()));
         String habitId = habit.structuredContent().path("publicId").asText();
         assertEquals(1, count("SELECT COUNT(*) FROM habit WHERE user_id=" + userId + " AND deleted_at IS NULL"));
 
-        var noChange = assertThrows(IllegalArgumentException.class, () -> tools.habitUpdatePrepareTool(efficiency, actions, user, mapper)
+        var noChange = assertThrows(IllegalArgumentException.class, () -> habitTools.habitUpdatePrepareTool(efficiency, actions, user, mapper)
                 .execute(mapper.createObjectNode().put("habitId", habitId)));
         assertTrue(noChange.getMessage().contains("没有要修改的字段"));
 
-        var update = tools.habitUpdatePrepareTool(efficiency, actions, user, mapper)
+        var update = habitTools.habitUpdatePrepareTool(efficiency, actions, user, mapper)
                 .execute(mapper.createObjectNode().put("habitId", habitId).put("name", "晨跑 5 公里")
                         .put("frequency", "DAILY"));
         assertEquals(2, update.structuredContent().path("diff").size(), "名称与频率各一行差异");
         actions.approve(update.actionId(), userId);
-        tools.habitUpdateCommitTool(efficiency, actions, user, mapper)
+        habitTools.habitUpdateCommitTool(efficiency, actions, user, mapper)
                 .execute(mapper.createObjectNode().put("actionId", update.actionId()));
         assertEquals("晨跑 5 公里", efficiency.habits(false).get(0).name());
         assertEquals("DAILY", efficiency.habits(false).get(0).frequency());
 
-        var remove = tools.habitDeletePrepareTool(efficiency, actions, user, mapper)
+        var remove = habitTools.habitDeletePrepareTool(efficiency, actions, user, mapper)
                 .execute(mapper.createObjectNode().put("habitId", habitId));
         assertEquals("删除习惯：晨跑 5 公里", remove.summary());
         actions.approve(remove.actionId(), userId);
-        tools.habitDeleteCommitTool(efficiency, actions, user, mapper)
+        habitTools.habitDeleteCommitTool(efficiency, actions, user, mapper)
                 .execute(mapper.createObjectNode().put("actionId", remove.actionId()));
         assertTrue(efficiency.habits(false).isEmpty());
     }
@@ -233,25 +237,25 @@ class TaskManageToolsIntegrationTest extends MySqlIntegrationTestSupport {
         CurrentUserResolver user = currentUser(userId);
 
         String target = LocalDate.now(ZONE).plusDays(30).toString();
-        var created = tools.countdownCreatePrepareTool(efficiency, tasks, actions, user, mapper)
+        var created = focusTools.countdownCreatePrepareTool(efficiency, tasks, actions, user, mapper)
                 .execute(mapper.createObjectNode().put("title", "年假出发").put("targetDate", target)
                         .put("repeatRule", "NONE").put("preciseTime", "08:00"));
         assertEquals("新建倒数日：年假出发", created.summary());
         assertTrue(created.structuredContent().path("preview").path("targetDate").asText().contains("还有 30 天"),
                 created.structuredContent().path("preview").path("targetDate").asText());
         actions.approve(created.actionId(), userId);
-        var item = tools.countdownCreateCommitTool(efficiency, actions, user, mapper)
+        var item = focusTools.countdownCreateCommitTool(efficiency, actions, user, mapper)
                 .execute(mapper.createObjectNode().put("actionId", created.actionId()));
         String countdownId = item.structuredContent().path("publicId").asText();
         assertEquals("08:00", efficiency.countdowns().stream()
                 .filter(row -> countdownId.equals(row.publicId())).findFirst().orElseThrow().preciseTime());
 
-        var update = tools.countdownUpdatePrepareTool(efficiency, tasks, actions, user, mapper)
+        var update = focusTools.countdownUpdatePrepareTool(efficiency, tasks, actions, user, mapper)
                 .execute(mapper.createObjectNode().put("countdownId", countdownId)
                         .put("repeatRule", "YEARLY"));
         assertEquals("每年", update.structuredContent().path("diff").get(0).path("after").asText());
         actions.approve(update.actionId(), userId);
-        tools.countdownUpdateCommitTool(efficiency, actions, user, mapper)
+        focusTools.countdownUpdateCommitTool(efficiency, actions, user, mapper)
                 .execute(mapper.createObjectNode().put("actionId", update.actionId()));
         assertEquals("YEARLY", efficiency.countdowns().stream()
                 .filter(row -> countdownId.equals(row.publicId())).findFirst().orElseThrow().repeatRule());
@@ -260,15 +264,15 @@ class TaskManageToolsIntegrationTest extends MySqlIntegrationTestSupport {
                 .filter(row -> row.builtinKey() != null && !row.builtinKey().isBlank()).findFirst();
         assertFalse(builtin.isEmpty(), "内置倒数日由服务端补建，应该存在");
         var refused = assertThrows(IllegalArgumentException.class,
-                () -> tools.countdownUpdatePrepareTool(efficiency, tasks, actions, user, mapper)
+                () -> focusTools.countdownUpdatePrepareTool(efficiency, tasks, actions, user, mapper)
                         .execute(mapper.createObjectNode().put("countdownId", builtin.get().publicId())
                                 .put("title", "改内置项")));
         assertTrue(refused.getMessage().contains("内置"));
 
-        var remove = tools.countdownDeletePrepareTool(efficiency, actions, user, mapper)
+        var remove = focusTools.countdownDeletePrepareTool(efficiency, actions, user, mapper)
                 .execute(mapper.createObjectNode().put("countdownId", countdownId));
         actions.approve(remove.actionId(), userId);
-        tools.countdownDeleteCommitTool(efficiency, actions, user, mapper)
+        focusTools.countdownDeleteCommitTool(efficiency, actions, user, mapper)
                 .execute(mapper.createObjectNode().put("actionId", remove.actionId()));
         assertTrue(efficiency.countdowns().stream().noneMatch(row -> countdownId.equals(row.publicId())));
     }
@@ -284,32 +288,32 @@ class TaskManageToolsIntegrationTest extends MySqlIntegrationTestSupport {
         var session = efficiency.startFocus(new TaskEfficiencyModels.FocusStartCommand(task.publicId(), null, 25,
                 null, null, null, null, null), "focus-" + UUID.randomUUID());
 
-        var prepared = tools.focusUpdatePrepareTool(efficiency, tasks, actions, user, mapper)
+        var prepared = focusTools.focusUpdatePrepareTool(efficiency, tasks, actions, user, mapper)
                 .execute(mapper.createObjectNode().put("sessionId", session.publicId()).put("note", "先搭骨架")
                         .put("unlink", true));
         assertEquals("修改专注记录：任务 写方案", prepared.summary());
         actions.approve(prepared.actionId(), userId);
-        tools.focusUpdateCommitTool(efficiency, actions, user, mapper)
+        focusTools.focusUpdateCommitTool(efficiency, actions, user, mapper)
                 .execute(mapper.createObjectNode().put("actionId", prepared.actionId()));
         var updated = efficiency.getFocus(session.publicId());
         assertEquals("先搭骨架", updated.note());
         assertTrue(updated.taskId() == null || updated.taskId().isBlank(), "解除关联后不应再有 taskId");
 
-        var running = assertThrows(IllegalArgumentException.class, () -> tools.focusDeletePrepareTool(efficiency, actions, user, mapper)
+        var running = assertThrows(IllegalArgumentException.class, () -> focusTools.focusDeletePrepareTool(efficiency, actions, user, mapper)
                 .execute(mapper.createObjectNode().put("sessionId", session.publicId())));
         assertTrue(running.getMessage().contains("进行中"));
 
-        var finish = tools.focusFinishPrepareTool(efficiency, actions, user, mapper)
+        var finish = focusTools.focusFinishPrepareTool(efficiency, actions, user, mapper)
                 .execute(mapper.createObjectNode().put("status", "COMPLETED"));
         actions.approve(finish.actionId(), userId);
-        tools.focusFinishCommitTool(efficiency, actions, user, mapper)
+        focusTools.focusFinishCommitTool(efficiency, actions, user, mapper)
                 .execute(mapper.createObjectNode().put("actionId", finish.actionId()));
 
-        var remove = tools.focusDeletePrepareTool(efficiency, actions, user, mapper)
+        var remove = focusTools.focusDeletePrepareTool(efficiency, actions, user, mapper)
                 .execute(mapper.createObjectNode().put("sessionId", session.publicId()));
         assertEquals("删除专注记录：自由专注", remove.summary());
         actions.approve(remove.actionId(), userId);
-        tools.focusDeleteCommitTool(efficiency, actions, user, mapper)
+        focusTools.focusDeleteCommitTool(efficiency, actions, user, mapper)
                 .execute(mapper.createObjectNode().put("actionId", remove.actionId()));
         assertEquals(0, count("SELECT COUNT(*) FROM focus_session WHERE user_id=" + userId));
     }

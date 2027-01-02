@@ -3,7 +3,7 @@ package com.salarytracker.task;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.salarytracker.ai.tool.ToolStatus;
-import com.salarytracker.ai.tool.task.TaskToolsConfiguration;
+import com.salarytracker.ai.tool.task.TaskReadToolsConfiguration;
 import com.salarytracker.identity.CurrentUserResolver;
 import com.salarytracker.integration.MySqlIntegrationTestSupport;
 import org.junit.jupiter.api.Test;
@@ -28,7 +28,7 @@ class TaskReadToolsIntegrationTest extends MySqlIntegrationTestSupport {
     private static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
 
     private final ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
-    private final TaskToolsConfiguration tools = new TaskToolsConfiguration();
+    private final TaskReadToolsConfiguration tools = new TaskReadToolsConfiguration();
 
     @Test
     void queryFiltersByKeywordAndSplitsTrashAndAbandoned() {

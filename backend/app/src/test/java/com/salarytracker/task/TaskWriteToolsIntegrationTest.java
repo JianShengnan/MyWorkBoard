@@ -5,6 +5,8 @@ import com.salarytracker.ai.action.InteractionPolicy;
 import com.salarytracker.ai.action.PendingActionService;
 import com.salarytracker.ai.action.JdbcPendingActionRepository;
 import com.salarytracker.ai.tool.ToolStatus;
+import com.salarytracker.ai.tool.task.FocusCountdownToolsConfiguration;
+import com.salarytracker.ai.tool.task.HabitToolsConfiguration;
 import com.salarytracker.ai.tool.task.TaskToolsConfiguration;
 import com.salarytracker.identity.CurrentUserResolver;
 import com.salarytracker.integration.MySqlIntegrationTestSupport;
@@ -29,6 +31,8 @@ class TaskWriteToolsIntegrationTest extends MySqlIntegrationTestSupport {
 
     private final ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
     private final TaskToolsConfiguration tools = new TaskToolsConfiguration();
+    private final HabitToolsConfiguration habitTools = new HabitToolsConfiguration();
+    private final FocusCountdownToolsConfiguration focusTools = new FocusCountdownToolsConfiguration();
 
     @Test
     void createPrepareCarriesChecklistDurationAndReminder() {
@@ -182,24 +186,24 @@ class TaskWriteToolsIntegrationTest extends MySqlIntegrationTestSupport {
                 1, List.of(), null, LocalDate.now(ZONE).minusDays(5).toString(), false, 0, "other", null,
                 null, null, null, null, null, null, null, null, null));
 
-        var skip = tools.habitCheckinPrepareTool(efficiency, tasks, actions, user, mapper)
+        var skip = habitTools.habitCheckinPrepareTool(efficiency, tasks, actions, user, mapper)
                 .execute(mapper.createObjectNode().put("habitId", habit.publicId()).put("status", "SKIP").put("skipReason", "出差"));
         assertEquals("跳过（不断连击）", skip.structuredContent().path("preview").path("status").asText());
         assertEquals("出差", skip.structuredContent().path("preview").path("skipReason").asText());
 
-        var clear = tools.habitCheckinPrepareTool(efficiency, tasks, actions, user, mapper)
+        var clear = habitTools.habitCheckinPrepareTool(efficiency, tasks, actions, user, mapper)
                 .execute(mapper.createObjectNode().put("habitId", habit.publicId()).put("status", "CLEAR"));
         assertEquals("取消打卡", clear.structuredContent().path("preview").path("status").asText());
         assertTrue(clear.summary().contains("取消打卡"), "取消打卡必须用 CLEAR 语义，不能让模型去删除");
 
         var future = assertThrows(IllegalArgumentException.class,
-                () -> tools.habitCheckinPrepareTool(efficiency, tasks, actions, user, mapper)
+                () -> habitTools.habitCheckinPrepareTool(efficiency, tasks, actions, user, mapper)
                         .execute(mapper.createObjectNode().put("habitId", habit.publicId())
                                 .put("date", LocalDate.now(ZONE).plusDays(1).toString())));
         assertTrue(future.getMessage().contains("未来"));
 
         var tooEarly = assertThrows(IllegalArgumentException.class,
-                () -> tools.habitCheckinPrepareTool(efficiency, tasks, actions, user, mapper)
+                () -> habitTools.habitCheckinPrepareTool(efficiency, tasks, actions, user, mapper)
                         .execute(mapper.createObjectNode().put("habitId", habit.publicId())
                                 .put("date", LocalDate.now(ZONE).minusDays(30).toString())));
         assertTrue(tooEarly.getMessage().contains("开始日期"));
@@ -216,10 +220,10 @@ class TaskWriteToolsIntegrationTest extends MySqlIntegrationTestSupport {
                 1, List.of(), null, LocalDate.now(ZONE).minusDays(3).toString(), false, 0, "other", null,
                 null, null, null, null, null, null, null, null, null));
 
-        var prepared = tools.habitCheckinPrepareTool(efficiency, tasks, actions, user, mapper)
+        var prepared = habitTools.habitCheckinPrepareTool(efficiency, tasks, actions, user, mapper)
                 .execute(mapper.createObjectNode().put("habitId", habit.publicId()).put("status", "MISS").put("note", "熬夜了"));
         actions.approve(prepared.actionId(), userId);
-        var committed = tools.habitCheckinCommitTool(efficiency, actions, user, mapper)
+        var committed = habitTools.habitCheckinCommitTool(efficiency, actions, user, mapper)
                 .execute(mapper.createObjectNode().put("actionId", prepared.actionId()));
         assertEquals(ToolStatus.COMPLETED, committed.status());
         assertEquals("MISS", committed.structuredContent().path("status").asText());
@@ -234,25 +238,25 @@ class TaskWriteToolsIntegrationTest extends MySqlIntegrationTestSupport {
         PendingActionService actions = actions();
         CurrentUserResolver user = currentUser(userId);
 
-        assertThrows(IllegalArgumentException.class, () -> tools.focusFinishPrepareTool(efficiency, actions, user, mapper)
+        assertThrows(IllegalArgumentException.class, () -> focusTools.focusFinishPrepareTool(efficiency, actions, user, mapper)
                 .execute(mapper.createObjectNode()), "没有进行中的专注时不能结束");
 
-        var started = tools.focusStartPrepareTool(efficiency, actions, user, mapper)
+        var started = focusTools.focusStartPrepareTool(efficiency, actions, user, mapper)
                 .execute(mapper.createObjectNode().put("plannedMinutes", 25).put("note", "写周报"));
         assertEquals("开始专注：自由专注", started.summary());
         actions.approve(started.actionId(), userId);
-        var session = tools.focusStartCommitTool(efficiency, actions, user, mapper)
+        var session = focusTools.focusStartCommitTool(efficiency, actions, user, mapper)
                 .execute(mapper.createObjectNode().put("actionId", started.actionId()));
         assertEquals("RUNNING", session.structuredContent().path("status").asText());
 
-        var conflict = assertThrows(IllegalArgumentException.class, () -> tools.focusStartPrepareTool(efficiency, actions, user, mapper)
+        var conflict = assertThrows(IllegalArgumentException.class, () -> focusTools.focusStartPrepareTool(efficiency, actions, user, mapper)
                 .execute(mapper.createObjectNode().put("plannedMinutes", 25)));
         assertTrue(conflict.getMessage().contains("进行中的专注"));
 
-        var finish = tools.focusFinishPrepareTool(efficiency, actions, user, mapper)
+        var finish = focusTools.focusFinishPrepareTool(efficiency, actions, user, mapper)
                 .execute(mapper.createObjectNode().put("status", "ABORTED"));
         actions.approve(finish.actionId(), userId);
-        var finished = tools.focusFinishCommitTool(efficiency, actions, user, mapper)
+        var finished = focusTools.focusFinishCommitTool(efficiency, actions, user, mapper)
                 .execute(mapper.createObjectNode().put("actionId", finish.actionId()));
         assertEquals("ABORTED", finished.structuredContent().path("status").asText());
     }

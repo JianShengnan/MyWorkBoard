@@ -3,7 +3,7 @@ package com.salarytracker.task;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.salarytracker.ai.tool.task.TaskListsListTool;
 import com.salarytracker.ai.tool.task.TaskTagsListTool;
-import com.salarytracker.ai.tool.task.TaskToolsConfiguration;
+import com.salarytracker.ai.tool.task.TaskReadToolsConfiguration;
 import com.salarytracker.identity.CurrentUserResolver;
 import com.salarytracker.integration.MySqlIntegrationTestSupport;
 import org.junit.jupiter.api.Test;
@@ -34,7 +34,7 @@ class TaskDueWindowToolsIntegrationTest extends MySqlIntegrationTestSupport {
         ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
         TaskService tasks = new TaskService(jdbc, resolver,
                 new TaskChangeLog(jdbc, mapper));
-        TaskToolsConfiguration tools = new TaskToolsConfiguration();
+        TaskReadToolsConfiguration tools = new TaskReadToolsConfiguration();
 
         LocalDate today = LocalDate.now(ZONE);
         create(tasks, "昨天到期", isoAt(today.minusDays(1), 10));
