@@ -1,15 +1,31 @@
 # 部署说明
 
-## 2027-01-02 移除飞书接入与全量代码审查修复（变更准备，尚未推送/尚未部署）
+## 2027-01-02 移除飞书接入、全量代码审查修复与 P1/P2/P3 收口生产发布（af2d1e1）
 
-- 对应本地提交：`0bc5f25`、`d59a96a`、`7e980fc`、`2b954ee`、`c4f092e`、`c690a40`（无新增 Flyway DDL 迁移，保留历史 `V1`–`V76` 校验和兼容）。**本轮改动仅在本地提交，尚未推送远程仓库，也未在生产环境执行构建或重启。**
-- 后续发布到生产前须核对以下配置变化：
-  - **移除飞书配置依赖**：应用不再注册飞书 Webhook/日历/推送通道，生产 `.env` 中旧 `FEISHU_*` 变量可保留待确认后清理，历史数据库表保留不删。
-  - **附件持久化卷**：`deploy/docker-compose.yml` 与 `deploy/docker-compose.prod.yml` 新增 `attachments-data` 命名卷并注入 `TASK_ATTACHMENTS_DIR`，防止重建后端容器丢失附件。
-  - **生产必填项与端口/内存约束**：`deploy/docker-compose.prod.yml` 对密钥与数据库密码等变量启用 `:?` 必填校验，显式挂载 `443:443` 与证书目录，并设置容器 `mem_limit`；后端严格模式（`strict-secrets`）拒绝已知占位密钥，发布前确认 `.env` 中 `JWT_SECRET`、`TASK_SECRET_KEY` 等均为随机强密钥。
-  - **上传上限与转发头**：Spring Boot `multipart` 与 Nginx `client_max_body_size` 统一放宽至 `30MB`（单文件 `25MB`），后端开启 `server.forward-headers-strategy: native`。
-  - **Nginx 安全基线**：新增 `deploy/nginx-security-headers.conf` 并在所有包含 `add_header` 的 `location` 中引入以保留 HSTS 与安全响应头；开启 `server_tokens off`；`/api/v1/auth/` 与 `/oauth/register` 配置 `auth_limit` 限流；Agent SSE 路由关闭 `proxy_buffering`；Swagger/OpenAPI 公网路径默认 `return 404`；ntfy 80 端口跳转 HTTPS。`Dockerfile.frontend` 与 `Dockerfile.frontend.runtime` 已同步拷贝 `nginx-security-headers.conf`。
-  - **打包与健康检查**：`deploy/package.sh` 改用 `git archive` 避免混入未跟踪文件/密钥；5 份 Compose 文件的 MySQL 健康检查改为 `MYSQL_PWD=$$MYSQL_ROOT_PASSWORD` 避免密码进入进程参数；`.gitignore` 取消忽略 `/.github/` 并补充 `/backups/`、`*.tar.gz`、`deploy/radicale/users`；CI（`.github/workflows/phase0.yml`）补充前端 `npm test`、`typecheck`、`api:check`。
+- 对应提交：`0bc5f25`、`d59a96a`、`7e980fc`、`2b954ee`、`c4f092e`、`c690a40`、`4a1d8a2`、`548279b`、`4f00e0e`、`3d5ddf2`、`fda214b`、`9348cd2`、`af2d1e1`（已推送至 `origin/main`），本轮为前后端 + 数据库（Flyway `V77`）+ 宿主机 Nginx/Compose 联合发布：
+  - **飞书接入彻底下线**：移除全部飞书 Webhook/OAuth/日历/卡片与推送通道（保留历史 `V67`/`V69`/`V75` 迁移校验和），生产 Compose 不再透传 `FEISHU_*`。
+  - **安全与配置加固**：宿主机 `.env` 补齐 64 位十六进制随机 `APP_SECURITY_SECRET_KEY`（未在日志打印，旧 `JWT_SECRET` 加密行经 `TaskSecretCipher` 回退兼容平滑轮换）、`APP_AUTH_REGISTRATION_ENABLED=false`、`MYSQL_BUFFER_POOL_SIZE=256M`（`.env` 权限 `600`）；`radicale/users` 收紧为 `600` 并确认容器 `uid=0` 可读；后端启用 `APP_SECURITY_STRICT_SECRETS=true`、`APP_AUTH_RATE_LIMIT_ENABLED=true`、`APP_DOCS_PUBLIC_ENABLED=false`、`SPRINGDOC_ENABLED=false`、`APP_CORS_ALLOWED_ORIGINS=https://jsn1024.cn` 与 `mem_limit: 768m`；新增 `attachments-data:/data/salary-tracker/attachments` 持久化卷。
+  - **Nginx 合并（保留 `/exam` 与 `/exam/` 代理块原样）**：上线 `nginx.conf`、`nginx-locations.conf`、`nginx-security-headers.conf`，开启 `server_tokens off`、HSTS `includeSubDomains`、安全头全 location 继承、`/api/v1/auth/`、`/oauth/register` 与 `/dav/` 限流、Agent SSE 关闭缓冲、Swagger/OpenAPI 公网返回 `404`、ntfy 80 跳转 HTTPS、`client_max_body_size 30m`。
+  - **数据库迁移（Flyway `V77`）**：执行 `V77__unify_ai_table_collations.sql`（含 `SET FOREIGN_KEY_CHECKS = 0/1`），将 15 张历史 `utf8mb4_unicode_ci` AI/MCP 表统一转为 `utf8mb4_0900_ai_ci`；生产库耗时 **4.491s**，`flyway_schema_history` 为 `version=77, success=1`，剩余 `utf8mb4_unicode_ci` 业务表数为 **0**。
+- **发布前备份与回滚物资**：
+  - 数据库逻辑备份：`/home/ubuntu/salary-tracker/backups/salary-before-af2d1e1-20270102-190707.sql.gz`（15 MB，`gzip -t` 校验通过）；
+  - 配置备份：`docker-compose.prod.yml.bak.af2d1e1`、`nginx.conf.bak.af2d1e1`、`nginx-locations.conf.bak.af2d1e1`；
+  - 回滚镜像：`salary-backend:pre-af2d1e1`（原 `09673bb`）、`salary-frontend:pre-af2d1e1`（原 `09673bb`）；
+  - `DEPLOYED_RELEASE` 已更新为 `af2d1e1`。
+- **生产镜像（`linux/amd64`，于 `/home/ubuntu/salary-tracker/releases/af2d1e1` 构建）**：
+  - `salary-backend:af2d1e1`：`sha256:aab743b9705d9454fa5e371642a9bba524f99badd620921f40d9f8c7af85ac39`（JAR SHA-256 `6bc0c6e2d5bb22a0b6a39755604b1040cafb5e2f700a273913af416d3ef0e9fa`）；
+  - `salary-frontend:af2d1e1`：`sha256:71c512f88f87213bc254a73da113287876e47b448669c62403b515b714f826e3`（`index.html` SHA-256 `8c5c75cd2b34696513c084a50ed6faa39d821c57055b236525f5068affdb7b02`，入口 `/assets/index-DxxSJW5r.js`）。
+- **滚动与隔离确认**：仅执行 `up -d --no-deps backend frontend`；`salary-mysql`（Up 7w healthy）、`salary-radicale`（Up 5w healthy）、`salary-ntfy`（Up 5w）、`docker-web-1`（Up 2w）、`docker-server-1`（Up 2w）的 `StartedAt` 全程未变。后端 **14.978s** 启动，`nginx -t` 通过，日志零报错与零解密异常。
+- **公网验收（`https://jsn1024.cn` 与 `https://ntfy.jsn1024.cn`）**：
+  - `/api/health`：`200`（`{"ok":true}`）；
+  - `/`：`200`，响应含 `server: nginx`、`Strict-Transport-Security: max-age=31536000; includeSubDomains`、`X-Content-Type-Options: nosniff`、`X-Frame-Options: SAMEORIGIN`、`Referrer-Policy: strict-origin-when-cross-origin`、`Cache-Control: no-cache, must-revalidate`，已加载 `/assets/index-DxxSJW5r.js`；
+  - `/assets/index-DxxSJW5r.js`：`200`（`content-encoding: gzip`、`Cache-Control: public, max-age=31536000, immutable`、`HSTS`/`nosniff`）；
+  - `/api/v1/holidays?year=2026`：`GET` 返回 `200` 与 `ETag: W/"03d8eb7d46539f34181db0e872f6f6e51"`，携带 `If-None-Match` 复请求返回 **`304 Not Modified`**；
+  - `/swagger-ui.html` 与 `/v3/api-docs`：**`404`**；
+  - `/api/v1/feishu/event` 与 `/api/v1/tasks`：**`401`**；
+  - `/manifest.webmanifest` 与 `/sw.js`：`200`（`no-cache, must-revalidate`）；
+  - `/exam/`：**`200`**；`/dav/`：**`302`**；`https://ntfy.jsn1024.cn/`：**`200`**；
+  - 宿主机资源：内存 `1.3Gi / 1.9Gi`（可用 `573Mi`，Swap `1.2Gi / 3.9Gi`），根分区 `30G / 50G`（63%，可用 `18G`）。
 
 ## 2027-01-01 全栈性能优化（一期–四期）与 2C2G 配置调优前后端联合发布（09673bb）
 
